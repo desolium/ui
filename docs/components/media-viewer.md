@@ -118,7 +118,7 @@ Each thumbnail is a native button with an accessible name derived from its `alt`
 
 ## Motion
 
-A misty radial backdrop with soft background blur separates the viewer from the page while keeping the image itself sharp in every frame. The viewer enters over 220 ms; on close, focus returns immediately while the backdrop fades over 140 ms. Wheel zoom, two-finger pinch zoom and drag panning while zoomed track the pointer directly with no transition and clamp within the image edges. A download swaps its icon for a check for a moment. Discrete button clicks, keyboard zoom shortcuts and double-click zoom toggle transition smoothly over `--iris-fast`, while reduced motion skips all fades and zoom transitions. Neighbouring images preload quietly while the viewer is open.
+A misty radial backdrop with soft background blur separates the viewer from the page while keeping the image itself sharp in every frame. The viewer enters over 220 ms; on close, focus returns immediately while the backdrop fades over 140 ms. Wheel zoom, two-finger pinch zoom and drag panning while zoomed track the pointer directly with no transition and clamp within the image edges. A download swaps its icon for a check for a moment. Discrete button clicks, keyboard zoom shortcuts and double-click zoom toggle transition smoothly over `--iris-fast`, while reduced motion skips all fades and zoom transitions. Neighboring images preload quietly while the viewer is open.
 
 ## Related
 

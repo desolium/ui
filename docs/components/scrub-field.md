@@ -60,7 +60,7 @@ export function Example() {
 }
 ```
 
-Drag the leading glyph or label horizontally to scrub the number. Hold Shift for 10× steps or Alt for 0.1× steps, including mid-drag. Click the value—or tap the handle without dragging—to select and type a number directly.
+Drag the leading glyph or label horizontally to scrub the number. Hold Shift for 10× steps or Alt for 0.1× steps, including mid-drag. Click the value, or tap the handle without dragging, to select and type a number directly.
 
 ## Props
 
@@ -80,7 +80,7 @@ Drag the leading glyph or label horizontally to scrub the number. Hold Shift for
 
 ## Keyboard and accessibility
 
-The input exposes `role="spinbutton"` with `aria-label`, `aria-valuenow`, optional `aria-valuemin` and `aria-valuemax`, and `aria-valuetext` when `unit` is set. Up and Down arrows step by `step` (10× with Shift, 0.1× with Alt), Page Up and Page Down step by 10×, and Home and End jump to finite bounds when not editing text. Enter commits a typed draft, and Escape restores the previous value—both while typing and while scrubbing. Scrubbing, stepping or committing past `min` or `max` announces the reached limit once per collision through a polite live region, and an invalid non-numeric commit announces the restored value.
+The input exposes `role="spinbutton"` with `aria-label`, `aria-valuenow`, optional `aria-valuemin` and `aria-valuemax`, and `aria-valuetext` when `unit` is set. Up and Down arrows step by `step` (10× with Shift, 0.1× with Alt), Page Up and Page Down step by 10×, and Home and End jump to finite bounds when not editing text. Enter commits a typed draft, and Escape restores the previous value while typing or scrubbing. Scrubbing, stepping or committing past `min` or `max` announces the reached limit once per collision through a polite live region, and an invalid non-numeric commit announces the restored value.
 
 ## Motion
 

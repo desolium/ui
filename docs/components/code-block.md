@@ -36,7 +36,7 @@ export function Example() {
 | --- | --- | --- | --- |
 | `code` | `string` | Required | Source text to display and copy. Windows line endings and a single trailing newline are normalized. |
 | `label` | `string` | — | File name or title shown in the header and used to name the block and copy button. |
-| `language` | `string` | — | Language name shown as plain text in the header. Hidden when `label` is a file name that already ends with it, such as `sienna.json`. |
+| `language` | `string` | — | Language name shown as plain text in the header. Hidden when `label` is a file name that already ends with it, such as `config.json`. |
 | `syntax` | `boolean` | `false` | Colors comments, strings, numbers, keywords, functions, types and properties. Reads the language from `language`, then from the extension in `label`. |
 | `lineNumbers` | `boolean` | `true` | Shows non-selectable sticky line numbers in the start gutter. |
 | `startLine` | `number` | `1` | First line number displayed in the gutter and matched by `highlight`. |

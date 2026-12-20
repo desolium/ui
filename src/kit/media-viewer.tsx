@@ -317,7 +317,7 @@ export function MediaViewer({
     resetInstant()
   }, [activeIndex, isOpen, activeBroken, resetInstant])
 
-  // Preload neighbouring full-size images while the viewer is open.
+  // Preload neighboring full-size images while the viewer is open.
   useEffect(() => {
     if (!isOpen || count < 2) return
     const urls = [items[activeIndex - 1]?.src, items[activeIndex + 1]?.src].filter(

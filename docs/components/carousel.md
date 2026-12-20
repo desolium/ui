@@ -45,7 +45,7 @@ export function Example() {
 | `value` | `number` | — | Controlled zero-based slide index. |
 | `defaultValue` | `number` | 0 | Initial zero-based slide when uncontrolled. |
 | `onValueChange` | `(value: number) => void` | — | Called with the next slide index. |
-| `loop` | `boolean` | true | Wrap seamlessly between the first and last slides. |
+| `loop` | `boolean` | true | Wrap between the first and last slides. |
 
 ## Keyboard and accessibility
 

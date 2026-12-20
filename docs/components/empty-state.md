@@ -103,7 +103,7 @@ Use `bordered` when the empty state occupies a standalone panel rather than an a
 | `title` | `string` | Required | Heading that explains what is missing. |
 | `description` | `ReactNode` | — | Short guidance displayed under the heading. |
 | `icon` | `ReactNode` | — | Graphic centered inside the layered icon plate. |
-| `actions` | `ReactNode` | — | Primary and secondary actions that wrap cleanly across narrow widths. |
+| `actions` | `ReactNode` | — | Primary and secondary actions that wrap across narrow widths. |
 | `size` | `'default' \| 'compact'` | `'default'` | Adjusts padding, spacing, plate dimensions and title size. |
 | `headingLevel` | `2 \| 3 \| 4` | `3` | Sets the semantic HTML heading element used for the title. |
 | `bordered` | `boolean` | `false` | Adds a dashed outline and surface padding around the region. |

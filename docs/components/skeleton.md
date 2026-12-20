@@ -65,7 +65,7 @@ The wrapper sets `aria-busy` to match `loading`. While loading, a `role="status"
 
 ## Motion
 
-Placeholder bars stay completely still with no shimmer or looping animation, and content mounted with `loading` set to `false` appears immediately without animating. When `loading` changes from `true` to `false`, the placeholder bars dissolve softly out over 200 ms while the incoming content resolves in place from 6 px of blur over 260 ms—or fades cleanly without blur when it contains an `<input>` or `<textarea>`, keeping editable fields sharp. Reduced motion swaps states immediately.
+Placeholder bars stay completely still with no shimmer or looping animation, and content mounted with `loading` set to `false` appears immediately without animating. When `loading` changes from `true` to `false`, the placeholder bars fade out over 200 ms while the incoming content resolves in place from 6 px of blur over 260 ms, or fades without blur when it contains an `<input>` or `<textarea>`, keeping editable fields sharp. Reduced motion swaps states immediately.
 
 ## Related
 

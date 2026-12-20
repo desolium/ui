@@ -44,7 +44,7 @@ export function Example() {
 }
 ```
 
-Use the left button for the default outcome and place secondary variants in the menu. Keep the primary label concise; long labels truncate cleanly on narrow screens without pushing the menu button off-row.
+Use the left button for the default outcome and place secondary variants in the menu. Keep the primary label concise; long labels truncate on narrow screens without pushing the menu button off-row.
 
 ## Props
 

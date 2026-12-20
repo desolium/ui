@@ -107,7 +107,7 @@ Renders a named `<nav>` landmark with semantic links when `href` is set and nati
 
 ## Motion
 
-Toggling the fold button transitions the panel width smoothly over 200 ms while every icon remains anchored at the same horizontal and vertical coordinates. When collapsing, labels and tabular counts fade cleanly and nonzero counts settle into a small dot on the icon corner. When expanding, labels, section headings, counts, header and footer resolve softly from 4 px of blur over 120 ms, leaving no filter at rest. Pressing any item or the fold button softens its inner icon and label inside a fixed target. All transitions and animations disable cleanly under `data-motion="reduced"` and `prefers-reduced-motion`.
+Toggling the fold button transitions the panel width over 200 ms while every icon remains anchored at the same horizontal and vertical coordinates. When collapsing, labels and tabular counts fade out and nonzero counts settle into a small dot on the icon corner. When expanding, labels, section headings, counts, header and footer resolve from 4 px of blur over 120 ms, leaving no filter at rest. Pressing any item or the fold button softens its inner icon and label inside a fixed target. All transitions and animations stop under `data-motion="reduced"` and `prefers-reduced-motion`.
 
 ## Related
 

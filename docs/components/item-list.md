@@ -96,7 +96,7 @@ When `selectable` is false, the container uses `role="listbox"` with `role="opti
 
 ## Motion
 
-`ItemList` stays still at rest with quiet radial light behind unread and active rows. Activating a row or toggling a checkbox softens the inner label or box briefly while keeping the hit target fixed, slides the leading active marker into place over 120 ms and traces the checkmark over 200 ms. Checkboxes fade cleanly in place without shifting adjacent text, and the empty state resolves over 120 ms. Reduced motion via the system preference or `data-motion="reduced"` disables all transitions, blur and checkmark travel.
+`ItemList` stays still at rest with quiet radial light behind unread and active rows. Activating a row or toggling a checkbox softens the inner label or box briefly while keeping the hit target fixed, slides the leading active marker into place over 120 ms and traces the checkmark over 200 ms. Checkboxes fade in place without shifting adjacent text, and the empty state resolves over 120 ms. Reduced motion via the system preference or `data-motion="reduced"` disables all transitions, blur and checkmark travel.
 
 ## Related
 

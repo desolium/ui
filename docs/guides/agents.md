@@ -6,13 +6,13 @@ Use the Iris registry to find a component, read its Markdown and install the sam
 
 On any component page, **Copy for agent** copies the package instructions and the component's Markdown, including its example, props and keyboard behavior. The same action is available on a preview card. Open **Code** to copy just the TypeScript or the import.
 
-This example assumes the preview and the coding agent run on the same machine. For a different host, change the base URL before sending the prompt.
+The prompt below points to the hosted showcase. Swap the base URL when pointing an agent at a local preview instead.
 
 ```text
 Build an audio export panel with Iris for React 19.
-The Iris preview is at http://127.0.0.1:5173.
+The Iris showcase is at https://iris.desolium.studio.
 Start with /registry.json and /docs/guides/getting-started.md.
-Resolve every path against the preview URL.
+Resolve every path against that URL.
 
 If Iris is missing, download /iris.tgz as iris.tgz in this
 project and run npm install ./iris.tgz. Import the styles once
@@ -29,14 +29,14 @@ Check keyboard control, light and dark themes and reduced motion.
 Report the files changed and the checks you ran.
 ```
 
-For an agent working offline, provide the application with the [package archive](/iris.tgz), the [registry](/registry.json) and the relevant Markdown files. A loopback address points to the agent's own computer.
+For an agent working offline, provide the application with the [package archive](/iris.tgz), the [registry](/registry.json) and the relevant Markdown files.
 
 ## Install Iris
 
-In a React 19 project with React DOM 19, download the local build next to your application's package.json. Keep the archive in place if the lockfile refers to it.
+In a React 19 project with React DOM 19, download the package archive next to your application's `package.json`. Keep the archive in place if the lockfile refers to it.
 
 ```sh
-base=http://127.0.0.1:5173
+base=https://iris.desolium.studio
 curl -fsS "$base/iris.tgz" -o iris.tgz
 npm install ./iris.tgz
 ```
@@ -55,7 +55,7 @@ Import `@desolium/iris/styles.css` once in the app entry. The [installation guid
 | [Complete reference](/llms-full.txt) | Read every component and guide together. |
 
 ```sh
-base=http://127.0.0.1:5173
+base=https://iris.desolium.studio
 curl -fsS "$base/registry.json"
 curl -fsS "$base/docs/components/progress.md"
 ```

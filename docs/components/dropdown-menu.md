@@ -73,7 +73,7 @@ Open with Enter, Space or Down Arrow. Move across enabled items with Up, Down (w
 
 ## Motion
 
-The panel expands from its trigger and sharpens from 6 px of blur over 220 ms. Moving between rows shifts the indicator bar cleanly. Pressing an item softens its icon and label while the focus edge stays sharp. Escape releases focus immediately so Enter can reopen the menu right away. Reduced motion removes travel and blur.
+The panel expands from its trigger and sharpens from 6 px of blur over 220 ms. Moving between rows shifts the indicator bar into place. Pressing an item softens its icon and label while the focus edge stays sharp. Escape releases focus immediately so Enter can reopen the menu right away. Reduced motion removes travel and blur.
 
 ## Related
 

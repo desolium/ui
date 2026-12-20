@@ -41,11 +41,11 @@ Array order in `cards` determines card order within each column. Column headers 
 
 ## Keyboard and accessibility
 
-The board renders as a named region containing labelled column sections and ordered lists of cards. Tab moves between cards, and Enter opens a card when `onOpen` is provided. Press Space on a focused card to pick it up, use Up and Down arrows (or Home and End) to move within a column, and use Left and Right arrows (respecting right-to-left layouts) to move across columns. Press Space again to drop the card or Escape to return it to its starting slot. Focus stays on the moving card across column boundaries, and a polite live region announces pickup, every move with column name and position, drop and cancellation. On touch screens, a short long press starts dragging so normal scrolling remains available.
+The board renders as a named region containing labeled column sections and ordered lists of cards. Tab moves between cards, and Enter opens a card when `onOpen` is provided. Press Space on a focused card to pick it up, use Up and Down arrows (or Home and End) to move within a column, and use Left and Right arrows (respecting right-to-left layouts) to move across columns. Press Space again to drop the card or Escape to return it to its starting slot. Focus stays on the moving card across column boundaries, and a polite live region announces pickup, every move with column name and position, drop and cancellation. On touch screens, a short long press starts dragging so normal scrolling remains available.
 
 ## Motion
 
-During a pointer drag, the lifted card follows the pointer directly with no transition while a dashed slot marks the landing position and edges auto-scroll as needed. Neighbouring cards shift smoothly into their new positions over 200 ms using `var(--iris-ease)` and reverse seamlessly mid-flight. With `data-motion="reduced"` or `prefers-reduced-motion: reduce`, neighbouring cards snap into place immediately without travel or press blur.
+During a pointer drag, the lifted card follows the pointer directly with no transition while a dashed slot marks the landing position and edges auto-scroll as needed. Neighboring cards shift into their new positions over 200 ms using `var(--iris-ease)` and reverse mid-flight. With `data-motion="reduced"` or `prefers-reduced-motion: reduce`, neighboring cards snap into place immediately without travel or press blur.
 
 ## Related
 

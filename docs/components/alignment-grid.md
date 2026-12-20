@@ -28,7 +28,7 @@ The grid is a `radiogroup` with roving focus on the selected anchor. Arrow keys 
 
 ## Motion
 
-Landing on a new anchor pops the active point inside its fixed cell and gathers a brief misty glow around the 3×3 frame while the anchor caption resolves cleanly into focus. Reduced motion removes the pop, glow, scaling and text resolve blur so every state change settles immediately.
+Landing on a new anchor pops the active point inside its fixed cell and gathers a brief misty glow around the 3×3 frame while the anchor caption resolves into focus. Reduced motion removes the pop, glow, scaling and text resolve blur so every state change settles immediately.
 
 ## Related
 

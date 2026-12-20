@@ -27,7 +27,7 @@ The visible `<label>` is associated with the read-only `<input>` through `htmlFo
 
 ## Motion
 
-Clicking the copy button softens the icon briefly while keeping the target fixed. On a successful copy, a soft band of light passes once across the field over 460 ms while keeping the monospace text razor-sharp, and the check mark pops into place alongside `Copied` before resetting after 2.1 seconds. If copying fails, the field gives a short sideways shiver while selecting the value and displaying `Copy failed — selected`. Reduced motion skips the light sweep, pop and shiver while preserving the status text, icon swap, selection and dashed error border.
+Clicking the copy button softens the icon briefly while keeping the target fixed. On a successful copy, a soft band of light passes once across the field over 460 ms while keeping the monospace text sharp, and the check mark pops into place alongside `Copied` before resetting after 2.1 seconds. If copying fails, the field gives a short sideways shiver while selecting the value and displaying `Copy failed — selected`. Reduced motion skips the light sweep, pop and shiver while preserving the status text, icon swap, selection and dashed error border.
 
 ## Related
 

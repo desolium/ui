@@ -56,7 +56,7 @@ The grid exposes `role="radiogroup"` linked to its visible label via `aria-label
 
 ## Motion
 
-Initial render stays still with no entry transitions. Pressing a swatch softens and compresses its fill inside a fixed hit target over 40 ms and rebounds cleanly on release. Changing selection pops the checkmark once and resolves the active readout label over 120 ms. Reduced motion removes checkmark pop, readout resolve, press scaling and blur while preserving immediate selection and contrast cues.
+Initial render stays still with no entry transitions. Pressing a swatch softens and compresses its fill inside a fixed hit target over 40 ms and rebounds on release. Changing selection pops the checkmark once and resolves the active readout label over 120 ms. Reduced motion removes checkmark pop, readout resolve, press scaling and blur while preserving immediate selection and contrast cues.
 
 ## Related
 

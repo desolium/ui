@@ -26,7 +26,7 @@ export function Example() {
 }
 ```
 
-Pass `value` for a single total or `segments` to split the bar by category with a legend underneath. Provide `format` to add units such as `GB`, `MB` or seat counts; repeated trailing units collapse cleanly in the readout (`7.2 of 10 GB`). Set `size="compact"` inside dense toolbars, table cells or sidebars.
+Pass `value` for a single total or `segments` to split the bar by category with a legend underneath. Provide `format` to add units such as `GB`, `MB` or seat counts; repeated trailing units collapse in the readout (`7.2 of 10 GB`). Set `size="compact"` inside dense toolbars, table cells or sidebars.
 
 ## Props
 

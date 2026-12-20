@@ -84,11 +84,11 @@ Keep banners monochrome for routine workspace notices, and pass `tone` only when
 
 ## Keyboard and accessibility
 
-`Banner` renders a `role="region"` named by its title through `aria-labelledby`, while the decorative status icon is marked `aria-hidden`. Live announcements apply only to the title and description (`role="status"` or `role="alert"`), keeping action and close buttons cleanly navigable by Tab, Enter and Space. Dismissing moves focus safely to a nearby control outside the banner before collapsing so keyboard focus never drops to the document body.
+`Banner` renders a `role="region"` named by its title through `aria-labelledby`, while the decorative status icon is marked `aria-hidden`. Live announcements apply only to the title and description (`role="status"` or `role="alert"`), keeping action and close buttons navigable by Tab, Enter and Space. Dismissing moves focus safely to a nearby control outside the banner before collapsing so keyboard focus never drops to the document body.
 
 ## Motion
 
-Banners stay completely still on initial render and at rest. Updating `title` resolves only the new text over 120 ms, and clicking the action or close button applies independent press feedback inside each target. Dismissing collapses the bar cleanly over 120 ms with a light fade and 4 px blur. Reduced motion removes press scaling, blur, title resolve and collapse animation, dismissing in a single frame.
+Banners stay completely still on initial render and at rest. Updating `title` resolves only the new text over 120 ms, and clicking the action or close button applies independent press feedback inside each target. Dismissing collapses the bar over 120 ms with a light fade and 4 px blur. Reduced motion removes press scaling, blur, title resolve and collapse animation, dismissing in a single frame.
 
 ## Related
 

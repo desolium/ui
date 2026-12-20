@@ -61,7 +61,7 @@ Use single selection when only one category applies at a time, or pass `multiple
 
 ## Keyboard and accessibility
 
-Tab enters the group on the first selected or first enabled chip through roving `tabIndex`. Arrow keys move focus across enabled chips in reading order (mirroring Left and Right in right-to-left layouts), while Home and End jump to the first and last enabled chip. Space or Enter toggles the focused chip and updates `aria-pressed`. On a removable chip, Backspace or Delete triggers `onRemove`, Tab reaches its remove button directly, and removing or clearing moves focus cleanly to a remaining chip while announcing the change politely.
+Tab enters the group on the first selected or first enabled chip through roving `tabIndex`. Arrow keys move focus across enabled chips in reading order (mirroring Left and Right in right-to-left layouts), while Home and End jump to the first and last enabled chip. Space or Enter toggles the focused chip and updates `aria-pressed`. On a removable chip, Backspace or Delete triggers `onRemove`, Tab reaches its remove button directly, and removing or clearing moves focus to a remaining chip while announcing the change politely.
 
 ## Motion
 

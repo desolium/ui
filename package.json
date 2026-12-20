@@ -36,6 +36,11 @@
     "react-dom": "^19.3.1"
   },
   "description": "Iris components for React",
+  "homepage": "https://iris.desolium.studio",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/desolium/ui.git"
+  },
   "files": [
     "lib",
     "docs"

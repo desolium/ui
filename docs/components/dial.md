@@ -29,7 +29,7 @@ export function Example() {
 
 ## Keyboard and accessibility
 
-The dial wraps a native range input with the control's label and formatted `aria-valuetext`. Arrow keys adjust by one step, PageUp and PageDown take larger steps, and Home and End jump to `min` and `max`. Pointer drags clamp cleanly across the open gap at the bottom of the arc so values hold their nearest endpoint instead of wrapping, and reaching either bound strengthens the readout weight and announces the limit once in a polite live region.
+The dial wraps a native range input with the control's label and formatted `aria-valuetext`. Arrow keys adjust by one step, PageUp and PageDown take larger steps, and Home and End jump to `min` and `max`. Pointer drags clamp across the open gap at the bottom of the arc so values hold their nearest endpoint instead of wrapping, and reaching either bound strengthens the readout weight and announces the limit once in a polite live region.
 
 ## Motion
 

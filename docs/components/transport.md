@@ -93,7 +93,7 @@ Tab moves through the seek slider, the previous track, skip back, play or pause,
 
 ## Motion
 
-The played fill, thumb and elapsed readout track pointer drags directly with no transition lag, including while playing. Pressing the circular play button softens and compresses its face and icon inside a fixed thirty-two-pixel target, and swapping between Play and Pause resolves cleanly over `--iris-fast`. The other buttons use the same size, so only the fill sets Play apart. Reaching the end gathers a brief monochrome light along the track and pops the duration readout, while skipping against the start or end leans that skip button toward the boundary and highlights the matching timestamp; reduced motion keeps the boundary highlight without travel, glow or scaling.
+The played fill, thumb and elapsed readout track pointer drags directly with no transition lag, including while playing. Pressing the circular play button softens and compresses its face and icon inside a fixed thirty-two-pixel target, and swapping between Play and Pause resolves over `--iris-fast`. The other buttons use the same size, so only the fill sets Play apart. Reaching the end gathers a brief monochrome light along the track and pops the duration readout, while skipping against the start or end leans that skip button toward the boundary and highlights the matching timestamp; reduced motion keeps the boundary highlight without travel, glow or scaling.
 
 ## Related
 

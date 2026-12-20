@@ -46,7 +46,7 @@ Tab enters the tree on a single roving focus stop. Up and Down move through visi
 
 ## Motion
 
-The selected surface starts beside the row's own icon, so its depth stays readable, while the indent before it still takes a click. Branch chevrons rotate over 200 ms with a short spring when toggled and mirror cleanly in right-to-left layouts. Pressing a row softens its icon cluster inside a fixed target. Reduced motion disables chevron rotation and press scaling.
+The selected surface starts beside the row's own icon, so its depth stays readable, while the indent before it still takes a click. Branch chevrons rotate over 200 ms with a short spring when toggled and mirror in right-to-left layouts. Pressing a row softens its icon cluster inside a fixed target. Reduced motion disables chevron rotation and press scaling.
 
 ## Related
 

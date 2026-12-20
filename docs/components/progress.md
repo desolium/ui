@@ -65,7 +65,7 @@ The meter exposes `role="progressbar"` with `aria-label`, `aria-valuemin="0"`, `
 
 ## Motion
 
-The fill and leading highlight track the measured value across evenly spaced ticks without lagging transitions, clamped cleanly inside the bar width in both LTR and RTL layouts. Only a change in `label` after mount softens and resolves the text over 120 ms while the tabular percentage stays sharp. Reaching 100% sends a single sweep of light across the ticks as the percentage pops and settles—once per completion and never when mounted at 100%. Reduced motion skips the sweep, pop and label resolve while keeping the completed bar and full-contrast percentage.
+The fill and leading highlight track the measured value across evenly spaced ticks without lagging transitions, clamped inside the bar width in both LTR and RTL layouts. Only a change in `label` after mount softens and resolves the text over 120 ms while the tabular percentage stays sharp. Reaching 100% sends a single sweep of light across the ticks as the percentage pops and settles, once per completion and never when mounted at 100%. Reduced motion skips the sweep, pop and label resolve while keeping the completed bar and full-contrast percentage.
 
 ## Related
 

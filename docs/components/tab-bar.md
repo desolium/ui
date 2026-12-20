@@ -92,7 +92,7 @@ Tab reaches the strip as a single stop using roving focus on `role="tab"` button
 
 ## Motion
 
-During a pointer drag, the grabbed tab follows the pointer 1:1 with zero blur while sibling tabs smoothly slide into their new slots over 200 ms. Releasing settles the dragged tab cleanly into its final position. Trying to reorder past the start or end of a partition gives a single 3 px edge lean. Vertical wheel scrolling scrolls overflowing tabs horizontally, with fade masks and chevron buttons appearing only while overflow exists. Reduced motion snaps all reorder and scroll updates immediately.
+During a pointer drag, the grabbed tab follows the pointer 1:1 with zero blur while sibling tabs slide into their new slots over 200 ms. Releasing settles the dragged tab into its final position. Trying to reorder past the start or end of a partition gives a single 3 px edge lean. Vertical wheel scrolling scrolls overflowing tabs horizontally, with fade masks and chevron buttons appearing only while overflow exists. Reduced motion snaps all reorder and scroll updates immediately.
 
 ## Related
 

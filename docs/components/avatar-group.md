@@ -30,7 +30,7 @@ export function Example() {
 
 ## Keyboard and accessibility
 
-The overlapping stack is one focusable button with a concise accessible name combining `label` and the collaborator count while hiding duplicate decorative initials from assistive technology. Press Enter or Space to open the popover listing every collaborator in a semantic list, and press Escape to close the popover and return focus to the stack. Broken photo URLs fall back cleanly to initials.
+The overlapping stack is one focusable button with a concise accessible name combining `label` and the collaborator count while hiding duplicate decorative initials from assistive technology. Press Enter or Space to open the popover listing every collaborator in a semantic list, and press Escape to close the popover and return focus to the stack. Broken photo URLs fall back to initials.
 
 ## Motion
 

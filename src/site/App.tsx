@@ -35,6 +35,9 @@ function Footer() {
         <a href="/agents">For agents</a>
         <a href="/registry.json">Registry</a>
         <a href="/llms.txt">llms.txt</a>
+        <a href="https://github.com/desolium/ui" target="_blank" rel="noreferrer">
+          GitHub
+        </a>
       </nav>
       <a href="#top" className="back-top">
         Back to top <ArrowUp size={14} />

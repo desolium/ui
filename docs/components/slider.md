@@ -39,7 +39,7 @@ Arrow keys change the value by one step along the reading direction (reversing h
 
 ## Motion
 
-Touch, pointer and keyboard adjustments briefly soften a highlight behind the grip. It sharpens during a hold. The native thumb, fill and readout stay sharp and move together without easing, including when you reverse direction. Reaching either end—or pushing against a resting bound—gathers a brief monochrome light at that track end and pops the readout once per collision while strengthening its border; reduced motion keeps the stronger readout and solid highlight without motion.
+Touch, pointer and keyboard adjustments briefly soften a highlight behind the grip. It sharpens during a hold. The native thumb, fill and readout stay sharp and move together without easing, including when you reverse direction. Reaching either end, or pushing against a resting bound, gathers a brief monochrome light at that track end and pops the readout once per collision while strengthening its border; reduced motion keeps the stronger readout and solid highlight without motion.
 
 ## Related
 
