@@ -1,0 +1,278 @@
+.ir-float, .ir-modal {
+  position: relative;
+  z-index: 120;
+  isolation: isolate;
+  padding: 4px;
+  color: var(--iris-text);
+  background: radial-gradient(85% 55% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.035 * var(--iris-sheen))), transparent 72%), var(--iris-layer);
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-surface);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .06), var(--iris-shadow);
+  max-width: calc(100vw - 32px);
+  transform-origin: var(--radix-popper-transform-origin, center);
+  overflow-wrap: anywhere;
+}
+.ir-float[data-side=top] {--ir-origin: 0 4px}
+.ir-float[data-side=bottom] {--ir-origin: 0 -4px}
+.ir-float[data-side=left] {--ir-origin: 4px 0}
+.ir-float[data-side=right] {--ir-origin: -4px 0}
+.ir-float:is([data-state=open],[data-state=delayed-open],[data-state=instant-open]):not([data-interacting]) {
+  animation: ir-open var(--iris-enter) var(--iris-ease);
+}
+/* Radix returns focus on unmount. A focused panel must release its trigger
+   immediately so Escape followed by Enter can reopen it. Select also locks
+   outside pointer events until unmount. */
+.ir-float:not(.ir-options,:focus-within)[data-state=closed] {animation: ir-close 140ms var(--iris-ease)}
+/* Radix sets pointer-events inline on modal content and the backdrop. */
+:is(.ir-float,.ir-modal,.ir-backdrop)[data-state=closed] {
+  pointer-events: none !important;
+  interactivity: inert;
+}
+@keyframes ir-open {
+  from {opacity: .2; filter: blur(6px); transform: scale(.97); translate: var(--ir-origin,0 0)}
+  to {opacity: 1; filter: blur(0); transform: none; translate: none}
+}
+@keyframes ir-close {to {opacity: 0; transform: scale(.98); translate: var(--ir-origin,0 0)}}
+
+.ir-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-width: 0;
+  height: 40px;
+  border-radius: 8px;
+  padding-inline: 12px;
+  font: 470 14px/20px var(--iris-font);
+  color: var(--iris-body);
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color 90ms, color 90ms;
+}
+.ir-option::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(50% - 8px);
+  width: 2px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--iris-text);
+  opacity: 0;
+  transform: scaleY(.4);
+  transition: opacity 100ms, transform var(--iris-fast) var(--iris-spring);
+}
+.ir-option:is([data-highlighted],[aria-selected=true]) {
+  background-color: var(--iris-line);
+  color: var(--iris-text);
+}
+.ir-option:is([data-highlighted],[aria-selected=true])::before {opacity: 1; transform: none}
+/* The filled row and its bar already show where focus is. */
+.ir-float .ir-option:focus-visible {outline: none; box-shadow: none}
+.ir-option-icon {display: grid; place-items: center; flex: none; width: 18px}
+.ir-option-name {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.ir-option svg, .ir-select .ir-label svg {color: var(--iris-muted); transition: color 90ms}
+.ir-option:is([data-highlighted],[aria-selected=true]) :is(svg,.ir-label), .ir-option .ir-mark svg {color: inherit}
+.ir-option[data-disabled]:not([data-disabled=false]) {opacity: .45; pointer-events: none}
+.ir-option > span {transition: filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound)}
+.ir-option:active {background-color: var(--iris-edge)}
+.ir-option:is(:active,[data-ir-tap]) > span {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-option .ir-key {margin-inline-start: auto; flex: none}
+/* Menus hold many short actions. Lists of values keep the taller row. */
+.ir-dropdown .ir-option {height: 34px; padding-inline: 8px; font-size: 13.5px}
+.ir-dropdown .ir-mark {margin-inline-start: auto; padding-inline-start: 12px}
+.ir-dropdown .ir-key + .ir-mark {margin-inline-start: 0; padding-inline-start: 4px}
+.ir-option[data-danger], .ir-option[data-danger] .ir-option-icon svg,
+.ir-option[data-danger]:is([data-highlighted],[aria-selected=true]) :is(svg,.ir-option-name) {color: rgb(var(--iris-failed))}
+.ir-option[data-danger]::before {background: rgb(var(--iris-failed))}
+.ir-option[data-danger]:is([data-highlighted],[aria-selected=true]) {background-color: rgb(var(--iris-failed) / .12)}
+.ir-menu-divider {height: 1px; margin: 4px 8px; background: var(--iris-line)}
+.ir-dropdown {
+  width: max-content;
+  min-width: min(208px,calc(100vw - 32px));
+  max-width: min(360px,calc(100vw - 32px));
+  max-height: var(
+    --radix-dropdown-menu-content-available-height,
+    var(--radix-context-menu-content-available-height, var(--radix-menubar-content-available-height, calc(100dvh - 32px)))
+  );
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ir-tooltip {
+  color: var(--iris-inverse);
+  background: var(--iris-primary);
+  border: 0;
+  box-shadow: var(--iris-shadow);
+  font-size: 12px;
+  padding: 8px 12px;
+  max-width: min(260px,calc(100vw - 32px));
+  line-height: 16px;
+  text-align: center;
+  text-wrap: balance;
+  border-radius: 8px;
+}
+.ir-float.ir-tooltip:not([data-state=closed]) {animation-duration: var(--iris-fast)}
+.ir-arrow {fill: var(--iris-primary)}
+.ir-pop {
+  padding: 16px;
+  width: 272px;
+  max-height: var(
+    --radix-popover-content-available-height,
+    var(--radix-hover-card-content-available-height, calc(100dvh - 32px))
+  );
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ir-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 119;
+  background: #0008;
+  transition: opacity var(--iris-fast) var(--iris-ease);
+}
+@starting-style {
+  .ir-backdrop {opacity: 0}
+}
+.ir-backdrop[data-state=closed] {
+  opacity: 0;
+  transition-duration: 140ms;
+  animation: ir-undim 140ms;
+}
+/* Keep the backdrop mounted while the fade is reversible. */
+@keyframes ir-undim {to {visibility: hidden}}
+.ir-modal {
+  --ir-modal-pad: clamp(16px, 5vw, 24px);
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 440px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--ir-modal-pad);
+  border-radius: var(--iris-preview);
+}
+.ir-modal[data-state=open]:not([data-interacting]) {animation: ir-in var(--iris-enter) var(--iris-ease)}
+/* Let the backdrop fade on its own. Unmount the input now so reopening
+   immediately always creates a fresh, focused editor. */
+.ir-modal-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 550;
+  line-height: 28px;
+  letter-spacing: -.03em;
+}
+.ir-modal:has(> .ir-close) .ir-modal-title {margin-inline-end: 36px}
+.ir-modal > .ir-close {position: absolute; inset-inline-end: calc(var(--ir-modal-pad) - 6px); top: var(--ir-modal-pad)}
+.ir-description {color: var(--iris-muted); font-size: 14px; font-weight: 420; line-height: 20px; margin: 0 0 24px}
+.ir-modal-title:not(:has(+ .ir-description)) {margin-bottom: 24px}
+
+/* Keep the query anchored as results change, including on short screens. */
+.ir-commands {
+  --ir-command-top: clamp(16px,16dvh,160px);
+  padding: 0;
+  top: var(--ir-command-top);
+  translate: -50% 0;
+  width: 512px;
+  overflow: hidden;
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-commands:has(.ir-query:focus-within) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .08), var(--iris-focus-halo), var(--iris-shadow);
+}
+.ir-query {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 16px 68px;
+  height: 56px;
+  box-shadow: inset 0 -1px var(--iris-edge);
+  color: var(--iris-muted);
+  cursor: text;
+  transition: box-shadow var(--iris-fast), background var(--iris-fast);
+}
+.ir-query input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  outline: none;
+  font: 450 15px/20px var(--iris-font);
+  color: var(--iris-text);
+}
+.ir-query input:focus-visible {outline: none}
+.ir-query input::placeholder {color: var(--iris-muted); opacity: 1}
+.ir-query:focus-within {
+  box-shadow: inset 0 -1px var(--iris-focus-edge);
+  background: radial-gradient(70% 135% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.055 * var(--iris-sheen))), transparent 72%);
+}
+.ir-query > svg {transition: color var(--iris-fast), filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound)}
+.ir-query:focus-within > svg {color: var(--iris-text)}
+.ir-query[data-ir-tap] > svg {scale: var(--iris-press); filter: var(--iris-contact); transition-duration: var(--iris-contact-time)}
+.ir-commands > .ir-key {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 16px;
+  height: 28px;
+  padding-inline: 8px;
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+.ir-commands > .ir-key:hover {background-color: var(--iris-edge); color: var(--iris-text)}
+.ir-commands > .ir-key span {transition: filter var(--iris-fast) var(--iris-ease), transform var(--iris-move) var(--iris-spring)}
+.ir-commands > .ir-key:is([data-ir-tap],[data-ir-held]) span {transform: scale(var(--iris-press)); filter: var(--iris-contact); transition-duration: var(--iris-contact-time)}
+.ir-commands [cmdk-list] {
+  padding: 8px;
+  max-height: min(400px, calc(100dvh - var(--ir-command-top) - 74px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 8px;
+}
+.ir-commands [cmdk-group-heading] {color: var(--iris-muted); font-size: 12px; line-height: 16px; padding: 12px 8px 8px}
+.ir-commands [cmdk-empty] {display: grid; justify-items: center; gap: 8px; padding: 24px; text-align: center; color: var(--iris-muted)}
+.ir-commands .ir-option {padding-inline: 8px; gap: 12px}
+.ir-return {opacity: 0; transform: translateX(4px); transition: transform var(--iris-fast) var(--iris-spring), opacity 100ms}
+.ir-return:dir(rtl) {transform: translateX(-4px)}
+.ir-option[aria-selected=true] .ir-return {opacity: 1; transform: none}
+@media (forced-colors: active) {
+  .ir-float, .ir-modal {border-color: CanvasText}
+  .ir-menu-divider {background: GrayText}
+  .ir-option:is([data-highlighted],[aria-selected=true]) {outline: 1px solid Highlight !important; outline-offset: -1px}
+  .ir-query input:focus-visible {outline: 2px solid Highlight}
+  .ir-tooltip {border: 1px solid CanvasText}
+  .ir-arrow {fill: CanvasText}
+}
+
+.ir-drawer.ir-modal {inset: 16px 16px 16px auto; translate: none; max-height: none; width: min(390px,calc(100vw - 32px)); max-width: calc(100vw - 32px); height: auto; --ir-offset: 32px}
+.ir-drawer[data-edge=left] {left: 16px; right: auto; --ir-offset: -32px}
+.ir-modal.ir-drawer[data-state=open]:not([data-interacting]) {animation: ir-drawer var(--iris-enter) var(--iris-ease)}
+@keyframes ir-drawer {
+  from {opacity: .2; transform: translateX(var(--ir-offset)); filter: blur(6px)}
+  to {opacity: 1; transform: none; filter: blur(0)}
+}
+.ir-confirm {display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px}
+.ir-context {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  border-radius: var(--iris-control);
+  border: 1px dashed var(--iris-rim);
+  min-height: 88px;
+  padding: 16px;
+  color: var(--iris-muted);
+  background: var(--iris-wash);
+  overflow-wrap: anywhere;
+  transition: color var(--iris-fast), border-color var(--iris-fast);
+}
+.ir-context:is(:hover,:focus-visible,[data-state=open]) {color: var(--iris-text); border-color: var(--iris-muted)}
+.ir-context > .ir-contact {gap: 12px}
+.ir-split {display: flex; align-items: center; justify-content: center; max-width: 100%; gap: 3px}
+.ir-split .ir-btn:first-child {flex-shrink: 1; min-width: 0; max-width: calc(100% - 43px); border-start-end-radius: 3px; border-end-end-radius: 3px}
+.ir-split .ir-btn:last-child {border-start-start-radius: 3px; border-end-start-radius: 3px}
+.ir-split .ir-btn:focus-visible {z-index: 1}
+.ir-split-icon {display: inline-flex; flex: none}

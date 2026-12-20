@@ -1,0 +1,323 @@
+.ir-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  gap: 6px;
+  height: 28px;
+  max-width: 100%;
+  min-width: 0;
+  padding-inline: 10px;
+  border-radius: 28px;
+  font: 540 13px/16px var(--iris-font);
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  background: linear-gradient(115deg, rgb(var(--tag) / calc(.06 * var(--iris-sheen))), transparent 65%), rgb(var(--tag) / .075);
+  border: 1px solid rgb(var(--tag) / .2);
+  color: rgb(var(--tag));
+  transition: color var(--iris-fast), border-color var(--iris-fast), background-color var(--iris-fast);
+}
+.ir-badge[data-size=small] {height: 24px; gap: 4px; padding-inline: 8px; font-size: 12px}
+.ir-badge[data-quiet] {
+  height: 20px;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 480 12.5px/20px var(--iris-font);
+  color: var(--iris-body);
+}
+.ir-badge[data-quiet] .ir-badge-mark {color: rgb(var(--tag))}
+.ir-badge[data-quiet][data-status=queued] .ir-badge-mark {color: var(--iris-muted)}
+.ir-badge[data-status=ready] {--tag: var(--iris-ready)}
+.ir-badge[data-status=building] {--tag: var(--iris-running)}
+.ir-badge[data-status=failed] {--tag: var(--iris-failed)}
+.ir-badge[data-status=queued] {--tag: var(--iris-mono-rgb); color: var(--iris-muted)}
+.ir-badge > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ir-badge > span:last-child[data-changed=true] {
+  animation: ir-selection var(--iris-fast) var(--iris-ease);
+}
+.ir-badge-mark {display: flex; flex: none}
+.ir-badge-mark[data-changed=true] {
+  animation: ir-badge-resolve var(--iris-move) var(--iris-ease);
+}
+.ir-badge-mark svg {stroke-width: 1.95}
+@container (width < 280px) {
+  .ir-badge:not([data-quiet]) {padding-inline: 6px 8px; font-size: 12px; gap: 4px}
+}
+@keyframes ir-badge-resolve {
+  from {opacity: .42; filter: blur(3px); transform: rotate(-18deg)}
+  to {opacity: 1; filter: none; transform: none}
+}
+@keyframes ir-badge-mark {
+  from {filter: blur(3px); transform: rotate(-24deg) scale(.68)}
+  to {filter: none; transform: none}
+}
+@media (hover: hover) {
+  .ir-badge:not([data-quiet]):hover {border-color: rgb(var(--tag) / .34); background-color: rgb(var(--tag) / .11)}
+  .ir-badge:hover .ir-badge-mark svg {animation: ir-resolve var(--iris-fast) var(--iris-ease)}
+  .ir-badge[data-status=building]:hover .ir-badge-mark svg {animation: ir-turn-mark var(--iris-enter) var(--iris-ease)}
+}
+@keyframes ir-turn-mark {
+  from {filter: blur(2px); transform: rotate(-150deg)}
+  to {filter: none; transform: none}
+}
+
+.ir-progress {position: relative; width: 100%; min-width: 0; color: var(--iris-body)}
+.ir-progress-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ir-progress-label[data-changed=true] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+.ir-progress .ir-value {
+  flex: none;
+  min-width: 4ch;
+  text-align: end;
+  transform-origin: 100% 50%;
+  transition: color var(--iris-fast) var(--iris-ease);
+}
+.ir-progress .ir-value:dir(rtl) {transform-origin: 0% 50%}
+/* Keep the mask at full width so only the fill scales. The
+   leading highlight stays on the measured value, even on a rapid restart. */
+.ir-meter {
+  position: relative;
+  overflow: hidden;
+  height: 20px;
+  margin-top: 16px;
+  background: rgb(var(--iris-mono-rgb) / .14);
+  mask: linear-gradient(90deg, transparent 24%, #000 24% 76%, transparent 76%) 0 0 / 6px 100% round no-repeat;
+}
+.ir-meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, rgb(var(--iris-mono-rgb) / .38), var(--iris-text) 96%);
+  transform-origin: left;
+  transform: scaleX(var(--progress));
+}
+.ir-progress:not([aria-valuenow="0"], [aria-valuenow="100"])::after {
+  content: "";
+  position: absolute;
+  inset-block-end: -6px;
+  inset-inline-start: clamp(0px, calc(100% * var(--progress) - 16px), calc(100% - 32px));
+  width: 32px;
+  height: 32px;
+  pointer-events: none;
+  background: radial-gradient(ellipse, rgb(var(--iris-mono-rgb) / .2), transparent 70%);
+}
+.ir-meter:dir(rtl) {transform: scaleX(-1)}
+.ir-progress[aria-valuenow="100"] .ir-value {color: var(--iris-text)}
+.ir-progress[aria-valuenow="100"]:not([data-completing=true]) .ir-meter i {background: var(--iris-text)}
+.ir-meter-sweep {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 240%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    var(--iris-text) 0%,
+    var(--iris-text) 44%,
+    rgb(var(--iris-mono-rgb)) 52%,
+    transparent 64%
+  );
+  animation: ir-meter-sweep 520ms cubic-bezier(.32, .08, .22, 1) forwards;
+}
+[data-theme="light"] .ir-meter-sweep {
+  background: linear-gradient(
+    90deg,
+    var(--iris-text) 0%,
+    var(--iris-text) 42%,
+    color-mix(in srgb, var(--iris-inverse) 64%, var(--iris-text)) 52%,
+    transparent 64%
+  );
+}
+@keyframes ir-meter-sweep {
+  from {transform: translateX(-64%)}
+  to {transform: translateX(0%)}
+}
+.ir-meter-glow {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -6px;
+  height: 32px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ir-meter-glow::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 40%;
+  background: radial-gradient(
+    ellipse at center,
+    rgb(var(--iris-mono-rgb) / .32),
+    rgb(var(--iris-mono-rgb) / .08) 46%,
+    transparent 72%
+  );
+  animation: ir-meter-glow 520ms cubic-bezier(.32, .08, .22, 1) forwards;
+}
+[data-theme="light"] .ir-meter-glow::before {
+  background: radial-gradient(
+    ellipse at center,
+    rgb(var(--iris-mono-rgb) / .18),
+    rgb(var(--iris-mono-rgb) / .05) 46%,
+    transparent 72%
+  );
+}
+.ir-meter-glow:dir(rtl)::before {
+  animation-name: ir-meter-glow-rtl;
+}
+@keyframes ir-meter-glow {
+  0% {opacity: 0; transform: translateX(-60%)}
+  20% {opacity: 1}
+  78% {opacity: 1}
+  100% {opacity: 0; transform: translateX(260%)}
+}
+@keyframes ir-meter-glow-rtl {
+  0% {opacity: 0; transform: translateX(60%)}
+  20% {opacity: 1}
+  78% {opacity: 1}
+  100% {opacity: 0; transform: translateX(-260%)}
+}
+
+.ir-toast {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  width: min(352px, 100%);
+  margin-inline: auto;
+  padding: 16px;
+  gap: 12px;
+  touch-action: pan-y;
+  translate: var(--toast-x, 0px) 0;
+  background: linear-gradient(125deg, rgb(var(--iris-mono-rgb) / calc(.04 * var(--iris-sheen))), transparent 62%), var(--iris-layer);
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-surface);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .04), var(--iris-shadow);
+  transition:
+    opacity var(--iris-enter) var(--iris-ease),
+    transform var(--iris-enter) var(--iris-ease),
+    translate var(--iris-move) var(--iris-rebound),
+    filter var(--iris-enter) var(--iris-ease),
+    border-color var(--iris-fast) var(--iris-ease);
+}
+/* Only a fresh mount starts below the resting position. A quick reopen
+   reverses the current fade without jumping back to the first frame. */
+@starting-style {
+  .ir-toast[data-open=true] {opacity: .2; transform: translateY(10px) scale(.98); filter: blur(6px)}
+}
+.ir-toast[data-paused=true] {
+  border-color: rgb(var(--iris-mono-rgb) / .3);
+}
+.ir-toast[data-dragging=true] {
+  opacity: var(--toast-opacity, 1);
+  transition: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ir-toast[data-open=false] {
+  opacity: 0;
+  transform: translateY(4px) scale(.98);
+  transition-duration: var(--iris-fast);
+  transition-timing-function: var(--iris-ease);
+  pointer-events: none;
+}
+.ir-toast[data-open=false][data-swiped=true] {
+  transform: scale(.98);
+}
+[data-motion=reduced] .ir-toast[data-open=false] {display: none}
+@media (prefers-reduced-motion: reduce) {
+  .ir-toast[data-open=false] {display: none}
+}
+.ir-toast-main {display: grid; justify-items: start; gap: 12px; flex: 1; min-width: 0; overflow-wrap: anywhere}
+.ir-toast-main > div {min-width: 0; max-width: 100%}
+.ir-toast strong {display: block; font-weight: 550}
+.ir-toast p {font-size: 13px; color: var(--iris-muted); margin: 4px 0 0; line-height: 18px}
+.ir-toast strong[data-changed=true],
+.ir-toast p[data-changed=true] {
+  animation: ir-selection var(--iris-fast) var(--iris-ease);
+}
+.ir-toast .ir-close {margin-block-start: -4px; margin-inline-end: -4px}
+.ir-toast-icon {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--iris-wash);
+}
+.ir-toast-icon > svg {animation: ir-badge-mark var(--iris-enter) var(--iris-spring)}
+.ir-toast-icon[data-milestone=true]::before, .ir-toast-icon[data-milestone=true]::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 1px solid var(--iris-rim);
+  border-radius: 50%;
+  opacity: 0;
+  animation: ir-orbit 6s linear;
+}
+.ir-toast-icon[data-milestone=true]::after {
+  inset: -6px auto auto 8px;
+  width: 4px;
+  height: 4px;
+  transform-origin: 2px 16px;
+  background: var(--iris-text);
+  box-shadow: 0 0 6px rgb(var(--iris-mono-rgb) / .44);
+}
+@keyframes ir-orbit {
+  0% {transform: rotate(0deg)}
+  6%, 90% {opacity: 1}
+  100% {transform: rotate(360deg)}
+}
+.ir-toast-timer {
+  position: absolute;
+  inset-inline: 13px;
+  inset-block-end: 0;
+  height: 1.5px;
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ir-toast-timer i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: rgb(var(--iris-mono-rgb) / .18);
+  transform-origin: left;
+  animation-name: ir-toast-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  transition: background-color var(--iris-fast) var(--iris-ease), box-shadow var(--iris-fast) var(--iris-ease);
+}
+.ir-toast-timer:dir(rtl) i {transform-origin: right}
+.ir-toast[data-paused=true] .ir-toast-timer i {
+  background: rgb(var(--iris-mono-rgb) / .48);
+  box-shadow: 0 0 8px rgb(var(--iris-mono-rgb) / .28);
+}
+@keyframes ir-toast-timer {
+  from {transform: scaleX(1)}
+  to {transform: scaleX(0)}
+}
+
+@media (forced-colors: active) {
+  .ir-badge {border-color: CanvasText}
+  .ir-meter, .ir-meter i {forced-color-adjust: none}
+  .ir-meter {background: GrayText}
+  .ir-meter i, .ir-progress[aria-valuenow="100"] .ir-meter i {background: Highlight}
+  .ir-meter-sweep, .ir-meter-glow {display: none}
+  .ir-toast-icon[data-milestone=true]::after {background: Highlight; forced-color-adjust: none}
+  .ir-toast-timer i {background: Highlight; forced-color-adjust: none}
+}

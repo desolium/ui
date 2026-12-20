@@ -1,0 +1,306 @@
+.ir-find-replace {
+  --ir-fr-h: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background:
+    radial-gradient(85% 90% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.028 * var(--iris-sheen))), transparent 72%),
+    var(--iris-panel);
+  container-type: inline-size;
+}
+
+.ir-find-replace[data-size="medium"] {
+  --ir-fr-h: 40px;
+}
+
+.ir-find-replace[data-disabled] {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.ir-find-replace[data-disabled] :is(button, input) {
+  opacity: 1;
+}
+
+.ir-find-replace-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ir-find-replace-replace-row {
+  padding-inline-start: calc(var(--ir-fr-h) + 6px);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-find-replace-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 140px;
+  min-width: 0;
+  height: var(--ir-fr-h);
+  padding-inline: 10px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  color: var(--iris-muted);
+  cursor: text;
+  transition:
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast);
+}
+
+.ir-find-replace[data-size="medium"] .ir-find-replace-field {
+  padding-inline: 12px;
+  gap: 8px;
+}
+
+.ir-find-replace-field:not([data-disabled]):hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+
+.ir-find-replace-field:not([data-disabled]):focus-within {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-find-replace-field[data-error] {
+  border-style: dashed;
+  border-color: var(--iris-muted);
+}
+
+.ir-find-replace-field[data-error]:not([data-disabled]):is(:hover, :focus-within) {
+  border-color: var(--iris-body);
+}
+
+.ir-find-replace-search-icon {
+  flex: none;
+  color: var(--iris-muted);
+  transition: color var(--iris-fast);
+}
+
+.ir-find-replace-field:not([data-disabled]):focus-within .ir-find-replace-search-icon {
+  color: var(--iris-text);
+}
+
+.ir-find-replace-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  outline: none;
+  color: var(--iris-text);
+  caret-color: currentColor;
+  font: 440 13px/18px var(--iris-font);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ir-find-replace[data-size="medium"] .ir-find-replace-field input {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ir-find-replace-field input::placeholder {
+  color: var(--iris-dim);
+  opacity: 1;
+}
+
+.ir-find-replace-field input:disabled {
+  cursor: not-allowed;
+}
+
+.ir-find-replace-readout {
+  flex: none;
+  color: var(--iris-muted);
+  font: 500 11.5px/16px var(--iris-figures);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-find-replace-readout[data-empty] {
+  color: var(--iris-body);
+}
+
+.ir-find-replace-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.ir-find-replace-flags,
+.ir-find-replace-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--iris-control);
+  border: 1px solid var(--iris-line);
+  background: rgb(var(--iris-mono-rgb) / .02);
+}
+
+.ir-find-replace-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--ir-fr-h);
+  height: var(--ir-fr-h);
+  border-radius: var(--iris-small);
+  color: var(--iris-muted);
+  transition: color var(--iris-fast), background-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+:is(.ir-find-replace-flags, .ir-find-replace-nav) .ir-find-replace-btn {
+  width: calc(var(--ir-fr-h) - 6px);
+  height: calc(var(--ir-fr-h) - 6px);
+  border-radius: 5px;
+}
+
+.ir-find-replace-btn:enabled:is(:hover, :focus-visible) {
+  color: var(--iris-text);
+  background: var(--iris-wash);
+}
+
+.ir-find-replace-btn:enabled:hover {
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-find-replace-btn:enabled[aria-pressed="true"] {
+  color: var(--iris-text);
+  background: var(--iris-selected);
+  box-shadow: inset 0 0 0 1px var(--iris-edge), 0 1px 2px #0001;
+}
+
+.ir-find-replace-chevron {
+  transition: rotate var(--iris-move) var(--iris-rebound);
+}
+
+.ir-find-replace[data-replace-open] .ir-find-replace-chevron {
+  rotate: 90deg;
+}
+
+.ir-find-replace-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.ir-find-replace-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ir-fr-h);
+  padding-inline: 10px;
+  border-radius: var(--iris-control);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-raised);
+  color: var(--iris-text);
+  font: 500 12.5px/18px var(--iris-font);
+  white-space: nowrap;
+  transition: border-color var(--iris-fast), background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-find-replace[data-size="medium"] .ir-find-replace-action {
+  padding-inline: 12px;
+  font-size: 13.5px;
+}
+
+.ir-find-replace-action .ir-contact {
+  gap: 6px;
+}
+
+.ir-find-replace-action:enabled:is(:hover, :focus-visible) {
+  border-color: var(--iris-rim);
+  background: color-mix(in srgb, var(--iris-raised) 92%, var(--iris-text));
+}
+
+.ir-find-replace-action:enabled:hover {
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-find-replace-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 4px 0;
+  color: var(--iris-body);
+  font: 460 12px/16px var(--iris-font);
+  overflow-wrap: anywhere;
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-find-replace-error > svg {
+  margin-top: 1px;
+  flex: none;
+}
+
+/* Keep inputs spacious and buttons uncrowded down to 320 px viewports. */
+@container (width < 520px) {
+  .ir-find-replace-find-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  .ir-find-replace-find-row:not(:has(.ir-find-replace-expand)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ir-find-replace-find-row:not(:has(.ir-find-replace-close)) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ir-find-replace-find-row:not(:has(.ir-find-replace-expand)):not(:has(.ir-find-replace-close)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ir-find-replace-controls {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .ir-find-replace-replace-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding-inline-start: 0;
+  }
+
+  .ir-find-replace-replace-input {
+    flex: none;
+  }
+
+  .ir-find-replace-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (forced-colors: none) {
+  .ir-find-replace-field input:is(:focus, :focus-visible) {
+    outline: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-find-replace-field:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .ir-find-replace-btn[aria-pressed="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}

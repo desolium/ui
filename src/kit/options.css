@@ -1,0 +1,292 @@
+.ir-radios {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.ir-radio {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  text-align: start;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-control);
+  background: rgb(var(--iris-mono-rgb) / .02);
+  color: var(--iris-body);
+  transition: background-color var(--iris-fast), border-color var(--iris-fast), color var(--iris-fast),
+    box-shadow var(--iris-fast);
+}
+.ir-radio-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ir-radio-title {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ir-radio small {
+  display: block;
+  min-width: 0;
+  color: var(--iris-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 430;
+  overflow-wrap: anywhere;
+}
+.ir-radio > svg,
+.ir-radio-icon {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--iris-muted);
+  transition: color var(--iris-fast);
+}
+.ir-radio:hover:enabled {
+  background: var(--iris-wash);
+  border-color: var(--iris-rim);
+  color: var(--iris-text);
+}
+.ir-radio[data-state='checked'] {
+  background: radial-gradient(70% 140% at 0% 50%, rgb(var(--iris-mono-rgb) / calc(.05 * var(--iris-sheen))), transparent 65%),
+    var(--iris-selected);
+  border-color: color-mix(in srgb, var(--iris-text) 38%, var(--iris-edge));
+  color: var(--iris-text);
+  box-shadow: 0 0 16px rgb(var(--iris-mono-rgb) / .035), 0 1px 2px rgb(var(--iris-mono-rgb) / .05);
+}
+.ir-radio:hover:enabled .ir-radio-icon,
+.ir-radio[data-state='checked'] .ir-radio-icon,
+.ir-radio:hover:enabled > svg,
+.ir-radio[data-state='checked'] > svg {
+  color: var(--iris-text);
+}
+.ir-radios[data-disabled] .ir-radio {
+  opacity: 1;
+}
+.ir-dot {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid var(--iris-muted);
+  border-radius: 50%;
+  transition: border-color var(--iris-fast), scale var(--iris-move) var(--iris-rebound),
+    filter var(--iris-fast) var(--iris-ease);
+}
+.ir-dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--iris-text);
+  border-radius: 50%;
+  transform: scale(0);
+  transition: transform var(--iris-move) var(--iris-rebound);
+}
+.ir-radio[data-state='checked'] .ir-dot::before {
+  transform: scale(1);
+}
+.ir-radio[data-state='checked'] .ir-dot {
+  border-color: var(--iris-text);
+}
+
+.ir-toggles {
+  background: rgb(var(--iris-mono-rgb) / .036);
+}
+.ir-toggles .ir-action {
+  min-width: 32px;
+  min-height: 32px;
+  max-width: 100%;
+  padding-inline: 12px;
+}
+.ir-toggles .ir-action[data-icon] {
+  width: 32px;
+  padding-inline: 0;
+}
+.ir-toggles .ir-action > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ir-toggles .ir-action[data-state='on'] {
+  color: var(--iris-text);
+  background: var(--iris-selected);
+  box-shadow: inset 0 0 0 1px var(--iris-edge), 0 1px 2px rgb(var(--iris-mono-rgb) / .08);
+}
+.ir-toggles .ir-action[data-state='on']:not([data-ir-pointer]):focus-visible {
+  box-shadow: inset 0 0 0 1px var(--iris-edge), var(--iris-focus-halo);
+}
+.ir-toggles[data-disabled] .ir-action {
+  opacity: 1;
+}
+
+.ir-stepper {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.ir-stepper-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ir-stepper[data-disabled] .ir-stepper-label {
+  cursor: not-allowed;
+}
+.ir-stepper[data-disabled] :is(button, input) {
+  opacity: 1;
+}
+.ir-stepper > .ir-compact {
+  flex: none;
+  max-width: 100%;
+  height: 40px;
+  padding: 3px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-stepper[data-bare] {
+  position: relative;
+  width: auto;
+}
+.ir-stepper[data-size='small'] > .ir-compact {
+  height: 32px;
+}
+.ir-stepper[data-size='small'] .ir-action {
+  min-width: 28px;
+  min-height: 24px;
+  width: 28px;
+  height: 24px;
+}
+.ir-stepper[data-size='small'] input {
+  height: 24px;
+  font-size: 13px;
+}
+.ir-stepper > .ir-compact:has(input:focus) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+.ir-stepper > .ir-compact[data-limit] {
+  border-color: color-mix(in srgb, var(--iris-text) 56%, var(--iris-edge));
+}
+.ir-stepper > .ir-compact[data-limit='min'] {
+  box-shadow: inset 2px 0 0 var(--iris-text);
+}
+.ir-stepper > .ir-compact[data-limit='max'] {
+  box-shadow: inset -2px 0 0 var(--iris-text);
+}
+.ir-stepper > .ir-compact[data-limit='min']:has(input:focus) {
+  box-shadow: inset 2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+.ir-stepper > .ir-compact[data-limit='max']:has(input:focus) {
+  box-shadow: inset -2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+.ir-stepper:dir(rtl) > .ir-compact[data-limit='min'] {
+  box-shadow: inset -2px 0 0 var(--iris-text);
+}
+.ir-stepper:dir(rtl) > .ir-compact[data-limit='max'] {
+  box-shadow: inset 2px 0 0 var(--iris-text);
+}
+.ir-stepper:dir(rtl) > .ir-compact[data-limit='min']:has(input:focus) {
+  box-shadow: inset -2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+.ir-stepper:dir(rtl) > .ir-compact[data-limit='max']:has(input:focus) {
+  box-shadow: inset 2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+.ir-stepper-field {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 60px;
+  padding-inline: 8px;
+  cursor: text;
+}
+.ir-stepper[data-disabled] .ir-stepper-field {
+  cursor: not-allowed;
+}
+.ir-stepper input {
+  appearance: textfield;
+  width: 4ch;
+  field-sizing: content;
+  min-width: 2ch;
+  max-width: 7ch;
+  outline: none;
+  height: 32px;
+  text-align: center;
+  font: 500 14px/20px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-text);
+}
+.ir-stepper input:focus-visible {
+  outline: none;
+}
+.ir-stepper-unit {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ir-stepper input::-webkit-inner-spin-button,
+.ir-stepper input::-webkit-outer-spin-button {
+  appearance: none;
+}
+
+.ir-rating {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+.ir-rating[data-disabled] .ir-star {
+  opacity: 1;
+}
+.ir-star {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  flex: 0 1 40px;
+  height: 40px;
+  color: var(--iris-dim);
+  border-radius: var(--iris-small);
+}
+.ir-star svg {
+  max-width: 100%;
+  height: auto;
+  fill: transparent;
+  transition: fill var(--iris-fast), color var(--iris-fast), transform var(--iris-move) var(--iris-rebound);
+}
+.ir-star[data-lit='true'] svg {
+  color: var(--iris-text);
+  fill: currentColor;
+}
+.ir-star:enabled:focus-visible svg {
+  transform: translateY(calc(3 * var(--iris-lift)));
+}
+@media (hover: hover) {
+  .ir-star:enabled:hover svg {
+    transform: translateY(calc(3 * var(--iris-lift)));
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-stepper input:focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .ir-radio[data-state='checked'] {
+    border-color: Highlight;
+  }
+  .ir-radio[data-state='checked'] .ir-dot {
+    border-color: Highlight;
+  }
+  .ir-radio[data-state='checked'] .ir-dot::before {
+    background: Highlight;
+  }
+  .ir-star[data-lit='true'] svg {
+    color: Highlight;
+    fill: Highlight;
+  }
+}

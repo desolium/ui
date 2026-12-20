@@ -1,0 +1,222 @@
+.ir-hold-button {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: middle;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ir-hold-button-trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  isolation: isolate;
+  max-width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 16px;
+  white-space: nowrap;
+  font: 515 14px/20px var(--iris-font);
+  letter-spacing: -.015em;
+  color: var(--iris-text);
+  border: 1px solid transparent;
+  border-radius: var(--iris-control);
+  background: transparent;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color var(--iris-fast);
+}
+.ir-hold-button-face {
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid var(--iris-edge);
+  background: linear-gradient(rgb(255 255 255 / calc(.032 * var(--iris-sheen))), transparent 75%), var(--iris-raised);
+  box-shadow: inset 0 1px rgb(255 255 255 / calc(.04 * var(--iris-sheen))), 0 1px 2px #0001;
+  transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast), border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-hold-button-face::after {
+  content: "";
+  position: absolute;
+  inset-block: -6px;
+  inset-inline-start: calc(var(--progress, 0) * 100% - 16px);
+  width: 36px;
+  background: radial-gradient(ellipse at center, rgb(var(--iris-mono-rgb)/.28), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--iris-fast);
+}
+.ir-hold-button-trigger:enabled:hover .ir-hold-button-face {
+  border-color: var(--iris-rim);
+  background-color: color-mix(in srgb, var(--iris-raised) 94%, var(--iris-text));
+}
+.ir-hold-button-trigger[data-state=holding] .ir-hold-button-face {
+  border-color: var(--iris-rim);
+  box-shadow: inset 0 1px rgb(255 255 255 / calc(.04 * var(--iris-sheen))), 0 0 22px 1px rgb(var(--iris-mono-rgb)/.14);
+}
+.ir-hold-button-trigger[data-state=holding] .ir-hold-button-face::after {
+  opacity: 1;
+}
+.ir-hold-button-trigger[data-state=armed] .ir-hold-button-face {
+  border-color: var(--iris-text);
+  border-style: dashed;
+  background-color: var(--iris-selected);
+  box-shadow: 0 0 18px rgb(var(--iris-mono-rgb)/.1);
+}
+.ir-hold-button-trigger[data-state=done] .ir-hold-button-face {
+  border-color: var(--iris-rim);
+  background-color: var(--iris-selected);
+  box-shadow: inset 0 1px rgb(255 255 255 / calc(.05 * var(--iris-sheen))), 0 0 18px rgb(var(--iris-mono-rgb)/.1);
+}
+.ir-hold-button-trigger[data-released=true] .ir-hold-button-face {
+  border-color: color-mix(in srgb, var(--iris-text) 56%, var(--iris-edge));
+  box-shadow: inset 0 0 0 1px var(--iris-rim), 0 1px 2px #0001;
+}
+.ir-hold-button-overlay {
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+  transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-hold-button-fill {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 17px;
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  clip-path: inset(0 calc((1 - var(--progress, 0)) * 100%) 0 0);
+  pointer-events: none;
+}
+.ir-hold-button-trigger:dir(rtl) .ir-hold-button-fill {
+  clip-path: inset(0 0 0 calc((1 - var(--progress, 0)) * 100%));
+}
+.ir-hold-button-label {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+  min-width: 0;
+  max-width: 100%;
+  transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-hold-button-slot {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ir-hold-button-slot[data-visible=false] {
+  visibility: hidden;
+}
+.ir-hold-button-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ir-hold-button-done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ir-hold-button-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ir-hold-button-trigger:enabled[data-ir-tap] .ir-hold-button-face,
+.ir-hold-button-trigger:enabled[data-ir-tap] .ir-hold-button-overlay,
+.ir-hold-button-trigger:enabled[data-ir-tap] > .ir-hold-button-label {
+  transform: scale(var(--iris-press));
+  filter: var(--iris-contact);
+  transition-timing-function: var(--iris-ease);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-hold-button-trigger:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.ir-hold-button-steps {
+  display: none;
+  position: absolute;
+  inset: auto 0 0;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 0 3px 3px;
+  height: 6px;
+}
+.ir-hold-button-steps i {
+  display: block;
+  border-radius: 2px;
+  background: var(--iris-rim);
+}
+.ir-hold-button-steps i[data-lit=true] {
+  background: var(--iris-text);
+}
+.ir-hold-button-reduced {
+  display: none;
+  font-variant-numeric: tabular-nums;
+}
+[data-motion="reduced"] .ir-hold-button-fill,
+[data-motion="reduced"] .ir-hold-button-face::after {
+  display: none;
+}
+[data-motion="reduced"] .ir-hold-button-trigger[data-state=holding] .ir-hold-button-steps {
+  display: grid;
+}
+[data-motion="reduced"] .ir-hold-button-trigger[data-state=holding] .ir-hold-button-slot[data-slot=idle] {
+  visibility: hidden;
+}
+[data-motion="reduced"] .ir-hold-button-trigger[data-state=holding] .ir-hold-button-reduced {
+  display: inline-flex;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ir-hold-button-fill,
+  .ir-hold-button-face::after {
+    display: none;
+  }
+  .ir-hold-button-trigger[data-state=holding] .ir-hold-button-steps {
+    display: grid;
+  }
+  .ir-hold-button-trigger[data-state=holding] .ir-hold-button-slot[data-slot=idle] {
+    visibility: hidden;
+  }
+  .ir-hold-button-trigger[data-state=holding] .ir-hold-button-reduced {
+    display: inline-flex;
+  }
+}
+@media (forced-colors: active) {
+  .ir-hold-button-face {
+    border-color: ButtonText;
+  }
+  .ir-hold-button-fill {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .ir-hold-button-steps i {
+    background: GrayText;
+  }
+  .ir-hold-button-steps i[data-lit=true] {
+    background: Highlight;
+  }
+}

@@ -1,0 +1,243 @@
+.ir-color-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.ir-color-picker-label {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--iris-body);
+  overflow-wrap: anywhere;
+}
+.ir-color-picker-field,
+.ir-color-picker-strip {
+  position: relative;
+  isolation: isolate;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+  direction: ltr;
+}
+.ir-color-picker-field {
+  height: 100px;
+  border-radius: var(--iris-control);
+  cursor: crosshair;
+  transition: box-shadow var(--iris-fast);
+}
+.ir-color-picker-plane {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(to top, #000, transparent),
+    linear-gradient(to right, #fff, transparent),
+    hsl(var(--ir-h, 0) 100% 50%);
+  pointer-events: none;
+}
+.ir-color-picker-strips {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.ir-color-picker-strip {
+  height: 16px;
+  border-radius: 16px;
+  cursor: grab;
+  transition: box-shadow var(--iris-fast);
+}
+.ir-color-picker-strip[data-dragging='true'],
+.ir-color-picker-strip:active {
+  cursor: grabbing;
+}
+.ir-color-picker-bar {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.ir-color-picker-hue .ir-color-picker-bar {
+  background: linear-gradient(
+    to right,
+    #f00 0%,
+    #ff0 16.67%,
+    #0f0 33.33%,
+    #0ff 50%,
+    #00f 66.67%,
+    #f0f 83.33%,
+    #f00 100%
+  );
+}
+/* One element carries the color and the checkerboard under it. Two stacked layers
+   with rounded corners let the squares show along the edge. */
+.ir-color-picker-preview,
+.ir-color-picker-chip {
+  background: var(--ir-fill);
+}
+.ir-color-picker-alpha .ir-color-picker-bar {
+  --ir-fill: linear-gradient(to right, transparent, var(--ir-opaque, #000));
+}
+.ir-color-picker-alpha .ir-color-picker-bar,
+:is(.ir-color-picker-preview, .ir-color-picker-chip)[data-clear] {
+  background:
+    var(--ir-fill),
+    conic-gradient(var(--iris-rim) 25%, transparent 0 50%, var(--iris-rim) 0 75%, transparent 0)
+      0 0 / 8px 8px,
+    var(--iris-layer);
+}
+.ir-color-picker-thumb {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--iris-primary);
+  background-clip: padding-box;
+  box-shadow:
+    0 0 0 1px var(--iris-inverse),
+    inset 0 0 0 1px var(--iris-inverse);
+  pointer-events: none;
+  z-index: 1;
+}
+.ir-color-picker-field .ir-color-picker-thumb {
+  translate: -50% 50%;
+}
+.ir-color-picker-strip .ir-color-picker-thumb {
+  top: 50%;
+  left: calc(8px + (100% - 16px) * var(--ir-pos, 0));
+  translate: -50% -50%;
+  width: 16px;
+  height: 16px;
+}
+.ir-color-picker-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  pointer-events: none;
+  direction: ltr;
+}
+:is(.ir-color-picker-field, .ir-color-picker-strip):has(:focus-visible) {
+  box-shadow: var(--iris-focus-halo);
+}
+:is(.ir-color-picker-field, .ir-color-picker-strip):is([data-dragging='true'], :has(:focus-visible))
+  .ir-color-picker-thumb {
+  box-shadow:
+    0 0 0 1px var(--iris-inverse),
+    0 0 12px 2px rgb(var(--iris-mono-rgb) / .35),
+    inset 0 0 0 1px var(--iris-inverse);
+}
+.ir-color-picker[data-disabled] :is(.ir-color-picker-field, .ir-color-picker-strip) {
+  cursor: not-allowed;
+}
+.ir-color-picker-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ir-color-picker-hex {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 100px;
+  min-width: 100px;
+  height: 32px;
+  padding-inline: 8px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-color-picker-hex:not([data-disabled]):hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+.ir-color-picker-hex:not([data-disabled]):focus-within {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+.ir-color-picker-hex[data-refused='true'] {
+  border-style: dashed;
+  border-color: var(--iris-muted);
+}
+.ir-color-picker-hex input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  outline: none;
+  color: var(--iris-text);
+  caret-color: currentColor;
+  font: 500 12px/16px var(--iris-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.ir-color-picker-hex input:focus-visible {
+  outline: none;
+}
+.ir-color-picker-hex input:disabled {
+  cursor: not-allowed;
+}
+.ir-color-picker-preview {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+/* A hairline keeps a color that matches the surface from disappearing. */
+.ir-color-picker-preview,
+.ir-color-picker-chip {
+  box-shadow: inset 0 0 0 1px rgb(var(--iris-mono-rgb) / .14);
+}
+.ir-color-picker-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ir-color-picker-swatch {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--iris-small);
+  transition: box-shadow var(--iris-fast);
+}
+.ir-color-picker-chip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-color-picker-swatch:enabled:is([data-ir-tap], [data-ir-held]) .ir-color-picker-chip {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-color-picker-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--iris-layer), 0 0 0 3.5px var(--iris-text);
+}
+.ir-color-picker-swatch:enabled:hover:not([aria-pressed='true']) {
+  box-shadow: 0 0 0 2px var(--iris-layer), 0 0 0 3px var(--iris-muted);
+}
+@media (forced-colors: active) {
+  .ir-color-picker-hex:focus-within,
+  :is(.ir-color-picker-field, .ir-color-picker-strip):has(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .ir-color-picker-thumb {
+    border-color: Highlight;
+    box-shadow: 0 0 0 1px Canvas;
+  }
+  .ir-color-picker-swatch[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

@@ -1,0 +1,308 @@
+.ir-person-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  gap: 8px;
+  height: 40px;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 8px 12px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  box-shadow: 0 1px 2px rgb(var(--iris-mono-rgb) / .04);
+  font: 490 14px/20px var(--iris-font);
+  color: var(--iris-text);
+  text-align: start;
+  transition:
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast);
+}
+
+.ir-person-picker:not([data-disabled]):hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+
+.ir-person-picker:not([data-disabled]):is(:not([data-ir-pointer]):focus-visible, [data-state=open]) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+@media (forced-colors: none) {
+  button.iris.ir-person-picker:focus-visible,
+  .iris .ir-person-picker-query input:is(:focus, :focus-visible) {
+    outline: none;
+  }
+}
+
+.ir-person-picker-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  transition: filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+
+.ir-person-picker:enabled:is([data-ir-tap], [data-ir-held]) > .ir-person-picker-value,
+.ir-person-picker:enabled:is([data-ir-tap], [data-ir-held]) > .ir-person-picker-chevron {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-person-picker-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-person-picker[data-placeholder] .ir-person-picker-label {
+  color: var(--iris-dim);
+  font-weight: 440;
+}
+
+.ir-person-picker-empty-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px dashed var(--iris-rim);
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+}
+
+.ir-person-picker-stack {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding-inline-start: 4px;
+}
+
+.ir-person-picker-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--iris-raised);
+  box-shadow: 0 0 0 1.5px var(--iris-layer), inset 0 0 0 1px var(--iris-rim);
+  font: 540 10px/1 var(--iris-font);
+  letter-spacing: -.01em;
+  color: var(--iris-body);
+  overflow: hidden;
+}
+
+.ir-person-picker-avatar[data-size=md] {
+  width: 28px;
+  height: 28px;
+  font-size: 11px;
+  letter-spacing: .01em;
+  box-shadow: inset 0 0 0 1px var(--iris-rim);
+}
+
+.ir-person-picker-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ir-person-picker-stack .ir-person-picker-avatar {
+  margin-inline-start: -4px;
+  transition: translate var(--iris-move) var(--iris-rebound);
+}
+
+.ir-person-picker-stack .ir-person-picker-avatar:not(.ir-person-picker-more):nth-child(even),
+.ir-person-picker-option:nth-child(even) .ir-person-picker-avatar {
+  background: color-mix(in srgb, var(--iris-raised) 86%, var(--iris-text) 6%);
+}
+
+.ir-person-picker-more {
+  background: var(--iris-layer);
+  color: var(--iris-muted);
+  font: 500 10px/1 var(--iris-mono);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-person-picker:enabled[data-state=open] .ir-person-picker-stack .ir-person-picker-avatar {
+  translate: 0 var(--iris-lift);
+}
+
+.ir-person-picker-chevron {
+  flex: none;
+  color: var(--iris-muted);
+  transition:
+    color var(--iris-fast),
+    filter var(--iris-fast) var(--iris-ease),
+    scale var(--iris-move) var(--iris-rebound);
+}
+
+.ir-person-picker-chevron path {
+  transition: opacity var(--iris-fast), transform var(--iris-move) var(--iris-spring);
+}
+
+.ir-person-picker:is(:not([data-ir-pointer]):focus-visible, [data-state=open]) .ir-person-picker-chevron {
+  color: var(--iris-text);
+}
+
+.ir-person-picker[data-state=open] .ir-person-picker-chevron path:first-child {
+  opacity: 0;
+  transform: translateY(-5.5px);
+}
+
+.ir-person-picker[data-state=open] .ir-person-picker-chevron path:last-child {
+  transform: translateY(5.5px);
+}
+
+.ir-person-picker-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  width: min(max(248px, var(--radix-popover-trigger-width)), calc(100vw - 32px));
+  max-height: var(--radix-popover-content-available-height);
+}
+
+.ir-person-picker-command {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ir-person-picker-query {
+  height: 40px;
+  padding-inline: 12px;
+  gap: 8px;
+  border-radius: calc(var(--iris-surface) - 4px) calc(var(--iris-surface) - 4px) 0 0;
+  transition: background-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+.ir-person-picker-query:focus-within {
+  background: radial-gradient(80% 150% at 24px 50%, rgb(var(--iris-mono-rgb) / calc(.055 * var(--iris-sheen))), transparent 72%);
+}
+
+.ir-person-picker-query input {
+  font-size: 14px;
+}
+
+.ir-person-picker-list {
+  max-height: 224px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 4px;
+}
+
+.ir-person-picker-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--iris-muted);
+}
+
+.ir-person-picker-option {
+  height: auto;
+  min-height: 42px;
+  padding: 8px;
+  gap: 8px;
+}
+
+.ir-person-picker-option[data-chosen=true] {
+  color: var(--iris-text);
+}
+
+.ir-person-picker-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-person-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 490 13.5px/18px var(--iris-font);
+  color: inherit;
+}
+
+.ir-person-picker-detail {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+}
+
+.ir-person-picker-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-inline-start: auto;
+  color: var(--iris-text);
+}
+
+.ir-person-picker-check svg {
+  stroke-width: 2;
+  color: inherit;
+}
+
+.ir-person-picker-check path {
+  stroke-dasharray: 1;
+  animation: ir-trace var(--iris-move) var(--iris-ease);
+}
+
+.ir-person-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 4px 4px 0 8px;
+  border-top: 1px solid var(--iris-edge);
+}
+
+.ir-person-picker-footer[data-single] {
+  justify-content: flex-end;
+  padding-inline: 0;
+}
+
+.ir-person-picker-count {
+  min-width: 0;
+}
+
+.ir-person-picker-unassign {
+  padding-inline: 8px;
+}
+
+.ir-person-picker-footer[data-single] .ir-person-picker-unassign {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: 10px;
+}
+
+.ir-person-picker-footer[data-single] .ir-person-picker-unassign > span {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+@media (forced-colors: active) {
+  button.iris.ir-person-picker:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+  .ir-person-picker-avatar,
+  .ir-person-picker-empty-avatar {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

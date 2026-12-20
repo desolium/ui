@@ -1,0 +1,225 @@
+.ir-gradient-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+.ir-gradient-editor-label {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--iris-body);
+  overflow-wrap: anywhere;
+}
+/* One element carries the gradient and the checkerboard under it, so no square
+   shows along a rounded edge. */
+.ir-gradient-editor-preview,
+.ir-gradient-editor-fill,
+.ir-gradient-editor-chip {
+  background: var(--ir-fill);
+}
+:is(.ir-gradient-editor-preview, .ir-gradient-editor-fill, .ir-gradient-editor-chip)[data-clear] {
+  background:
+    var(--ir-fill),
+    conic-gradient(var(--iris-rim) 25%, transparent 0 50%, var(--iris-rim) 0 75%, transparent 0)
+      0 0 / 8px 8px,
+    var(--iris-layer);
+}
+.ir-gradient-editor-preview {
+  height: 52px;
+  border-radius: var(--iris-control);
+}
+.ir-gradient-editor .ir-value[data-limit='true'] {
+  color: var(--iris-text);
+}
+.ir-gradient-editor-bar {
+  position: relative;
+  isolation: isolate;
+  height: 28px;
+  margin-inline: 9px;
+  display: flex;
+  align-items: center;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+  direction: ltr;
+}
+.ir-gradient-editor-bar[data-addable='true'] {
+  cursor: copy;
+}
+.ir-gradient-editor-bar[data-dragging='true'] {
+  cursor: grabbing;
+}
+.ir-gradient-editor-fill {
+  width: 100%;
+  height: 16px;
+  border-radius: 16px;
+  pointer-events: none;
+}
+.ir-gradient-editor-stop {
+  position: absolute;
+  top: 50%;
+  translate: -50% -50%;
+  width: 24px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--iris-small);
+  cursor: grab;
+  touch-action: none;
+  z-index: 1;
+}
+.ir-gradient-editor-stop[data-selected='true'] {
+  z-index: 2;
+}
+.ir-gradient-editor-stop[data-dragging='true'],
+.ir-gradient-editor-stop:active {
+  cursor: grabbing;
+  z-index: 3;
+}
+.ir-gradient-editor-pin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--iris-primary);
+  background-clip: padding-box;
+  box-shadow:
+    0 0 0 1px var(--iris-inverse),
+    inset 0 0 0 1px var(--iris-inverse);
+  transition: box-shadow var(--iris-fast);
+}
+.ir-gradient-editor-stop[data-selected='true'] .ir-gradient-editor-pin {
+  width: 18px;
+  height: 18px;
+  box-shadow:
+    0 0 0 1px var(--iris-inverse),
+    0 0 0 2.5px var(--iris-text),
+    0 0 14px rgb(var(--iris-mono-rgb) / .24),
+    inset 0 0 0 1px var(--iris-inverse);
+}
+.ir-gradient-editor-stop:enabled:hover:not([data-selected='true']) .ir-gradient-editor-pin {
+  box-shadow:
+    0 0 0 1px var(--iris-inverse),
+    0 0 0 3px var(--iris-muted),
+    inset 0 0 0 1px var(--iris-inverse);
+}
+.ir-gradient-editor[data-disabled] :is(.ir-gradient-editor-bar, .ir-gradient-editor-stop) {
+  cursor: not-allowed;
+}
+.ir-gradient-editor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.ir-gradient-editor-swatch {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border-radius: var(--iris-control);
+  border: 1px solid var(--iris-rim);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-gradient-editor-swatch:enabled:is(:hover, [data-state='open']) {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+.ir-gradient-editor-swatch:enabled:is(:not([data-ir-pointer]):focus-visible, [data-state='open']) {
+  outline: none;
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+.ir-gradient-editor-chip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgb(var(--iris-mono-rgb) / .14);
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-gradient-editor-swatch:enabled:is([data-ir-tap], [data-ir-held]) .ir-gradient-editor-chip {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-gradient-editor-num {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1 1 0;
+  min-width: 56px;
+  height: 32px;
+  padding-inline: 8px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-gradient-editor-num:not([data-disabled]):hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+.ir-gradient-editor-num:not([data-disabled]):focus-within {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+.ir-gradient-editor-num input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  text-align: end;
+  color: var(--iris-text);
+  caret-color: currentColor;
+  font: 500 12px/16px var(--iris-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.ir-gradient-editor-num input:focus-visible {
+  outline: none;
+}
+.ir-gradient-editor-num input:disabled {
+  cursor: not-allowed;
+}
+.ir-gradient-editor-num > span {
+  flex: none;
+  color: var(--iris-muted);
+  font: 500 12px/16px var(--iris-mono);
+  pointer-events: none;
+}
+.ir-gradient-editor-tag {
+  display: none;
+  font-family: var(--iris-font);
+  margin-inline-end: 4px;
+}
+@container (width >= 340px) {
+  .ir-gradient-editor-tag {
+    display: inline;
+  }
+}
+.ir-gradient-editor-pop {
+  padding: 12px;
+  width: 264px;
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (forced-colors: active) {
+  .ir-gradient-editor-num:focus-within,
+  .ir-gradient-editor-swatch:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .ir-gradient-editor-pin {
+    border-color: Highlight;
+    box-shadow: 0 0 0 1px Canvas;
+  }
+}

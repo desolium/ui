@@ -1,0 +1,318 @@
+.home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  --home-section: 64px;
+  gap: var(--home-section);
+}
+.intro {text-align: center}
+/* One grayscale illustration takes its ink color from the theme. */
+.intro::before {
+  content: '';
+  display: block;
+  width: min(100%, 878px);
+  aspect-ratio: 3.6;
+  min-height: 168px;
+  margin: 24px auto 0;
+  background: var(--iris-text);
+  mask:
+    linear-gradient(to right, transparent, black 21% 79%, transparent) intersect,
+    linear-gradient(transparent, black 12% 72%, transparent 98%) intersect,
+    url(./valley.svg) center / cover no-repeat luminance;
+}
+.intro h1 {
+  font-size: clamp(36px, 4.7vw, 68px);
+  line-height: 1.06;
+  font-weight: 540;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.intro p {
+  max-width: 28em;
+  margin: 16px auto 0;
+  font-size: clamp(16px, 1.35vw, 18px);
+  line-height: 1.55;
+  letter-spacing: -.018em;
+  color: var(--iris-muted);
+  text-wrap: balance;
+}
+.hero-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.home h2 {
+  font-size: clamp(24px, 2.35vw, 32px);
+  line-height: 1.2;
+  font-weight: 535;
+  letter-spacing: -.04em;
+}
+.home-guides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 16px;
+  gap: 16px;
+  text-align: center;
+}
+.home-guides a {border-radius: var(--iris-control)}
+.home-guides h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 18px;
+  letter-spacing: -.024em;
+  font-weight: 540;
+}
+.home-guides h2 svg, .agent-files svg {
+  color: var(--iris-dim);
+  transition: color var(--iris-fast);
+}
+.home-guides a:is(:hover,:focus-visible) h2 svg, .agent-files a:is(:hover,:focus-visible) svg {
+  color: var(--iris-text);
+}
+.home-guides p, .setup-row p {
+  margin-top: 16px;
+  color: var(--iris-muted);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.home-guides p {max-width: 34ch; margin: 8px auto 0; text-wrap: balance}
+.guide-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 80px;
+  margin-bottom: 20px;
+  color: var(--iris-body);
+}
+.swatches {display: grid; place-items: center}
+.swatches i {
+  grid-area: 1/1;
+  width: 42px;
+  height: 58px;
+  background: color-mix(in srgb, var(--iris-bg), var(--iris-text) var(--tone));
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  transform-origin: 50% 132px;
+  transform: translateY(-6px) rotate(var(--angle));
+  box-shadow: 0 3px 6px #0002;
+}
+.swatches i:nth-child(1) {--tone: 5%; --angle: -25deg}
+.swatches i:nth-child(2) {--tone: 17%; --angle: -15deg}
+.swatches i:nth-child(3) {--tone: 30%; --angle: -5deg}
+.swatches i:nth-child(4) {--tone: 48%; --angle: 5deg}
+.swatches i:nth-child(5) {--tone: 68%; --angle: 15deg}
+.swatches i:nth-child(6) {--tone: 94%; --angle: 25deg}
+.guide-art circle {stroke-width: 1.2}
+.keycaps {gap: 8px}
+.keycaps kbd {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  padding-inline: 13px;
+  height: 48px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: linear-gradient(var(--iris-selected),var(--iris-raised));
+  box-shadow: 0 3px 0 var(--iris-layer), 0 4px 0 var(--iris-rim), 0 8px 10px #0002;
+  font: 500 15px/1 var(--iris-font);
+}
+/* Each illustration demonstrates one response and settles while hovered. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .home-guides a {
+    & .swatches i {transition: transform var(--iris-enter) var(--iris-rebound)}
+    & circle {transition-property: transform; transition-duration: var(--iris-enter); transition-timing-function: var(--iris-ease)}
+    &:is(:hover,:focus-visible) {
+      & .swatches i {transform: translateY(-10px) rotate(calc(var(--angle) * 1.28))}
+      & circle {transform: translateY(var(--sweep))}
+      & kbd {animation: iris-key-travel var(--iris-move) var(--iris-ease)}
+      & kbd:nth-child(2) {animation-delay: 90ms}
+      & kbd:nth-child(3) {animation-delay: 180ms}
+    }
+  }
+}
+@keyframes iris-key-travel {
+  32%, 50% {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--iris-layer), 0 1px 0 var(--iris-rim), 0 2px 4px #0002;
+  }
+}
+.home-setup {border-block: 1px solid var(--iris-line)}
+.setup-row, .home-questions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.setup-row {align-items: center; padding-block: var(--home-section)}
+.setup-row > div:first-child {margin-right: clamp(32px, 6vw, 88px)}
+.setup-row + .setup-row {border-top: 1px solid var(--iris-line)}
+.setup-row p {font-size: 15px; max-width: 47ch}
+.setup-row p a, .home-questions .ir-fold a {
+  color: var(--iris-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--iris-rim);
+}
+.setup-row p a:hover, .home-questions .ir-fold a:hover {text-decoration-color: currentColor}
+.setup-row strong, .home-questions strong {color: var(--iris-body); font-weight: 510}
+.setup-row p code, .home-questions code {font: 450 .9em/1.55 var(--iris-mono); color: var(--iris-body)}
+.setup-row p + .home-link {margin-top: 12px}
+.agent-actions {display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin-top: 24px}
+.agent-actions .copy-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-inline: 14px;
+  border-radius: var(--iris-control);
+  background: var(--iris-raised);
+  border: 1px solid var(--iris-edge);
+  font-size: 13px;
+  font-weight: 500;
+}
+.agent-actions .copy-button:hover {background: var(--iris-selected)}
+.install-steps {
+  border-radius: var(--iris-surface);
+  border: 1px solid var(--iris-line);
+  background: var(--iris-panel);
+}
+.install-steps > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px;
+  gap: 12px;
+  color: var(--iris-body);
+}
+.install-steps code, .agent-files code {font: 450 13px/1.55 var(--iris-mono)}
+.install-steps > div + div, .agent-files a + a {border-top: 1px solid var(--iris-line)}
+.install-steps .copy-icon {flex: none}
+.agent-files a {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 124px 1fr auto;
+  gap: 12px;
+  padding: 20px 0;
+  color: var(--iris-muted);
+}
+.agent-files code {color: var(--iris-text)}
+.explorer-head, .explorer-tabs, .home-link {
+  display: flex;
+  align-items: center;
+}
+.explorer-head {justify-content: space-between; gap: 16px; margin-bottom: 16px}
+.explorer-tabs {gap: 4px; margin-bottom: 16px}
+.explorer-tabs button > span {display: inline-block}
+.explorer-tabs button {
+  height: 40px;
+  padding-inline: 16px;
+  border-radius: var(--iris-control);
+  color: var(--iris-muted);
+  font-weight: 480;
+}
+.explorer-tabs button[aria-selected=false]:hover {color: var(--iris-body); background: var(--iris-wash)}
+.explorer-tabs button[aria-selected=true] {color: var(--iris-text)}
+.home-link {
+  width: fit-content;
+  gap: 6px;
+  height: 40px;
+  color: var(--iris-muted);
+  font-weight: 480;
+  transition: color var(--iris-fast);
+}
+.home-link:hover {color: var(--iris-text)}
+
+/* Let smaller groups fill their last row without adding a placeholder. */
+@media (min-width: 1069px) {
+  .featured .gallery {grid-template-columns: repeat(6, minmax(0, 1fr))}
+  .featured .tile {grid-column: span 2}
+  /* Two left over share the last row. One left over borrows three for two pairs. */
+  .featured .tile:nth-last-child(2):nth-child(3n+1),
+  .featured .tile:nth-last-child(2):nth-child(3n+1) + .tile,
+  .featured .tile:nth-last-child(4):nth-child(3n+1),
+  .featured .tile:nth-last-child(4):nth-child(3n+1) ~ .tile {grid-column: span 3}
+}
+@media (min-width: 701px) and (max-width: 1068px) {
+  .featured .tile:last-child:nth-child(odd) {grid-column: 1 / -1}
+}
+
+.home-questions {
+  padding-top: var(--home-section);
+  border-top: 1px solid var(--iris-line);
+}
+/* Opening a menu adds a first child to the body. A descendant of :first-child
+   in any selector would then restyle every match on the page. */
+.home-questions .ir-accordion > :first-child {--fold-top: 6px}
+.home-questions .ir-accordion > :last-child {--fold-bottom: 6px}
+.home-questions .ir-fold-trigger {padding-block: var(--fold-top, 20px) var(--fold-bottom, 20px); font-size: 16px; letter-spacing: -.02em}
+.home-questions .ir-fold > [role=region] > div {padding: 0 32px 20px 0; line-height: 1.7}
+
+@media (max-height: 800px) {
+  .intro::before {max-width: 792px; margin-top: 20px}
+}
+@media (max-width: 980px) {
+  .home {--home-section: 48px}
+  .intro::before {margin-top: 20px}
+  .home-guides {margin-bottom: 0}
+  .home-guides p {max-width: 30ch}
+}
+@media (max-width: 840px) {
+  .intro h1 {font-size: clamp(32px, 9.5vw, 48px)}
+  .hero-actions {gap: 8px}
+  .home-guides h2 {font-size: 16px}
+  .setup-row, .home-questions {grid-template-columns: minmax(0, 1fr); gap: 24px}
+  .setup-row > div:first-child {margin-right: 0}
+  .setup-row p {max-width: 62ch; margin-top: 12px}
+  .agent-actions {margin-top: 16px}
+  .agent-files a {padding-block: 16px}
+  .agent-files a:first-child {padding-top: 0}
+  .agent-files a:last-child {padding-bottom: 0}
+  .install-steps > div {padding: 12px 16px}
+  .explorer-tabs button {font-size: 13px; padding-inline: 10px}
+}
+@media (max-width: 700px) {
+  .home {--home-section: 40px}
+  .home-guides {
+    grid-template-columns: minmax(0, 1fr);
+    margin-block: 24px 16px;
+    gap: 32px;
+    text-align: left;
+  }
+  .home-guides a {
+    display: grid;
+    grid-template-columns: clamp(76px, 23vw, 124px) minmax(0, 1fr);
+    gap: 8px 20px;
+    align-content: center;
+  }
+  .home-guides h2 {justify-content: space-between}
+  .home-guides p {max-width: none; margin: 0; text-wrap: pretty; line-height: 1.55}
+  .guide-art {grid-row: 1 / 3; align-self: center; margin: 0; transform: scale(.7)}
+  .home-questions .ir-fold-trigger {padding-block: var(--fold-top, 16px) var(--fold-bottom, 16px)}
+  .explorer-head {margin-bottom: 12px}
+  .home-link {font-size: 13px}
+}
+@media (max-width: 540px) {
+  .guide-art {transform: scale(.53)}
+  .home-guides a {column-gap: 16px}
+  .explorer-tabs {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))}
+  .explorer-tabs button {padding-inline: 1px; font-size: 12px}
+  .agent-files a {grid-template-columns: 1fr auto; gap: 4px 12px}
+  .agent-files code {grid-column: 1}
+  .agent-files svg {grid-column: 2; grid-row: 1 / 3}
+  .home-questions .ir-fold-trigger {font-size: 15px}
+}
+@media (max-width: 420px) {
+  .hero-actions .site-btn {font-size: 13px; padding-inline: 12px}
+  .install-steps > div {padding: 10px 8px 10px 12px; gap: 4px}
+  .install-steps code {font-size: 11.5px}
+}
+@media (max-width: 360px) {
+  .hero-actions .site-btn {padding-inline: 10px}
+  .hero-actions .lucide-book-open {display: none}
+  .guide-art {transform: scale(.45)}
+  .home-guides h2 {font-size: 15px}
+  .agent-actions {gap: 8px 12px}
+  .agent-actions .copy-button {padding-inline: 10px}
+}

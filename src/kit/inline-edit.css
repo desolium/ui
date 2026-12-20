@@ -1,0 +1,166 @@
+.ir-inline-edit {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  font: 500 14px/20px var(--iris-font);
+}
+
+.ir-inline-edit-trigger,
+.ir-inline-edit-input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding-inline: 12px;
+  border: 1px solid transparent;
+  border-radius: var(--iris-control);
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--iris-text);
+}
+
+.ir-inline-edit-trigger {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  background: transparent;
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease);
+}
+
+.ir-inline-edit-trigger:enabled:hover {
+  background: radial-gradient(120% 180% at 18% 50%, rgb(var(--iris-mono-rgb) / calc(.075 * var(--iris-sheen))), var(--iris-wash) 70%);
+  border-color: var(--iris-edge);
+}
+
+.ir-inline-edit-trigger:enabled:focus-visible {
+  background: radial-gradient(120% 180% at 18% 50%, rgb(var(--iris-mono-rgb) / calc(.075 * var(--iris-sheen))), var(--iris-wash) 70%);
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-inline-edit-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+
+.ir-inline-edit-trigger:enabled:is([data-ir-tap], [data-ir-held]) > .ir-inline-edit-content {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-inline-edit-value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-inline-edit-trigger[data-empty="true"] .ir-inline-edit-value {
+  color: var(--iris-dim);
+  font-weight: 440;
+}
+
+.ir-inline-edit-icon {
+  flex: none;
+  color: var(--iris-muted);
+  opacity: 0;
+  transition: opacity var(--iris-fast) var(--iris-ease), color var(--iris-fast);
+}
+
+.ir-inline-edit-trigger:enabled:is(:hover, :focus-visible) .ir-inline-edit-icon {
+  opacity: 1;
+}
+
+.ir-inline-edit-trigger:enabled:hover .ir-inline-edit-icon {
+  color: var(--iris-body);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ir-inline-edit-trigger:enabled .ir-inline-edit-icon {
+    opacity: 1;
+  }
+}
+
+.ir-inline-edit-input {
+  background: var(--iris-layer);
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+  caret-color: currentColor;
+  transition:
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast);
+}
+
+@starting-style {
+  .ir-inline-edit-input {
+    border-color: var(--iris-edge);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ir-inline-edit-input::placeholder {
+  color: var(--iris-dim);
+  font-weight: 440;
+  opacity: 1;
+}
+
+.ir-inline-edit-input[data-limit]:not([data-error="true"]) {
+  box-shadow: 0 0 0 3px rgb(var(--iris-mono-rgb)/.055), 0 0 28px 3px rgb(var(--iris-mono-rgb)/.18);
+}
+
+.ir-inline-edit-input[data-error="true"] {
+  border-style: dashed;
+  border-color: var(--iris-body);
+}
+
+@media (forced-colors: none) {
+  .iris .ir-inline-edit-trigger:focus-visible,
+  .iris .ir-inline-edit-input:is(:focus, :focus-visible) {
+    outline: none;
+  }
+}
+
+.ir-inline-edit-error,
+.ir-inline-edit-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 440;
+  line-height: 16px;
+  color: var(--iris-body);
+  overflow-wrap: anywhere;
+}
+
+.ir-inline-edit-note {
+  color: var(--iris-muted);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-inline-edit-error > svg {
+  margin-top: 1px;
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-inline-edit[data-disabled] .ir-inline-edit-trigger {
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .iris .ir-inline-edit-trigger:focus-visible,
+  .iris .ir-inline-edit-input:is(:focus, :focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

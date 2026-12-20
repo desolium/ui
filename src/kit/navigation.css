@@ -1,0 +1,221 @@
+.ir-crumbs {min-width: 0}
+.ir-crumbs ol, .ir-crumbs li {display: flex; align-items: center; gap: 8px; min-width: 0}
+.ir-crumbs ol {padding: 0; list-style: none; margin: 0}
+/* A trail stays on one line. Ancestors give up space before the current page. */
+.ir-crumbs li {flex: 0 4 auto; max-width: 100%; color: var(--iris-muted)}
+.ir-crumbs li:last-child {flex-shrink: 1}
+.ir-crumbs li > svg {flex: none}
+.ir-crumbs li > :is(span,a) {
+  min-width: 0;
+  padding-block: 10px;
+  color: inherit;
+  border-radius: 4px;
+  text-decoration: none;
+  transition: color var(--iris-fast);
+}
+.ir-crumbs li span, .ir-tabs .ir-tab > span {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ir-crumbs li :is(a:hover,a:focus-visible,[aria-current]) {color: var(--iris-text)}
+.ir-crumbs li [aria-current] {font-weight: 540}
+.ir-crumbs a {position: relative}
+.ir-crumbs a::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 7px;
+  height: 1px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform var(--iris-move) var(--iris-ease);
+}
+.ir-crumbs a:is(:hover,:focus-visible)::after {transform: scaleX(1)}
+.ir-crumbs svg {color: var(--iris-dim); transition: transform var(--iris-move) var(--iris-spring)}
+.ir-crumbs:dir(rtl) svg {scale: -1 1}
+.ir-crumbs:dir(rtl) a::after {transform-origin: right}
+.ir-crumbs li:has(a:is(:hover,:focus-visible)) + li svg {transform: translateX(calc(-2 * var(--iris-lift)))}
+.ir-crumbs:dir(rtl) li:has(a:is(:hover,:focus-visible)) + li svg {transform: translateX(calc(2 * var(--iris-lift)))}
+
+/* Use the same track width for the label and its moving baseline. */
+.ir-tabs {min-width: 0; width: 100%}
+.ir-tabs .ir-tablist {
+  position: relative;
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: repeat(var(--n),minmax(0,1fr));
+  box-shadow: inset 0 -1px var(--iris-edge);
+}
+.ir-tab-line {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+  width: calc(100% / var(--n));
+  height: 2px;
+  pointer-events: none;
+  transform: translateX(calc(100cqi * var(--at) / var(--n)));
+  transition: transform var(--iris-move) var(--iris-ease);
+}
+.ir-tabs:dir(rtl) .ir-tablist > .ir-tab-line {transform: translateX(calc(-100cqi * var(--at) / var(--n)))}
+.ir-tab-line > span {
+  display: block;
+  position: relative;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--iris-text);
+  transition: filter var(--iris-fast) var(--iris-ease);
+}
+.ir-tab-line[data-ir-moving] > span {filter: var(--iris-travel-blur); transition-duration: 48ms}
+.ir-tab-line > span::before {
+  content: "";
+  position: absolute;
+  inset: -14px 0 0;
+  background: radial-gradient(ellipse at 50% 100%,var(--iris-line),transparent 72%);
+}
+.ir-tabs .ir-tab {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: center;
+  min-width: 0;
+  height: 40px;
+  padding-inline: 8px;
+  text-align: center;
+  border-radius: var(--iris-small);
+  color: var(--iris-muted);
+  font: 500 13px/20px var(--iris-font);
+  transition: color var(--iris-fast);
+}
+.ir-tabs .ir-tab:is(:enabled:hover,[aria-selected=true]) {color: var(--iris-text)}
+/* Measured tabs. The line is one unit wide and scales, so it only ever transforms. */
+.ir-tabs[data-fit] .ir-tablist {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  container-type: normal;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.ir-tabs[data-fit] .ir-tablist::-webkit-scrollbar {display: none}
+.ir-tabs[data-fit] .ir-tab {flex: none; padding-inline: 10px}
+.ir-tabs[data-fit] .ir-tab-line,
+.ir-tabs[data-fit]:dir(rtl) .ir-tablist > .ir-tab-line {
+  inset-inline-start: auto;
+  left: 0;
+  width: 1px;
+  transform-origin: left;
+  transform: translateX(var(--ir-tab-x, 0)) scaleX(var(--ir-tab-w, 0));
+}
+.ir-tabs[data-fit] .ir-tab-line > span {border-radius: 0}
+.ir-tabs[data-fit] .ir-tab-line > span::before {display: none}
+/* One row for a title, its tabs and the controls that apply to every panel. */
+.ir-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  box-shadow: inset 0 -1px var(--iris-edge);
+}
+.ir-tabs-bar > .ir-tablist {flex: 1 1 auto; min-width: 0; align-self: stretch; align-items: center; box-shadow: none}
+:is(.ir-tabs-leading, .ir-tabs-trailing) {display: flex; align-items: center; flex: none; gap: 8px; min-width: 0; max-width: 100%}
+.ir-tabs > [role=tabpanel] {border-radius: var(--iris-small)}
+.ir-tabs > [role=tabpanel][data-state=active] {
+  padding-top: 16px;
+  overflow-wrap: anywhere;
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-accordion {width: 100%; min-width: 0}
+.ir-accordion[data-disabled] .ir-fold-trigger:disabled {opacity: 1}
+.ir-accordion > div + div {border-top: 1px solid var(--iris-edge)}
+.ir-accordion > div > h3 {margin: 0; font: inherit; color: inherit}
+.ir-fold-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding-block: 12px;
+  text-align: start;
+  font-weight: 500;
+  color: var(--iris-body);
+  border-radius: var(--iris-small);
+  transition: color var(--iris-fast);
+}
+.ir-fold-trigger[aria-disabled=true] {cursor: default}
+.ir-fold-trigger > span {overflow-wrap: anywhere}
+.ir-fold-trigger > svg {
+  color: var(--iris-muted);
+  border-radius: 50%;
+  background: var(--iris-wash);
+  transition: color var(--iris-fast), background-color var(--iris-fast),
+    transform var(--iris-move) var(--iris-spring), filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-fold-trigger:is(:enabled:hover,:focus-visible,[data-state=open]) {color: var(--iris-text)}
+.ir-fold-trigger:is(:enabled:hover,:focus-visible,[data-state=open]) > svg {color: inherit; background: var(--iris-edge)}
+.ir-fold-trigger > svg path:last-child {
+  transform-origin: center;
+  transition: transform var(--iris-move) var(--iris-spring), opacity var(--iris-fast);
+}
+.ir-fold-trigger[data-state=open] > svg path:last-child {transform: rotate(90deg); opacity: 0}
+
+/* The persistent grid can reverse from its current height while Radix handles unmounting. */
+.ir-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--iris-move) var(--iris-ease), opacity var(--iris-fast) var(--iris-ease);
+}
+.ir-accordion > [data-state=open] > .ir-fold {grid-template-rows: 1fr; opacity: 1}
+.ir-fold > [role=region] {
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 5px;
+  font-weight: 420;
+  font-size: 14px;
+  color: var(--iris-muted);
+}
+.ir-fold > [role=region] > div {
+  padding: 4px 0 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  transition: filter var(--iris-fast) var(--iris-ease), transform var(--iris-move) var(--iris-ease);
+}
+@starting-style {
+  .ir-fold > [data-state=open] > div {filter: blur(4px); transform: translateY(4px)}
+}
+.ir-fold > [data-state=closed] {
+  animation: ir-fold-away var(--iris-move);
+  pointer-events: none;
+  interactivity: inert;
+}
+/* Keep the region mounted for the grid transition. Its opacity lives on
+   the persistent wrapper so reversing never restarts a full-strength fade. */
+@keyframes ir-fold-away {to {visibility: hidden}}
+
+/* An editable panel must be ready on the very first frame. */
+.ir-tabs > [data-state=active]:has(input,textarea,[contenteditable],[role=slider]) {
+  animation: none;
+}
+.ir-fold:has(input,textarea,[contenteditable],[role=slider]) {
+  transition-property: grid-template-rows;
+}
+.ir-fold > [role=region] > div:has(input,textarea,[contenteditable],[role=slider]) {transition: none}
+
+.ir-crumbs a > span, .ir-tabs .ir-tab > span, .ir-fold-trigger > span {
+  transition: filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-crumbs a:is([data-ir-tap],[data-ir-held]) > span,
+.ir-tabs .ir-tab:enabled:is([data-ir-tap],[data-ir-held]) > span,
+.ir-fold-trigger:enabled:is([data-ir-tap],[data-ir-held]):not([aria-disabled]) > :is(span,svg) {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+@media (forced-colors: active) {
+  .ir-crumbs a::after {background: LinkText; forced-color-adjust: none}
+  .ir-tab-line > span {background: Highlight; forced-color-adjust: none}
+}

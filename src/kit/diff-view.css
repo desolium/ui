@@ -1,0 +1,415 @@
+.ir-diff-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast) var(--iris-ease), box-shadow var(--iris-fast) var(--iris-ease);
+}
+
+/* Focus on the scrollable diff region glows along the panel's single outer edge. */
+.ir-diff-view:has(> .ir-diff-view-scroll:focus-visible) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-diff-view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--iris-line);
+  border-radius: calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px) 0 0;
+  background:
+    radial-gradient(64% 120% at 14% 0%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.022 * var(--iris-sheen))), transparent);
+}
+
+.ir-diff-view-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ir-diff-view-label {
+  font: 540 13px/18px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-diff-view-sides {
+  font: 450 11.5px/16px var(--iris-mono);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-diff-view-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font: 540 12px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ir-diff-view-stat {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+}
+
+.ir-diff-view-stat[data-kind='add'] {
+  color: rgb(var(--iris-ready));
+  background: rgb(var(--iris-ready) / .09);
+  border-color: rgb(var(--iris-ready) / .22);
+}
+
+.ir-diff-view-stat[data-kind='remove'] {
+  color: rgb(var(--iris-failed));
+  background: rgb(var(--iris-failed) / .09);
+  border-color: rgb(var(--iris-failed) / .22);
+}
+
+.ir-diff-view-note {
+  font: 450 11px/16px var(--iris-font);
+  color: var(--iris-muted);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--iris-wash);
+  border: 1px solid var(--iris-line);
+}
+
+.ir-diff-view-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid var(--iris-line);
+  background: rgb(var(--iris-mono-rgb) / .02);
+}
+
+.ir-diff-view-col {
+  padding: 8px 12px;
+  font: 500 11.5px/16px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-diff-view-col:first-child {
+  border-inline-end: 1px solid var(--iris-line);
+}
+
+.ir-diff-view-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+}
+
+.iris .ir-diff-view-scroll[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ir-diff-view-body {
+  min-width: 100%;
+  width: max-content;
+  padding-block: 8px;
+  font: 430 12px/20px var(--iris-mono);
+  letter-spacing: -.01em;
+  tab-size: 2;
+}
+
+.ir-diff-view-body[data-view='split'] {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Unified rows */
+.ir-diff-view-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 100%;
+  min-height: 20px;
+}
+
+.ir-diff-view-row[data-revealed='true'] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-diff-view-row:focus {
+  outline: none;
+}
+
+.ir-diff-view-row:focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-diff-view-gutter {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--ir-dv-num, 28px) var(--ir-dv-num, 28px) 18px;
+  align-items: start;
+  padding-inline: 6px 4px;
+  background: var(--iris-layer);
+  border-inline-start: 2px solid transparent;
+  border-inline-end: 1px solid var(--iris-line);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-diff-view-num {
+  display: block;
+  padding-inline: 3px;
+  text-align: end;
+  pointer-events: none;
+}
+
+.ir-diff-view-num::before {
+  content: attr(data-line);
+  font: 450 11px/20px var(--iris-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-dim);
+}
+
+.ir-diff-view-sign {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  font: 600 12px/20px var(--iris-mono);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-diff-view-code {
+  display: block;
+  min-width: 0;
+  min-height: 20px;
+  padding-inline: 10px 16px;
+  color: var(--iris-muted);
+  white-space: pre;
+}
+
+/* Added: smooth ready tint, solid start bar, heavier text weight, underlined word marks. */
+.ir-diff-view-row[data-kind='add'],
+.ir-diff-view-cell[data-kind='add'] {
+  background: rgb(var(--iris-ready) / .085);
+}
+
+.ir-diff-view-row[data-kind='add'] .ir-diff-view-gutter {
+  background: color-mix(in srgb, var(--iris-layer) 91%, rgb(var(--iris-ready)) 9%);
+  border-inline-start-color: rgb(var(--iris-ready) / .78);
+}
+
+.ir-diff-view-row[data-kind='add'] .ir-diff-view-sign,
+.ir-diff-view-cell[data-kind='add'] .ir-diff-view-sign {
+  color: rgb(var(--iris-ready));
+}
+
+.ir-diff-view-row[data-kind='add'] .ir-diff-view-code,
+.ir-diff-view-cell[data-kind='add'] .ir-diff-view-code {
+  color: var(--iris-text);
+  font-weight: 510;
+}
+
+/* Removed: subtle diagonal hatch over failed tint, dashed start bar, lighter weight, struck word marks. */
+.ir-diff-view-row[data-kind='remove'],
+.ir-diff-view-cell[data-kind='remove'] {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0 5px,
+      rgb(var(--iris-failed) / .045) 5px 6px
+    ),
+    rgb(var(--iris-failed) / .075);
+}
+
+.ir-diff-view-row[data-kind='remove'] .ir-diff-view-gutter {
+  background: color-mix(in srgb, var(--iris-layer) 92%, rgb(var(--iris-failed)) 8%);
+  border-inline-start: 2px dashed rgb(var(--iris-failed) / .78);
+}
+
+.ir-diff-view-row[data-kind='remove'] .ir-diff-view-sign,
+.ir-diff-view-cell[data-kind='remove'] .ir-diff-view-sign {
+  color: rgb(var(--iris-failed));
+}
+
+.ir-diff-view-row[data-kind='remove'] .ir-diff-view-code,
+.ir-diff-view-cell[data-kind='remove'] .ir-diff-view-code {
+  color: var(--iris-body);
+  font-weight: 410;
+}
+
+/* Word-level inline marks */
+.ir-diff-view-mark {
+  border-radius: 3px;
+  padding-inline: 1px;
+  text-decoration: none;
+}
+
+ins.ir-diff-view-mark {
+  background: rgb(var(--iris-ready) / .22);
+  border-bottom: 1.5px solid rgb(var(--iris-ready) / .65);
+  color: var(--iris-text);
+  font-weight: 570;
+}
+
+del.ir-diff-view-mark {
+  background: rgb(var(--iris-failed) / .22);
+  text-decoration: line-through;
+  text-decoration-color: rgb(var(--iris-failed) / .78);
+  text-decoration-thickness: 1.25px;
+  color: var(--iris-text);
+}
+
+/* Split rows */
+.ir-diff-view-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 20px;
+}
+
+.ir-diff-view-split-row[data-revealed='true'] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-diff-view-split-row:focus {
+  outline: none;
+}
+
+.ir-diff-view-split-row:focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-diff-view-cell {
+  display: grid;
+  grid-template-columns: var(--ir-dv-num, 28px) 18px minmax(0, 1fr);
+  align-items: start;
+  min-width: 0;
+  min-height: 20px;
+  border-inline-start: 2px solid transparent;
+}
+
+.ir-diff-view-cell:first-child {
+  border-inline-end: 1px solid var(--iris-line);
+}
+
+.ir-diff-view-cell[data-kind='add'] {
+  border-inline-start-color: rgb(var(--iris-ready) / .78);
+}
+
+.ir-diff-view-cell[data-kind='remove'] {
+  border-inline-start: 2px dashed rgb(var(--iris-failed) / .78);
+}
+
+.ir-diff-view-cell[data-empty='true'] {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 6px,
+    rgb(var(--iris-mono-rgb) / .028) 6px 7px
+  );
+}
+
+.ir-diff-view-cell .ir-diff-view-num {
+  padding-inline: 6px 4px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-diff-view-cell .ir-diff-view-code {
+  padding-inline: 6px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Collapsed unchanged runs */
+.ir-diff-view-fold {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  margin-block: 4px;
+  padding-inline: 12px;
+  border-block: 1px dashed var(--iris-line);
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+  font: 500 12px/16px var(--iris-font);
+  text-align: start;
+  transition: color var(--iris-fast), background-color var(--iris-fast), border-color var(--iris-fast);
+}
+
+.ir-diff-view-fold:hover,
+.ir-diff-view-fold:focus-visible {
+  color: var(--iris-text);
+  background: var(--iris-edge);
+  border-color: var(--iris-rim);
+}
+
+.ir-diff-view-fold:focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-diff-view-fold-label {
+  position: sticky;
+  inset-inline-start: 12px;
+  gap: 6px;
+}
+
+/* Identical state */
+.ir-diff-view-empty {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 112px;
+  padding: 24px 16px;
+  font: 440 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+  background: radial-gradient(66% 72% at 50% 44%, rgb(var(--iris-mono-rgb) / .045), transparent 72%);
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+}
+
+.ir-diff-view:not(:has(> .ir-diff-view-head)) .ir-diff-view-empty {
+  border-radius: calc(var(--iris-surface) - 1px);
+}
+
+@media (forced-colors: active) {
+  .iris .ir-diff-view-scroll[tabindex]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  .ir-diff-view-row[data-kind='add'] .ir-diff-view-gutter,
+  .ir-diff-view-cell[data-kind='add'] {
+    border-inline-start: 2px solid Highlight;
+  }
+  .ir-diff-view-row[data-kind='remove'] .ir-diff-view-gutter,
+  .ir-diff-view-cell[data-kind='remove'] {
+    border-inline-start: 2px dashed CanvasText;
+  }
+  ins.ir-diff-view-mark {
+    border-bottom: 1.5px solid Highlight;
+  }
+  del.ir-diff-view-mark {
+    text-decoration: line-through;
+  }
+}

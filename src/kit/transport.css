@@ -1,0 +1,227 @@
+.ir-transport {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 16px 12px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  container-type: inline-size;
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-transport[data-playing] {
+  background: radial-gradient(65% 110% at 50% 85%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+.ir-transport[data-disabled] :is(button, .ir-action) {
+  opacity: 1;
+}
+.ir-transport-seek {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+.ir-transport-scrub {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  padding-inline: 6px;
+  border-radius: var(--iris-small);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  direction: ltr;
+  cursor: grab;
+}
+.ir-transport-scrub[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+.ir-transport-scrub[data-scrubbing] {
+  cursor: grabbing;
+}
+.ir-transport .ir-transport-scrub[tabindex]:not([data-ir-pointer]):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--iris-focus-edge), var(--iris-focus-halo);
+}
+.ir-transport-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--iris-edge);
+}
+.ir-transport-buffer,
+.ir-transport-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: left;
+  pointer-events: none;
+}
+.ir-transport-buffer {
+  background: rgb(var(--iris-mono-rgb) / .24);
+  transform: scaleX(var(--buffered));
+}
+.ir-transport-fill {
+  background: var(--iris-text);
+  transform: scaleX(var(--progress));
+}
+.ir-transport-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--progress) * 100%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--iris-primary);
+  box-shadow: 0 0 0 2px var(--iris-layer), 0 1px 3px #0003;
+  pointer-events: none;
+  transition: box-shadow var(--iris-fast), scale var(--iris-move) var(--iris-rebound),
+    filter var(--iris-fast) var(--iris-ease);
+}
+.ir-transport-scrub:not([aria-disabled='true']):is(:hover, :not([data-ir-pointer]):focus-visible) .ir-transport-thumb {
+  box-shadow: 0 0 0 2px var(--iris-layer), 0 0 14px 2px rgb(var(--iris-mono-rgb) / .2);
+}
+.ir-transport-scrub:not([aria-disabled='true'])[data-scrubbing] .ir-transport-thumb {
+  box-shadow: 0 0 0 2px var(--iris-layer), 0 0 16px 3px rgb(var(--iris-mono-rgb) / .28);
+}
+.ir-transport-scrub:not([aria-disabled='true'])[data-ir-tap] .ir-transport-thumb {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+/* Playback runs left to right in every language, and so do the times and buttons. */
+.ir-transport-times,
+.ir-transport-main {
+  direction: ltr;
+}
+.ir-transport-times {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.ir-transport-elapsed {
+  color: var(--iris-body);
+}
+/* Equal sides keep the title centered while the digits change. */
+.ir-transport-times[data-titled] > .ir-value {
+  flex: 1 0 0;
+}
+.ir-transport-total {
+  text-align: end;
+}
+.ir-transport-title {
+  color: var(--iris-text);
+  font: 520 13px/16px var(--iris-font);
+}
+.ir-transport[data-edge='start'] .ir-transport-elapsed,
+.ir-transport[data-edge='end'] .ir-transport-total {
+  color: var(--iris-text);
+}
+.ir-transport[data-edge='end'] {
+  border-color: var(--iris-rim);
+}
+.ir-transport-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.ir-transport-main {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.ir-transport-key {
+  border-radius: 50%;
+}
+.ir-transport-loop {
+  grid-column: 3;
+  justify-self: end;
+  border-radius: 50%;
+}
+@container (width < 292px) {
+  .ir-transport-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+  }
+}
+.ir-transport-loop[aria-pressed='true'] {
+  color: var(--iris-text);
+  background: color-mix(in srgb, var(--iris-text) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--iris-text) 28%, transparent);
+}
+.ir-transport-play {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--iris-inverse);
+}
+.ir-transport-play::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(rgb(255 255 255 / calc(.047 * var(--iris-sheen))), rgb(0 0 0 / calc(.03 * var(--iris-sheen)))), var(--iris-primary);
+  box-shadow: inset 0 1px #ffffff30, 0 2px 4px #0002, 0 0 18px rgb(var(--iris-mono-rgb) / .06);
+  transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-transport-play-content {
+  display: inline-grid;
+  place-items: center;
+  transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-transport-play .lucide-play {
+  translate: 1px 0;
+}
+.ir-transport-play:enabled:hover::before {
+  background-color: color-mix(in srgb, var(--iris-primary) 92%, var(--iris-inverse));
+  box-shadow: inset 0 1px #ffffff30, 0 2px 4px #0002, 0 0 22px rgb(var(--iris-mono-rgb) / .13);
+}
+.ir-transport-play:enabled:is([data-ir-tap], [data-ir-held])::before,
+.ir-transport-play:enabled:is([data-ir-tap], [data-ir-held]) > .ir-transport-play-content {
+  transform: scale(var(--iris-press));
+  filter: var(--iris-press-blur);
+  transition-timing-function: var(--iris-ease);
+  transition-duration: var(--iris-contact-time);
+}
+@media (forced-colors: active) {
+  .ir-transport .ir-transport-scrub[tabindex]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 0;
+  }
+  .ir-transport-track {
+    border: 1px solid GrayText;
+  }
+  .ir-transport-buffer {
+    background: GrayText;
+  }
+  .ir-transport-fill,
+  .ir-transport-thumb {
+    background: Highlight;
+  }
+  .ir-transport-play::before {
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+  }
+  .ir-transport-play {
+    color: ButtonText;
+  }
+}

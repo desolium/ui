@@ -1,0 +1,317 @@
+.ir-pages {
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+/* The mark changes place in one frame, so quick paging never shows two pages. */
+.ir-pages .ir-action {
+  padding-inline: 6px;
+  font-variant-numeric: tabular-nums;
+  transition: none;
+}
+.ir-pages[data-disabled] .ir-action:disabled {
+  opacity: 1;
+}
+.ir-pages .ir-action:enabled[aria-current=page] {
+  background:
+    radial-gradient(ellipse at 50% 100%, rgb(var(--iris-mono-rgb) / calc(.1 * var(--iris-sheen))), transparent 76%),
+    var(--iris-line);
+  box-shadow: inset 0 0 0 1px var(--iris-rim), 0 0 16px rgb(var(--iris-mono-rgb) / .08);
+  font-weight: 560;
+}
+.ir-pages .ir-value {
+  margin-inline-start: 8px;
+}
+.ir-pages:dir(rtl) svg {
+  scale: -1 1;
+}
+
+.ir-steps {
+  width: 100%;
+  min-width: 0;
+}
+.ir-steps[data-disabled] button:disabled {
+  opacity: 1;
+}
+.ir-steps ol {
+  display: flex;
+  width: 100%;
+  align-items: start;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ir-steps li {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.ir-steps button {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+  padding: 4px 2px;
+  justify-items: center;
+  border-radius: var(--iris-small);
+  color: var(--iris-muted);
+  font-size: 12px;
+  line-height: 16px;
+  transition: color var(--iris-fast);
+}
+.ir-steps-label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-align: center;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-steps .ir-contact {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--iris-rim);
+  background: var(--iris-layer);
+  border-radius: 50%;
+  font: 500 12px/1 var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--iris-move),
+    border-color var(--iris-fast),
+    color var(--iris-fast),
+    box-shadow var(--iris-move),
+    filter var(--iris-fast) var(--iris-ease),
+    scale var(--iris-move) var(--iris-rebound);
+}
+.ir-steps button[aria-current],
+.ir-steps button:enabled:hover {
+  color: var(--iris-text);
+}
+.ir-steps button:enabled:not([aria-current]):hover .ir-contact {
+  border-color: var(--iris-muted);
+  color: var(--iris-text);
+  box-shadow: 0 0 14px rgb(var(--iris-mono-rgb) / .12);
+}
+.ir-steps button[data-done=true] .ir-contact {
+  border-color: var(--iris-muted);
+  background: linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.05 * var(--iris-sheen))), transparent), var(--iris-raised);
+  color: var(--iris-text);
+}
+.ir-steps button[aria-current] .ir-contact {
+  border-color: transparent;
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  box-shadow: 0 0 0 3px var(--iris-wash), 0 0 18px rgb(var(--iris-mono-rgb) / .16);
+}
+.ir-steps button[aria-current]:enabled:hover .ir-contact {
+  box-shadow: 0 0 0 3px var(--iris-wash), 0 0 24px 2px rgb(var(--iris-mono-rgb) / .24);
+}
+/* The number steps forward. A press pushes it back in. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ir-steps button:not([data-motion=reduced] *):enabled:hover:not([data-ir-tap], [data-ir-held]) .ir-contact {
+    scale: 1.16;
+  }
+}
+.ir-steps button:enabled:is([data-ir-tap], [data-ir-held]) > .ir-steps-label {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(50% + 18px);
+  width: max(0px, calc(100% - 36px));
+  top: 18px;
+  height: 1px;
+  background: var(--iris-rim);
+  pointer-events: none;
+  transition: background-color var(--iris-move);
+}
+.ir-steps li[data-done=true]::after {
+  background: var(--iris-muted);
+}
+
+.ir-tree {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+.ir-tree button {
+  --ir-shift: min(var(--ir-indent, 0px), 160px);
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-inline-start: var(--ir-shift);
+  min-width: 0;
+  text-align: start;
+  padding-inline: 8px;
+  height: 32px;
+  border-radius: var(--iris-small);
+  font-size: 13px;
+  color: var(--iris-body);
+  transition: background-color var(--iris-fast), color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-tree button::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(50% - 7px);
+  width: 2px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--iris-text);
+  opacity: 0;
+  transform: scaleY(.4);
+  transition: opacity 100ms, transform var(--iris-fast) var(--iris-spring);
+}
+/* The row starts at its own icon. The indent before it still takes a click. */
+.ir-tree button::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 100%;
+  width: var(--ir-shift);
+}
+.ir-tree button:hover {
+  background: var(--iris-wash);
+  color: var(--iris-text);
+}
+.ir-tree button:focus-visible {
+  z-index: 1;
+}
+.ir-tree [aria-selected=true] {
+  color: var(--iris-text);
+  background:
+    radial-gradient(ellipse at 0% 50%, rgb(var(--iris-mono-rgb) / calc(.09 * var(--iris-sheen))), transparent 64%),
+    var(--iris-line);
+  box-shadow: inset 0 0 0 1px var(--iris-edge), 0 0 14px rgb(var(--iris-mono-rgb) / .05);
+  font-weight: 500;
+}
+.ir-tree:dir(rtl) [aria-selected=true] {
+  background:
+    radial-gradient(ellipse at 100% 50%, rgb(var(--iris-mono-rgb) / calc(.09 * var(--iris-sheen))), transparent 64%),
+    var(--iris-line);
+}
+.ir-tree [aria-selected=true]::before {
+  opacity: 1;
+  transform: none;
+}
+.ir-tree svg {
+  color: var(--iris-muted);
+  transition: rotate var(--iris-move) var(--iris-rebound), color var(--iris-fast);
+}
+.ir-tree [aria-selected=true] svg {
+  color: var(--iris-text);
+}
+.ir-tree:dir(rtl) [aria-expanded=false] svg:first-child {
+  rotate: 180deg;
+}
+.ir-tree [aria-expanded=true] svg:first-child {
+  rotate: 90deg;
+}
+.ir-toolbar {
+  background: linear-gradient(125deg, rgb(var(--iris-mono-rgb) / calc(.035 * var(--iris-sheen))), transparent 62%), var(--iris-layer);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .05);
+}
+.ir-toolbar .ir-action {
+  padding-inline: 8px;
+  max-width: 100%;
+}
+.ir-toolbar .ir-action > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ir-toolbar .ir-action:enabled[aria-pressed=true] {
+  background:
+    radial-gradient(ellipse at 50% 100%, rgb(var(--iris-mono-rgb) / calc(.1 * var(--iris-sheen))), transparent 76%),
+    var(--iris-line);
+  box-shadow: inset 0 0 0 1px var(--iris-rim), 0 0 14px rgb(var(--iris-mono-rgb) / .08);
+  color: var(--iris-text);
+}
+.ir-toolbar .ir-action[data-danger]:enabled:is(:hover, :focus-visible) {
+  color: rgb(var(--iris-failed));
+  background: rgb(var(--iris-failed) / .12);
+}
+.ir-toolbar-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin-inline: 2px;
+  background: var(--iris-line);
+}
+
+.ir-carousel {
+  width: 100%;
+  min-width: 0;
+}
+.ir-slide {
+  touch-action: pan-y;
+  overflow: hidden;
+  border-radius: var(--iris-control);
+  background: radial-gradient(ellipse at 50% 50%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%);
+}
+.ir-slide[data-draggable=true] {
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ir-slide[data-dragging=true] {
+  cursor: grabbing;
+}
+.ir-slide > div {
+  transform: translateX(var(--ir-drag, 0px));
+  transition: transform var(--iris-fast) var(--iris-ease);
+  animation: ir-resolve var(--iris-move) var(--iris-ease);
+}
+.ir-slide[data-dragging=true] > div {
+  transition: none;
+  animation: none;
+}
+.ir-carousel-nav {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.ir-carousel-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.ir-carousel-nav .ir-value {
+  flex: none;
+}
+.ir-carousel-nav:dir(rtl) svg {
+  scale: -1 1;
+}
+
+@media (forced-colors: active) {
+  .ir-steps button[aria-current] .ir-contact {
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+  .ir-steps li:not(:last-child)::after {
+    background: GrayText;
+  }
+  .ir-tree [aria-selected=true] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .ir-tree [aria-selected=true]::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .ir-toolbar-sep {
+    background: GrayText;
+  }
+}

@@ -1,0 +1,278 @@
+.ir-history-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  overflow: hidden;
+  transition:
+    border-color var(--iris-fast) var(--iris-ease),
+    box-shadow var(--iris-fast) var(--iris-ease);
+}
+
+.ir-history-stack:has([role='option']:focus-visible) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-history-stack-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--iris-line);
+}
+
+.ir-history-stack-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ir-history-stack-title {
+  font: 540 13px/18px var(--iris-font);
+  color: var(--iris-body);
+}
+
+.ir-history-stack-count {
+  color: var(--iris-dim);
+  transition: color var(--iris-fast);
+}
+
+.ir-history-stack-count[data-limit='true'] {
+  color: var(--iris-muted);
+}
+
+.ir-history-stack-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1px;
+  max-height: var(--ir-history-stack-max-height, 268px);
+  padding: 4px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.ir-history-stack-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px 6px 8px;
+  border-radius: var(--iris-small);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--iris-fast) var(--iris-ease),
+    opacity var(--iris-fast) var(--iris-ease),
+    box-shadow var(--iris-fast) var(--iris-ease);
+}
+
+.ir-history-stack-row::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--iris-text);
+  opacity: 0;
+  transform: scaleY(0.35);
+  transition:
+    opacity 110ms var(--iris-ease),
+    transform var(--iris-fast) var(--iris-spring);
+}
+
+.ir-history-stack[data-disabled] .ir-history-stack-row {
+  cursor: not-allowed;
+}
+
+.ir-history-stack-row[data-state='undone'] {
+  opacity: 0.46;
+}
+
+.ir-history-stack:not([data-disabled]) .ir-history-stack-row:hover {
+  background: var(--iris-wash);
+}
+
+.ir-history-stack:not([data-disabled]) .ir-history-stack-row[data-state='undone']:is(:hover, :focus-visible) {
+  opacity: 0.78;
+}
+
+.ir-history-stack-row[data-state='current'] {
+  background:
+    radial-gradient(
+      80% 160% at 14% 50%,
+      rgb(var(--iris-mono-rgb) / calc(0.06 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    var(--iris-line);
+  box-shadow: inset 0 0 0 1px var(--iris-edge);
+}
+
+.ir-history-stack-row[data-state='current']:dir(rtl) {
+  background:
+    radial-gradient(
+      80% 160% at 86% 50%,
+      rgb(var(--iris-mono-rgb) / calc(0.06 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    var(--iris-line);
+}
+
+.ir-history-stack-row[data-state='current']::before {
+  opacity: 1;
+  transform: none;
+}
+
+.iris .ir-history-stack-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--iris-focus-edge);
+}
+
+.ir-history-stack-rail {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  width: 14px;
+  flex: none;
+  margin-block: -7px;
+}
+
+.ir-history-stack-line-top,
+.ir-history-stack-line-bottom {
+  width: 1px;
+  background: var(--iris-rim);
+}
+
+.ir-history-stack-row[data-first] .ir-history-stack-line-top,
+.ir-history-stack-row[data-last] .ir-history-stack-line-bottom {
+  visibility: hidden;
+}
+
+.ir-history-stack-row[data-state='current'] .ir-history-stack-line-bottom,
+.ir-history-stack-row[data-state='undone'] .ir-history-stack-line-top,
+.ir-history-stack-row[data-state='undone'] .ir-history-stack-line-bottom {
+  background: none;
+  border-inline-start: 1px dashed var(--iris-rim);
+}
+
+.ir-history-stack-node {
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin-block: 3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--iris-muted);
+  background: var(--iris-layer);
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    transform var(--iris-move) var(--iris-rebound),
+    box-shadow var(--iris-fast);
+}
+
+.ir-history-stack-row[data-state='past'] .ir-history-stack-node {
+  border-color: var(--iris-muted);
+  background: var(--iris-muted);
+}
+
+.ir-history-stack-row[data-state='current'] .ir-history-stack-node {
+  border-color: var(--iris-text);
+  background: var(--iris-text);
+  transform: scale(1.25);
+  box-shadow: 0 0 0 3px var(--iris-wash);
+}
+
+.ir-history-stack-body {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-history-stack-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--iris-muted);
+  flex: none;
+}
+
+.ir-history-stack-row[data-state='current'] .ir-history-stack-icon {
+  color: var(--iris-text);
+}
+
+.ir-history-stack-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-history-stack-label {
+  font: 470 13px/18px var(--iris-font);
+  color: var(--iris-body);
+}
+
+.ir-history-stack-row[data-state='current'] .ir-history-stack-label {
+  color: var(--iris-text);
+  font-weight: 530;
+}
+
+.ir-history-stack-detail {
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+}
+
+.ir-history-stack-time {
+  flex: none;
+  color: var(--iris-dim);
+}
+
+.ir-history-stack-empty {
+  display: grid;
+  place-items: center;
+  min-height: 112px;
+  padding: 24px 16px;
+  text-align: center;
+  font: 430 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+@media (forced-colors: active) {
+  .ir-history-stack-row[data-state='current'] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .ir-history-stack-row[data-state='current']::before,
+  .ir-history-stack-row[data-state='current'] .ir-history-stack-node {
+    background: Highlight;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .iris .ir-history-stack-row:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+}

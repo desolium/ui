@@ -1,0 +1,205 @@
+.ir-stat-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--iris-surface);
+  border: 1px solid var(--iris-edge);
+  background: radial-gradient(110% 155% at 50% 160%, rgb(var(--iris-mono-rgb) / calc(.042 * var(--iris-sheen))), transparent 76%),
+    var(--iris-layer);
+  box-shadow: inset 0 1px 0 rgb(var(--iris-mono-rgb) / .04);
+  color: var(--iris-text);
+  container: ir-stat-card / inline-size;
+  transition: border-color var(--iris-fast), background-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+.ir-stat-card[data-plain] {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.ir-stat-card[data-plain].ir-stat-card-link {
+  border-radius: var(--iris-control);
+}
+
+.ir-stat-card[data-plain].ir-stat-card-link:hover {
+  background: var(--iris-wash);
+}
+
+.ir-stat-card-link {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ir-stat-card-link:hover {
+  border-color: var(--iris-rim);
+  background: radial-gradient(110% 155% at 50% 150%, rgb(var(--iris-mono-rgb) / calc(.07 * var(--iris-sheen))), transparent 76%),
+    var(--iris-raised);
+}
+
+.ir-stat-card-link:focus-visible {
+  box-shadow: inset 0 1px 0 rgb(var(--iris-mono-rgb) / .05), var(--iris-focus-halo);
+}
+
+.ir-stat-card-body {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  min-width: 0;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+
+.ir-stat-card-link:is([data-ir-tap], [data-ir-held]) > .ir-stat-card-body {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-stat-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-stat-card-label {
+  font: 500 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+}
+
+.ir-stat-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--iris-muted);
+}
+
+.ir-stat-card-main {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-stat-card-metric {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-stat-card-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  font: 560 22px/26px var(--iris-font);
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-text);
+  overflow-wrap: anywhere;
+}
+
+.ir-stat-card-unit {
+  font: 500 12px/16px var(--iris-figures);
+  letter-spacing: 0;
+  color: var(--iris-muted);
+  white-space: nowrap;
+}
+
+.ir-stat-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.ir-stat-card-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 20px;
+  font: 540 11px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--iris-muted);
+  background: var(--iris-wash);
+  border: 1px solid var(--iris-edge);
+}
+
+.ir-stat-card-change svg {
+  stroke-width: 2.1;
+}
+
+.ir-stat-card-change[data-sentiment="good"] {
+  --stat-tone: var(--iris-ready);
+  color: rgb(var(--stat-tone));
+  background: rgb(var(--stat-tone) / .09);
+  border-color: rgb(var(--stat-tone) / .24);
+}
+
+.ir-stat-card-change[data-sentiment="bad"] {
+  --stat-tone: var(--iris-failed);
+  color: rgb(var(--stat-tone));
+  background: rgb(var(--stat-tone) / .09);
+  border-color: rgb(var(--stat-tone) / .24);
+}
+
+.ir-stat-card-period {
+  font: 430 11px/16px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-stat-card-trend {
+  display: block;
+  width: 100%;
+  height: 24px;
+  color: var(--iris-muted);
+}
+
+.ir-stat-card-trend svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ir-stat-card-trend-line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@container ir-stat-card (min-width: 208px) {
+  .ir-stat-card-body {
+    padding: 16px;
+  }
+
+  .ir-stat-card-main[data-trend="true"] {
+    grid-template-columns: minmax(0, 1fr) 72px;
+    align-items: end;
+    gap: 12px;
+  }
+
+  .ir-stat-card-trend {
+    height: 36px;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-stat-card-trend-line {
+    stroke: CanvasText;
+  }
+  .ir-stat-card-change {
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+}

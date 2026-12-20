@@ -1,0 +1,333 @@
+.ir-property-list {
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.ir-property-list-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background:
+    radial-gradient(80% 90% at 14% 0%, rgb(var(--iris-mono-rgb) / calc(.028 * var(--iris-sheen))), transparent 70%),
+    var(--iris-layer);
+}
+
+.ir-property-list-list:dir(rtl) {
+  background:
+    radial-gradient(80% 90% at 86% 0%, rgb(var(--iris-mono-rgb) / calc(.028 * var(--iris-sheen))), transparent 70%),
+    var(--iris-layer);
+}
+
+.ir-property-list[data-columns="2"] .ir-property-list-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ir-property-list[data-plain] .ir-property-list-list {
+  gap: 0 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+@container (width < 460px) {
+  .ir-property-list[data-columns="2"] .ir-property-list-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+
+.ir-property-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, min(var(--ir-property-label, 88px), 42%)) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 4px;
+  min-width: 0;
+  min-height: 32px;
+}
+
+.ir-property-list-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding-block: 6px;
+  font: 460 13px/20px var(--iris-font);
+  color: var(--iris-muted);
+  overflow-wrap: anywhere;
+}
+
+.ir-property-list-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 20px;
+  color: var(--iris-dim);
+}
+
+.ir-property-list-name {
+  min-width: 0;
+}
+
+.ir-property-list-value {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+  font: 480 13px/20px var(--iris-font);
+  color: var(--iris-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-property-list-value code {
+  font: 500 12.5px/20px var(--iris-mono);
+  letter-spacing: 0;
+  color: var(--iris-text);
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}
+
+/* Keep trigger border (1 px) + padding (5 px / 7 px) identical to plain/link padding (6 px / 8 px)
+   so every value shares one left edge and the exact baseline of its label. */
+.ir-property-list-text,
+.ir-property-list-link {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+
+.ir-property-list-text-body {
+  min-width: 0;
+}
+
+.ir-property-list-link {
+  border-radius: var(--iris-small);
+  color: var(--iris-text);
+  text-decoration: underline;
+  text-decoration-color: var(--iris-rim);
+  text-underline-offset: 3px;
+  transition: color var(--iris-fast), text-decoration-color var(--iris-fast), background-color var(--iris-fast);
+}
+
+.ir-property-list-link:hover,
+.ir-property-list-link:not([data-ir-pointer]):focus-visible {
+  text-decoration-color: currentColor;
+  background: var(--iris-wash);
+}
+
+.ir-property-list-link:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-property-list-link > .ir-contact {
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.ir-property-list-trigger {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--iris-small);
+  text-align: start;
+  color: var(--iris-text);
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    color var(--iris-fast);
+}
+
+.ir-property-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible, [data-state="open"]) {
+  background: var(--iris-wash);
+  border-color: var(--iris-edge);
+}
+
+.ir-property-list-trigger:enabled[data-state="open"] {
+  background: var(--iris-raised);
+  border-color: var(--iris-rim);
+}
+
+.ir-property-list-trigger:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-property-list-trigger-body {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+
+.ir-property-list-trigger:enabled:is([data-ir-tap], [data-ir-held]) > .ir-property-list-trigger-body {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-property-list-val {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-property-list-val[data-empty="true"] {
+  color: var(--iris-dim);
+  font-weight: 440;
+}
+
+.ir-property-list-val-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 20px;
+  color: var(--iris-muted);
+}
+
+.ir-property-list-tone-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 20px;
+}
+
+.ir-property-list-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px rgb(var(--ir-tone) / .38);
+}
+
+.ir-property-list-val-text {
+  min-width: 0;
+}
+
+.ir-property-list-chevron {
+  flex: none;
+  margin-top: 3px;
+  color: var(--iris-dim);
+  transition: transform var(--iris-move) var(--iris-spring), color var(--iris-fast);
+}
+
+.ir-property-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible, [data-state="open"]) .ir-property-list-chevron {
+  color: var(--iris-text);
+}
+
+.ir-property-list-trigger[data-state="open"] .ir-property-list-chevron {
+  transform: rotate(180deg);
+}
+
+.ir-property-list-copy-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.ir-property-list-copied {
+  font: 500 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  white-space: nowrap;
+}
+
+.ir-property-list-copy {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--iris-small);
+  color: var(--iris-muted);
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-property-list-copy:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
+  background: var(--iris-wash);
+  color: var(--iris-text);
+}
+
+.ir-property-list-copy[data-copied="true"] {
+  color: var(--iris-text);
+}
+
+.ir-property-list-copy:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-property-list-copy:enabled:is([data-ir-tap], [data-ir-held]) > .ir-contact {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-property-list-menu {
+  min-width: min(184px, calc(100vw - 32px));
+}
+
+.ir-property-list-option {
+  height: 36px;
+}
+
+/* Preserve opt-in state color over .ir-option's monochrome svg rule. */
+.ir-property-list-option .ir-tone[data-tone],
+.ir-property-list-option .ir-tone[data-tone] svg,
+.ir-property-list-option:is([data-highlighted], [aria-selected="true"]) .ir-tone[data-tone] svg {
+  color: rgb(var(--ir-tone));
+}
+
+.ir-property-list-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--iris-text);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+@media (forced-colors: active) {
+  .ir-property-list-trigger:enabled:is(:hover, [data-state="open"]),
+  .ir-property-list-copy:enabled:hover {
+    border-color: Highlight;
+  }
+  .ir-property-list-trigger:focus-visible,
+  .ir-property-list-copy:focus-visible,
+  .ir-property-list-link:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .ir-property-list-dot {
+    background: CanvasText;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+}

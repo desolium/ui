@@ -1,0 +1,353 @@
+.ir-markdown-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.ir-markdown-editor[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-markdown-editor[data-disabled] :is(button, textarea) {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.ir-markdown-editor-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-markdown-editor-label {
+  font: 500 13px/18px var(--iris-font);
+  color: var(--iris-body);
+  overflow-wrap: anywhere;
+}
+
+.ir-markdown-editor-count {
+  transition: color var(--iris-fast);
+}
+
+.ir-markdown-editor-count[data-near] {
+  color: var(--iris-body);
+}
+
+.ir-markdown-editor-count[data-limit] {
+  color: var(--iris-text);
+  font-weight: 600;
+}
+
+.ir-markdown-editor-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast), background-color var(--iris-fast);
+}
+
+.ir-markdown-editor:not([data-disabled]) .ir-markdown-editor-frame[data-limit] {
+  border-color: var(--iris-muted);
+}
+
+.ir-markdown-editor:not([data-disabled]) .ir-markdown-editor-frame:hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+
+.ir-markdown-editor:not([data-disabled]) .ir-markdown-editor-frame:has(.ir-markdown-editor-input:focus),
+.ir-markdown-editor:not([data-disabled]) .ir-markdown-editor-frame:has(.ir-markdown-editor-preview:focus-visible) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-markdown-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--iris-line);
+  border-radius: calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px) 0 0;
+  background:
+    radial-gradient(64% 120% at 14% 0%, rgb(var(--iris-mono-rgb) / calc(.04 * var(--iris-sheen))), transparent 72%),
+    linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.02 * var(--iris-sheen))), transparent);
+}
+
+.ir-markdown-editor-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  container-type: inline-size;
+  width: 136px;
+  max-width: 100%;
+  flex: none;
+}
+
+.ir-markdown-editor-tab {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  padding-inline: 8px;
+  border-radius: var(--iris-small);
+  font: 500 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+  transition: color var(--iris-fast);
+}
+
+.ir-markdown-editor-tab > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+
+.ir-markdown-editor-tab:is(:enabled:hover, [aria-selected='true']) {
+  color: var(--iris-text);
+}
+
+.ir-markdown-editor-tab:enabled:is([data-ir-tap], [data-ir-held]) > span {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-markdown-editor-tab-line {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -1px;
+  width: 50%;
+  height: 2px;
+  pointer-events: none;
+  transform: translateX(calc(100cqi * var(--at) / 2));
+  transition: transform var(--iris-move) var(--iris-ease);
+}
+
+.ir-markdown-editor-tabs:dir(rtl) > .ir-markdown-editor-tab-line {
+  transform: translateX(calc(-100cqi * var(--at) / 2));
+}
+
+.ir-markdown-editor-tab-line > span {
+  display: block;
+  position: relative;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--iris-text);
+  transition: filter var(--iris-fast) var(--iris-ease);
+}
+
+.ir-markdown-editor-tab-line[data-ir-moving] > span {
+  filter: var(--iris-travel-blur);
+  transition-duration: 48ms;
+}
+
+.ir-markdown-editor-tab-line > span::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0 0;
+  background: radial-gradient(ellipse at 50% 100%, var(--iris-line), transparent 72%);
+}
+
+.ir-markdown-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding-block: 4px;
+}
+
+.ir-markdown-editor-tool {
+  min-width: 30px;
+  min-height: 30px;
+}
+
+@container (width < 348px) {
+  .ir-markdown-editor-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+  }
+
+  .ir-markdown-editor-tabs {
+    width: 100%;
+    padding-inline: 4px;
+  }
+
+  .ir-markdown-editor-tab-line {
+    width: calc((100% - 8px) / 2);
+    inset-inline-start: 4px;
+    transform: translateX(calc((100cqi - 8px) * var(--at) / 2));
+  }
+
+  .ir-markdown-editor-tabs:dir(rtl) > .ir-markdown-editor-tab-line {
+    transform: translateX(calc((100cqi - 8px) * var(--at) / -2));
+  }
+
+  .ir-markdown-editor-toolbar {
+    width: 100%;
+    padding: 4px 8px;
+    border-top: 1px solid var(--iris-line);
+    justify-content: flex-start;
+    gap: 4px;
+  }
+}
+
+.ir-markdown-editor-panel {
+  min-width: 0;
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+}
+
+.ir-markdown-editor-panel[hidden] {
+  display: none;
+}
+
+.ir-markdown-editor-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--ir-md-rows, 4) * 20px + 24px);
+  padding: 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+  background: transparent;
+  resize: vertical;
+  outline: none;
+  font: 430 13.5px/20px var(--iris-font);
+  color: var(--iris-text);
+  caret-color: currentColor;
+  scrollbar-width: thin;
+}
+
+.ir-markdown-editor-input:disabled {
+  resize: none;
+}
+
+.ir-markdown-editor-input::placeholder {
+  color: var(--iris-dim);
+  opacity: 1;
+}
+
+.ir-markdown-editor-frame:has(.ir-markdown-editor-input:focus) .ir-markdown-editor-input {
+  background:
+    radial-gradient(90% 120% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.035 * var(--iris-sheen))), transparent 70%),
+    transparent;
+}
+
+.ir-markdown-editor-preview {
+  min-height: calc(var(--ir-md-rows, 4) * 20px + 24px);
+  padding: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font: 430 13.5px/20px var(--iris-font);
+  color: var(--iris-body);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.iris .ir-markdown-editor-preview:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ir-markdown-editor-preview > * + * {
+  margin-top: 8px;
+}
+
+.ir-markdown-editor-preview :is(p, ul, ol, blockquote, pre, h1, h2, h3) {
+  margin: 0;
+}
+
+.ir-markdown-editor-preview strong {
+  font-weight: 600;
+  color: var(--iris-text);
+}
+
+.ir-markdown-editor-preview em {
+  font-style: italic;
+}
+
+.ir-markdown-editor-preview code {
+  font: 450 12px/1.5 var(--iris-mono);
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--iris-wash);
+  border: 1px solid var(--iris-line);
+  color: var(--iris-text);
+}
+
+.ir-markdown-editor-preview pre {
+  padding: 8px 12px;
+  border-radius: var(--iris-small);
+  background: var(--iris-panel);
+  border: 1px solid var(--iris-line);
+  overflow-x: auto;
+}
+
+.ir-markdown-editor-preview pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.ir-markdown-editor-preview :is(ul, ol) {
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 4px;
+}
+
+.ir-markdown-editor-preview blockquote {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--iris-rim);
+  color: var(--iris-muted);
+}
+
+.ir-markdown-editor-preview a {
+  color: var(--iris-text);
+  text-decoration: underline;
+  text-decoration-color: var(--iris-rim);
+  text-underline-offset: 3px;
+}
+
+.ir-markdown-editor-preview a:hover {
+  text-decoration-color: currentColor;
+}
+
+.ir-markdown-editor-empty {
+  color: var(--iris-muted);
+}
+
+@media (forced-colors: none) {
+  .ir-markdown-editor-input:focus-visible {
+    outline: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-markdown-editor-tab-line > span {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .ir-markdown-editor-frame:has(.ir-markdown-editor-input:focus),
+  .ir-markdown-editor-frame:has(.ir-markdown-editor-preview:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

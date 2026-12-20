@@ -1,0 +1,8 @@
+{
+ "compilerOptions":{
+ "allowImportingTsExtensions":true,"target":"ES2022", "module":"ESNext", "moduleResolution":"bundler", "jsx":"react-jsx",
+ "lib":["ES2023","DOM","DOM.Iterable"], "types":["vite/client","node"], "strict":true,
+ "noEmit":true,"skipLibCheck":true,"isolatedModules":true,"verbatimModuleSyntax":true,
+ "noUnusedLocals":true,"noUnusedParameters":true
+ }, "include":["src","*.config.ts","tests"]
+}

@@ -1,0 +1,193 @@
+.ir-duration-field {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.ir-duration-field-label {
+  justify-self: start;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--iris-body);
+  overflow-wrap: anywhere;
+}
+
+.ir-duration-field[data-disabled] .ir-duration-field-label {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-duration-field-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  height: 40px;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 11px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  color: var(--iris-muted);
+  cursor: text;
+  transition:
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast);
+}
+
+.ir-duration-field-box[data-size="small"] {
+  height: 32px;
+  padding-inline: 10px;
+  gap: 6px;
+}
+
+.ir-duration-field-box:not([data-disabled]):hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+
+.ir-duration-field-box:not([data-disabled]):focus-within {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-duration-field-box[data-error] {
+  border-style: dashed;
+  border-color: var(--iris-muted);
+}
+
+.ir-duration-field-box[data-error]:not([data-disabled]):is(:hover, :focus-within) {
+  border-color: var(--iris-body);
+}
+
+.ir-duration-field-box:not([data-disabled])[data-limit] {
+  border-color: color-mix(in srgb, var(--iris-text) 56%, var(--iris-edge));
+}
+
+.ir-duration-field-box:not([data-disabled])[data-limit="min"] {
+  box-shadow: inset 2px 0 0 var(--iris-text);
+}
+
+.ir-duration-field-box:not([data-disabled])[data-limit="max"] {
+  box-shadow: inset -2px 0 0 var(--iris-text);
+}
+
+.ir-duration-field-box:not([data-disabled])[data-limit="min"]:focus-within {
+  box-shadow: inset 2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+
+.ir-duration-field-box:not([data-disabled])[data-limit="max"]:focus-within {
+  box-shadow: inset -2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+
+.ir-duration-field-box[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-duration-field-icon {
+  flex: none;
+  color: var(--iris-muted);
+  transition: color var(--iris-fast);
+}
+
+.ir-duration-field-box:not([data-disabled]):focus-within .ir-duration-field-icon {
+  color: var(--iris-text);
+}
+
+.ir-duration-field-segments {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 1px;
+}
+
+.ir-duration-field-sep {
+  flex: none;
+  color: var(--iris-dim);
+  font: 500 13px/16px var(--iris-figures);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-duration-field-segment {
+  flex: none;
+  height: 26px;
+  padding: 0 2px;
+  border-radius: 5px;
+  text-align: center;
+  outline: none;
+  color: var(--iris-text);
+  caret-color: currentColor;
+  font: 500 14px/20px var(--iris-figures);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: text;
+  user-select: text;
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-duration-field-box[data-size="small"] .ir-duration-field-segment {
+  height: 22px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ir-duration-field-segment:enabled:hover {
+  background: var(--iris-wash);
+}
+
+.ir-duration-field-segment:focus {
+  background: var(--iris-selected);
+  box-shadow: inset 0 0 0 1px var(--iris-edge);
+}
+
+.ir-duration-field-segment:disabled {
+  cursor: not-allowed;
+}
+
+.ir-duration-field-format {
+  margin-inline-start: auto;
+  flex: none;
+  padding-inline-start: 4px;
+  color: var(--iris-dim);
+  font: 500 11px/16px var(--iris-figures);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@container (width < 220px) {
+  .ir-duration-field-format {
+    display: none;
+  }
+}
+
+.ir-duration-field-note[data-error] {
+  color: var(--iris-body);
+}
+
+@media (forced-colors: none) {
+  .ir-duration-field-segment:is(:focus, :focus-visible) {
+    outline: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-duration-field-box:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .ir-duration-field-segment:focus {
+    outline: 1px solid Highlight;
+  }
+}

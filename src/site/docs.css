@@ -1,0 +1,147 @@
+.doc-top, .doc-top > div, .doc-top a, .contents, .toolbar, .tools, .toolbar button, .copy-button,
+.doc-pager, .doc-pager a, .reference h2 a {display: flex; align-items: center; gap: 8px}
+.doc-top, .toolbar, .doc-pager {justify-content: space-between}
+.doc-top {font-size: 13px; color: var(--iris-muted)}
+.doc-top a, .contents {gap: 4px; min-height: 32px}
+.doc-top :is(a,button):hover {color: var(--iris-text)}
+.doc-actions .lucide-list, .doc-actions .lucide-file-text {display: none}
+.contents .lucide-chevron-down {transition: transform var(--iris-move) var(--iris-spring)}
+.contents[aria-expanded=true] .lucide-chevron-down {transform: rotate(180deg)}
+.markdown-link {margin-left: 12px}
+.doc{min-width:0;overflow-wrap:anywhere}
+.doc h1{margin:16px 0 12px;font-size:clamp(34px,3.2vw,44px);font-weight:540;line-height:1.15;letter-spacing:-.045em}
+.lede{max-width:78ch;color:var(--iris-muted);font-size:16px;line-height:1.6}
+.reference{margin-top:40px}
+.reference h2{font-size:22px;letter-spacing:-.035em;font-weight:550;line-height:1.25}
+.reference h2 a{width:fit-content}
+.reference h2 a svg{color:var(--iris-muted);opacity:0;transition:opacity .18s}
+.reference h2 a:is(:hover,:focus-visible) svg{opacity:1}
+.reference>*+*{margin-top:16px}
+.prose{color:var(--iris-muted);font-size:15px;line-height:1.75}
+.prose > :is(p,ul,ol){max-width:84ch}
+.prose :is(ul,ol){margin:0;padding-left:24px}
+.prose li{padding-left:4px}
+.prose li+li{margin-top:8px}
+.prose a{color:var(--iris-text);text-decoration:underline;text-decoration-color:var(--iris-rim);text-underline-offset:4px}
+.prose a:hover{text-decoration-color:currentColor}
+.prose code{font:450 .88em/1.6 var(--iris-mono);background:var(--iris-wash);color:var(--iris-body);border-radius:4px;padding:.1em .35em}
+.table-scroll,.codeblock,.playground{border:1px solid var(--iris-edge);border-radius:var(--iris-surface);background:var(--iris-panel)}
+.table-scroll{overflow:auto;scrollbar-width:thin}
+.table-scroll table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.6;color:var(--iris-muted);overflow-wrap:normal}
+.table-scroll :is(th,td){text-align:left;vertical-align:top;padding:12px 16px}
+.table-scroll th{background:var(--iris-wash);color:var(--iris-body);font-weight:500;white-space:nowrap}
+.table-scroll td{border-top:1px solid var(--iris-edge)}
+#props table{min-width:640px}
+#props .default-label{display:none}
+#props td:nth-child(2){max-width:200px;overflow-wrap:anywhere}
+#props td:last-child{min-width:192px}
+.table-scroll :is(th,td):first-child{color:var(--iris-body)}
+.table-scroll td:not(td + td) code{white-space:nowrap}
+.table-scroll td + td code{background:none;padding:0;color:var(--iris-muted)}
+
+.playground {margin-top: 32px}
+.playground > [data-state=inactive] {display:none}
+.playground .stage {
+  position: relative;
+  min-height: clamp(242px, 23vw, 324px);
+  padding: 32px 16px;
+  border-radius: 0 0 var(--iris-surface) var(--iris-surface);
+  background: radial-gradient(ellipse closest-side, var(--iris-panel), transparent),
+              radial-gradient(circle, var(--iris-edge) .7px, transparent .9px) center / 16px 16px;
+}
+.playground .sample {max-width: 348px}
+.playground .sample[data-wide] {max-width: 560px}
+.playground .codeblock {background: none; border: none; border-radius: 0}
+.example-tabs {display: flex; align-items: center; gap: 4px}
+.example-tabs button[aria-selected=true] {color: var(--iris-text)}
+.example-tabs .selection-marker {
+  border-radius: 6px;
+  background: var(--iris-wash);
+  box-shadow: inset 0 0 0 1px var(--iris-line);
+}
+.playground .tools .copy-button:last-child {
+  color: var(--iris-text);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-raised);
+  padding-inline: 10px;
+}
+.usage-notes {display:grid; gap:12px; padding:16px 20px; border-top:1px solid var(--iris-edge)}
+.usage-notes p {font-size: 14px}
+.toolbar {border-bottom: 1px solid var(--iris-edge); padding: 8px 12px 8px 16px; font-size: 13px; min-height: 48px}
+.tools {gap: 4px}
+.toolbar button {
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  line-height: 1;
+  gap: 6px;
+  border-radius: 6px;
+  color: var(--iris-muted);
+}
+.playground .toolbar {padding-inline: 10px}
+.toolbar button:not([aria-selected=true]):hover {color: var(--iris-text); background: var(--iris-wash)}
+.reset svg {transition: transform var(--iris-move) var(--iris-spring)}
+.reset:hover svg {transform: rotate(-45deg)}
+.codeblock .toolbar>span{font:500 11.5px var(--iris-mono);text-transform:uppercase;color:var(--iris-muted)}
+.codeblock pre{max-height: min(65vh, 600px);padding:20px;margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:420 13px/1.75 var(--iris-mono);letter-spacing:-.02em;tab-size:2;scrollbar-width:thin}
+.codeblock pre:focus-visible {outline-offset: -2px}
+.codeblock code{font:inherit;color:var(--iris-body)}
+.hljs-keyword,.hljs-attr,.hljs-selector-class,.hljs-property,.hljs-literal{color:var(--iris-text);font-weight:590}
+.hljs-comment,.hljs-string,.hljs-tag,.hljs-number{color:var(--iris-muted)}
+.hljs-title,.hljs-name,.hljs-variable{color:var(--iris-text)}
+.doc-pager{margin-top:48px;padding-top:24px;border-top:1px solid var(--iris-line)}
+.doc-pager a{gap:12px;font-size:15px;font-weight:500;line-height:1.6}
+.doc-pager small{display:block;font-size:12px;color:var(--iris-muted);font-weight:420}
+.doc-pager a:has(.lucide-arrow-right){margin-left:auto;text-align:right}
+.doc-pager a svg{transition:transform var(--iris-move) var(--iris-spring)}
+.doc-pager a:hover svg{transform:translateX(4px)}
+.doc-pager a:hover .lucide-arrow-left{transform:translateX(-4px)}
+
+@container (max-width: 680px) {
+  #props table, #props tbody {display: block; min-width: 0}
+  #props thead {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
+  #props tbody tr {
+    display: grid;
+    grid-template-columns: max-content minmax(0,1fr);
+    align-items: baseline;
+    padding: 16px;
+    gap: 6px 8px;
+  }
+  #props tbody tr + tr {border-top: 1px solid var(--iris-edge)}
+  #props td {padding: 0; border: none; min-width: 0; overflow-wrap: anywhere}
+  #props td:not(td + td) code {font-size: 13px; white-space: normal}
+  #props td:nth-child(2), #props td:last-child {grid-column: 1 / -1; max-width: none}
+  #props td:nth-child(3) {grid-area: 1 / 2; text-align: end; font-size: 12px}
+  #props td:last-child {color: var(--iris-body)}
+  #props .default-label {display: inline}
+  #props .no-default {display: none}
+}
+@container (max-width: 625px) {
+  .doc-top, .doc-top > div {gap: 4px; font-size: 12px}
+  .doc-top a {gap: 4px}
+  .doc-top .markdown-link {margin-left: 4px}
+  .doc .doc-top {align-items: start; flex-wrap: wrap}
+  .doc-top .doc-actions {gap: 8px}
+  .reference {margin-top: 32px}
+  .playground .stage {min-height: 180px}
+  .doc-pager a {gap: 6px; font-size: 14px}
+  .doc-pager a svg {width: 14px}
+  .codeblock pre {font-size: 12px; padding: 16px}
+  .prose {font-size: 14px}
+}
+@container (max-width: 438px) {
+  .doc-top .doc-actions {gap: 4px}
+  .doc-actions :is(.markdown-link, .contents, .icon-action) {margin: 0; width: 34px; height: 36px; justify-content: center}
+  .doc-actions :is(.markdown-link, .contents) > :not(:first-child) {display: none}
+  .doc-actions .lucide-list, .doc-actions .lucide-file-text {display: block}
+  .doc h1 {margin-top: 12px}
+}
+
+@container (max-width: 438px) {
+  .playground .toolbar {padding-inline: 6px; gap: 4px}
+  .playground .tools, .example-tabs {gap: 2px}
+  .playground .toolbar button {font-size:12px; padding-inline:6px}
+  .playground .tools .copy-button:last-child {padding-inline:8px}
+  .example-tabs svg {display:none}
+  .tools .copy-button:not(* + *) .copy-label {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+}

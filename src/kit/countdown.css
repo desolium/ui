@@ -1,0 +1,219 @@
+.ir-countdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background:
+    radial-gradient(100% 145% at 50% 160%, rgb(var(--iris-mono-rgb) / calc(.04 * var(--iris-sheen))), transparent 76%),
+    var(--iris-layer);
+  box-shadow: inset 0 1px 0 rgb(var(--iris-mono-rgb) / .04);
+}
+
+.ir-countdown[data-plain] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.ir-countdown[data-size='small'] {
+  gap: 8px;
+  padding: 12px;
+}
+
+.ir-countdown[data-size='small'][data-plain] {
+  padding: 0;
+}
+
+.ir-countdown-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.ir-countdown-label {
+  font: 500 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+}
+
+/* Status color is restricted strictly to this labeled caution/finished pill. */
+.ir-countdown-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-inline-start: auto;
+  padding: 1px 8px;
+  border-radius: 20px;
+  font: 540 11.5px/16px var(--iris-font);
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  color: var(--iris-muted);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-wash);
+}
+
+.ir-countdown-status[data-tone] {
+  color: rgb(var(--ir-tone));
+  border-color: rgb(var(--ir-tone) / .28);
+  background: rgb(var(--ir-tone) / .09);
+}
+
+.ir-countdown-status svg {
+  stroke-width: 2;
+}
+
+.ir-countdown-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.ir-countdown-time {
+  display: inline-block;
+  font: 560 28px/32px var(--iris-figures);
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-text);
+  white-space: nowrap;
+}
+
+.ir-countdown[data-size='small'] .ir-countdown-time {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+.ir-countdown[data-size='large'] .ir-countdown-time {
+  font-size: 36px;
+  line-height: 40px;
+}
+
+.ir-countdown[data-finished='true'] .ir-countdown-time {
+  color: var(--iris-muted);
+}
+
+.ir-countdown-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.ir-countdown-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding-inline: 12px;
+  border-radius: 7px;
+  border: 1px solid var(--iris-edge);
+  background:
+    linear-gradient(rgb(255 255 255 / calc(.032 * var(--iris-sheen))), transparent 75%),
+    var(--iris-raised);
+  box-shadow: inset 0 1px rgb(255 255 255 / calc(.04 * var(--iris-sheen))), 0 1px 2px #0001;
+  font: 520 13px/18px var(--iris-font);
+  color: var(--iris-text);
+  transition:
+    border-color var(--iris-fast),
+    background-color var(--iris-fast),
+    box-shadow var(--iris-fast);
+}
+
+.ir-countdown-primary:enabled:hover {
+  border-color: var(--iris-rim);
+  background-color: color-mix(in srgb, var(--iris-raised) 94%, var(--iris-text));
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-countdown-btn-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.ir-countdown-btn-text {
+  display: grid;
+  align-items: center;
+  justify-items: start;
+}
+
+.ir-countdown-btn-text > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.ir-countdown-btn-sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ir-countdown-reset.ir-action {
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--iris-edge);
+  border-radius: 7px;
+  background: var(--iris-raised);
+}
+
+.ir-countdown-reset.ir-action:enabled:hover {
+  border-color: var(--iris-rim);
+}
+
+.ir-countdown-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(var(--iris-mono-rgb) / .1);
+}
+
+.ir-countdown-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--iris-text);
+  transform-origin: left center;
+  transform: scaleX(var(--ir-countdown-progress, 0));
+}
+
+.ir-countdown-track:dir(rtl) .ir-countdown-fill {
+  transform-origin: right center;
+}
+
+.ir-countdown[data-animated='true'] .ir-countdown-fill {
+  transition: transform var(--iris-move) var(--iris-ease);
+}
+
+@media (forced-colors: active) {
+  .ir-countdown-track,
+  .ir-countdown-fill {
+    forced-color-adjust: none;
+  }
+  .ir-countdown-track {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+  .ir-countdown-fill {
+    background: Highlight;
+  }
+  .ir-countdown-status {
+    color: CanvasText;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+}

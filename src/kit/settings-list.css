@@ -1,0 +1,385 @@
+.ir-settings-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  box-shadow: inset 0 1px 0 rgb(var(--iris-mono-rgb) / .04);
+  container: ir-settings-list / inline-size;
+}
+
+.ir-settings-list-head {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px) 0 0;
+  background:
+    radial-gradient(64% 120% at 14% 0%, rgb(var(--iris-mono-rgb) / calc(.042 * var(--iris-sheen))), transparent 72%),
+    linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.022 * var(--iris-sheen))), transparent);
+}
+
+.ir-settings-list[data-plain] {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.ir-settings-list[data-plain] .ir-settings-list-head {
+  padding: 0 0 8px;
+  border-radius: 0;
+  background: none;
+}
+
+.ir-settings-list[data-plain] :is(.ir-settings-list-row, .ir-settings-list-footer) {
+  padding-inline: 0;
+  background: none;
+}
+
+.ir-settings-list[data-plain] .ir-settings-list-trigger {
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: var(--iris-small);
+}
+
+.ir-settings-list-head:last-child {
+  border-radius: calc(var(--iris-surface) - 1px);
+}
+
+.ir-settings-list-head:not(:last-child) {
+  border-bottom: 1px solid var(--iris-line);
+}
+
+.ir-settings-list-title {
+  font: 550 13px/18px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-settings-list-subtitle {
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-settings-list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.ir-settings-list-item {
+  min-width: 0;
+}
+
+.ir-settings-list-item + .ir-settings-list-item {
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-settings-list-item[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* Avoid double-dimming controls that also carry their own disabled state. */
+.ir-settings-list-item[data-disabled] :is(button:disabled, input:disabled, [data-disabled]) {
+  opacity: 1;
+}
+
+.ir-settings-list-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 16px;
+}
+
+.ir-settings-list-row[data-has-desc='true'] {
+  align-items: flex-start;
+}
+
+.ir-settings-list-row-action {
+  flex-wrap: nowrap;
+  gap: 8px 12px;
+}
+
+.ir-settings-list-start {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.ir-settings-list-row-action > .ir-settings-list-start {
+  flex: 1 1 0;
+}
+
+.ir-settings-list-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  /* An avatar or a logo keeps its own size. A bare icon still lines up with the label. */
+  min-width: 16px;
+  min-height: 20px;
+  color: var(--iris-muted);
+  transition: color var(--iris-fast);
+}
+
+.ir-settings-list-copy {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-settings-list-label {
+  font: 500 14px/20px var(--iris-font);
+  color: var(--iris-body);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  transition: color var(--iris-fast);
+}
+
+.ir-settings-list-desc {
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-settings-list-item:not([data-disabled]):is(:hover, :focus-within) .ir-settings-list-label,
+.ir-settings-list-item:not([data-disabled]):is(:hover, :focus-within) .ir-settings-list-icon {
+  color: var(--iris-text);
+}
+
+.ir-settings-list-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ir-settings-list-row[data-has-desc='true'] > .ir-settings-list-control {
+  align-self: flex-start;
+}
+
+/* Switch has no prop to hide its visible label; visually keep it for assistive
+   technology while the row label names the setting on screen. */
+.ir-settings-list-control > .ir-choice:has(> .ir-switch) {
+  position: relative;
+  width: auto;
+  min-height: 24px;
+  gap: 0;
+  padding: 0;
+  justify-content: flex-end;
+}
+
+.ir-settings-list-control > .ir-choice:has(> .ir-switch) > .ir-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ir-settings-list-row[data-has-desc='true'] > .ir-settings-list-control > .ir-choice:has(> .ir-switch) {
+  margin-block: -2px;
+}
+
+/* Compact fit for Select inside a settings row. */
+.ir-settings-list-control > .ir-select {
+  width: auto;
+  min-width: 112px;
+  max-width: min(200px, 100%);
+  height: 32px;
+  padding-inline: 10px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+
+/* SegmentedControl uses inline-size containment, so it needs an explicit width
+   when sitting beside the label. */
+.ir-settings-list-control:has(> .ir-segment:not([data-fit])) {
+  width: min(100%, 204px);
+  flex: 0 0 min(100%, 204px);
+}
+
+.ir-settings-list-control:has(> .ir-field, > .ir-input:not(.ir-select), > .ir-slider) {
+  width: min(100%, 204px);
+  flex: 0 0 min(100%, 204px);
+}
+
+.ir-settings-list-trigger {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+  border-radius: 0;
+  transition: background-color var(--iris-fast);
+}
+
+.ir-settings-list[data-headless] .ir-settings-list-items > .ir-settings-list-item:first-child > .ir-settings-list-trigger {
+  border-start-start-radius: calc(var(--iris-surface) - 1px);
+  border-start-end-radius: calc(var(--iris-surface) - 1px);
+}
+
+.ir-settings-list-items:last-child > .ir-settings-list-item:last-child > .ir-settings-list-trigger {
+  border-end-start-radius: calc(var(--iris-surface) - 1px);
+  border-end-end-radius: calc(var(--iris-surface) - 1px);
+}
+
+.ir-settings-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
+  background:
+    radial-gradient(84% 150% at 22% 50%, rgb(var(--iris-mono-rgb) / calc(.065 * var(--iris-sheen))), transparent 74%),
+    var(--iris-wash);
+}
+
+.ir-settings-list-trigger:dir(rtl):enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
+  background:
+    radial-gradient(84% 150% at 78% 50%, rgb(var(--iris-mono-rgb) / calc(.065 * var(--iris-sheen))), transparent 74%),
+    var(--iris-wash);
+}
+
+.ir-settings-list-trigger:focus-visible {
+  z-index: 1;
+}
+
+.ir-settings-list-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  flex: 0 1 auto;
+  max-width: 45%;
+  min-width: 0;
+  min-height: 20px;
+}
+
+.ir-settings-list-value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 460 13px/20px var(--iris-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-muted);
+  transition: color var(--iris-fast);
+}
+
+.ir-settings-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) .ir-settings-list-value {
+  color: var(--iris-body);
+}
+
+.ir-settings-list-chevron {
+  flex: none;
+  color: var(--iris-dim);
+  transition: color var(--iris-fast), transform var(--iris-move) var(--iris-spring);
+}
+
+.ir-settings-list-trigger:dir(rtl) .ir-settings-list-chevron {
+  scale: -1 1;
+}
+
+.ir-settings-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) .ir-settings-list-chevron {
+  color: var(--iris-text);
+  transform: translateX(calc(-2 * var(--iris-lift)));
+}
+
+.ir-settings-list-trigger:dir(rtl):enabled:is(:hover, :not([data-ir-pointer]):focus-visible) .ir-settings-list-chevron {
+  transform: translateX(calc(2 * var(--iris-lift)));
+}
+
+/* Danger rows reserve status color for the labeled action and its icon. */
+.ir-settings-list-item[data-danger='true'] .ir-settings-list-label,
+.ir-settings-list-item[data-danger='true'] .ir-settings-list-icon,
+.ir-settings-list-item[data-danger='true']:not([data-disabled]):is(:hover, :focus-within)
+  :is(.ir-settings-list-label, .ir-settings-list-icon) {
+  color: rgb(var(--iris-failed));
+}
+
+.ir-settings-list-item[data-danger='true'] .ir-settings-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
+  background:
+    radial-gradient(84% 150% at 22% 50%, rgb(var(--iris-failed) / calc(.1 * var(--iris-sheen))), transparent 74%),
+    rgb(var(--iris-failed) / .06);
+}
+
+.ir-settings-list-item[data-danger='true'] .ir-settings-list-trigger:dir(rtl):enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
+  background:
+    radial-gradient(84% 150% at 78% 50%, rgb(var(--iris-failed) / calc(.1 * var(--iris-sheen))), transparent 74%),
+    rgb(var(--iris-failed) / .06);
+}
+
+.ir-settings-list-item[data-danger='true']
+  .ir-settings-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible)
+  .ir-settings-list-chevron {
+  color: rgb(var(--iris-failed));
+}
+
+.ir-settings-list-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--iris-line);
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+  background: rgb(var(--iris-mono-rgb) / .018);
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container ir-settings-list (width < 400px) {
+  .ir-settings-list-control:has(> .ir-segment:not([data-fit]), > .ir-field, > .ir-input:not(.ir-select), > .ir-slider) {
+    flex: 1 0 100%;
+    width: 100%;
+    justify-content: stretch;
+  }
+}
+
+@container ir-settings-list (width < 276px) {
+  .ir-settings-list-head,
+  .ir-settings-list-row,
+  .ir-settings-list-footer {
+    padding-inline: 12px;
+  }
+
+  .ir-settings-list-control:has(> .ir-select) {
+    flex: 1 0 100%;
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .ir-settings-list-control > .ir-select {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-settings-list {
+    border-color: CanvasText;
+  }
+  .ir-settings-list-trigger:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .ir-settings-list-item[data-danger='true'] .ir-settings-list-label,
+  .ir-settings-list-item[data-danger='true'] .ir-settings-list-icon {
+    color: CanvasText;
+  }
+}

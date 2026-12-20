@@ -1,0 +1,572 @@
+.ir-event-calendar {
+  container-type: inline-size;
+  container-name: ir-event-calendar;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--iris-surface);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-layer);
+  box-shadow: 0 1px 2px rgb(var(--iris-mono-rgb) / .03);
+}
+
+.ir-event-calendar[data-dragging='true'] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ir-event-calendar[data-dragging='true'],
+.ir-event-calendar[data-dragging='true'] * {
+  cursor: grabbing !important;
+}
+
+.ir-event-calendar[data-touch-dragging='true'] * {
+  touch-action: none;
+}
+
+.ir-event-calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+}
+
+.ir-event-calendar-title {
+  min-width: 0;
+  font: 540 14px/20px var(--iris-font);
+  color: var(--iris-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.014em;
+  text-align: center;
+}
+
+.ir-event-calendar:dir(rtl) .ir-event-calendar-head .ir-action svg {
+  scale: -1 1;
+}
+
+.ir-event-calendar-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ir-event-calendar-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding-inline: 0;
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-event-calendar-wd {
+  padding: 4px 8px;
+  font: 500 11px/18px var(--iris-figures);
+  color: var(--iris-muted);
+  text-align: start;
+}
+
+.ir-event-calendar-wd-narrow {
+  display: none;
+}
+
+.ir-event-calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-event-calendar-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 4px;
+  transition: background-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+.ir-event-calendar-cell + .ir-event-calendar-cell {
+  border-inline-start: 1px solid var(--iris-line);
+}
+
+.ir-event-calendar-cell[data-outside='true'] {
+  background: rgb(var(--iris-mono-rgb) / .018);
+}
+
+.ir-event-calendar-cell[data-drop-target='true'] {
+  background:
+    radial-gradient(110% 110% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.08 * var(--iris-sheen))), transparent 76%),
+    var(--iris-wash);
+  box-shadow: inset 0 0 0 1.5px var(--iris-focus-edge);
+}
+
+.ir-event-calendar-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  min-width: 24px;
+  height: 22px;
+  padding-inline: 4px;
+  border-radius: var(--iris-small);
+  color: var(--iris-text);
+  font: 500 11.5px/1 var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--iris-fast),
+    color var(--iris-fast),
+    box-shadow var(--iris-fast);
+}
+
+.ir-event-calendar-day > span {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.ir-event-calendar-day:hover {
+  background: var(--iris-wash);
+}
+
+.ir-event-calendar-day:not([data-ir-pointer]):focus-visible {
+  z-index: 2;
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-event-calendar-cell[data-outside='true'] .ir-event-calendar-day {
+  color: var(--iris-dim);
+}
+
+.ir-event-calendar-day[data-today='true']:not([aria-pressed='true']) {
+  box-shadow: inset 0 0 0 1px var(--iris-rim);
+  color: var(--iris-text);
+}
+
+.ir-event-calendar-day[aria-pressed='true'],
+.ir-event-calendar-day[aria-pressed='true']:hover {
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  box-shadow: 0 0 12px -2px rgb(var(--iris-mono-rgb) / .18);
+}
+
+.ir-event-calendar-dots {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 4px;
+}
+
+.ir-event-calendar-dots i {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: var(--iris-text);
+}
+
+.ir-event-calendar-dots i[data-tone] {
+  background: currentColor;
+}
+
+.ir-event-calendar-dots i[data-muted='true'] {
+  opacity: .42;
+}
+
+.ir-event-calendar-day[aria-pressed='true'] .ir-event-calendar-dots i {
+  background: var(--iris-inverse);
+}
+
+.ir-event-calendar-marker {
+  flex: none;
+  width: 2.5px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 0 6px rgb(var(--ir-tone) / .38);
+}
+
+.ir-event-calendar-agenda-item .ir-event-calendar-marker {
+  width: 3px;
+  height: 14px;
+}
+
+.ir-event-calendar-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ir-event-calendar-pill {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 20px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  border: 1px solid var(--iris-line);
+  background: var(--iris-wash);
+  color: var(--iris-text);
+  text-align: start;
+  font: 480 10.5px/18px var(--iris-font);
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    color var(--iris-fast),
+    opacity var(--iris-fast);
+}
+
+.ir-event-calendar-pill > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-event-calendar-pill[data-movable='true'] {
+  cursor: grab;
+  touch-action: pan-x pan-y;
+}
+
+.ir-event-calendar-pill:hover {
+  background: var(--iris-edge);
+  border-color: var(--iris-rim);
+}
+
+.ir-event-calendar-pill:not([data-ir-pointer]):focus-visible {
+  z-index: 2;
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-event-calendar-pill[data-muted='true'] {
+  color: var(--iris-muted);
+  background: transparent;
+  border-style: dashed;
+}
+
+.ir-event-calendar-pill[data-dragging-source='true'],
+.ir-event-calendar-agenda-item[data-dragging-source='true'] {
+  opacity: .38;
+}
+
+.ir-event-calendar-pill[data-moving='true'],
+.ir-event-calendar-agenda-item[data-moving='true'] {
+  border-color: var(--iris-focus-edge);
+  background: var(--iris-selected);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-event-calendar-pill-icon,
+.ir-event-calendar-agenda-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--iris-muted);
+  flex: none;
+}
+
+.ir-event-calendar-more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  height: 16px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  color: var(--iris-muted);
+  font: 500 10.5px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  transition: color var(--iris-fast), background-color var(--iris-fast);
+}
+
+.ir-event-calendar-more:hover {
+  color: var(--iris-text);
+  background: var(--iris-wash);
+}
+
+.ir-event-calendar-more:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-event-calendar-move-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--iris-line);
+  background:
+    radial-gradient(110% 140% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.06 * var(--iris-sheen))), transparent 72%),
+    var(--iris-raised);
+  font: 480 12px/16px var(--iris-font);
+  color: var(--iris-body);
+}
+
+.ir-event-calendar-move-bar small {
+  font: 500 11px/16px var(--iris-figures);
+  color: var(--iris-muted);
+  white-space: nowrap;
+}
+
+.ir-event-calendar-agenda {
+  display: none;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-event-calendar-agenda[data-expanded='true'] {
+  display: grid;
+}
+
+.ir-event-calendar-agenda-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-event-calendar-agenda-date {
+  font: 520 12px/16px var(--iris-font);
+  color: var(--iris-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-event-calendar-agenda-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font: 500 11px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-muted);
+}
+
+.ir-event-calendar-agenda-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 112px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.ir-event-calendar-agenda[data-expanded='true'] .ir-event-calendar-agenda-list {
+  max-height: 180px;
+}
+
+.ir-event-calendar-agenda-item {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: var(--iris-small);
+  border: 1px solid var(--iris-line);
+  background: var(--iris-wash);
+  color: var(--iris-text);
+  text-align: start;
+  font: 480 12.5px/18px var(--iris-font);
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    color var(--iris-fast),
+    opacity var(--iris-fast);
+}
+
+.ir-event-calendar-agenda-item > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-event-calendar-agenda-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ir-event-calendar-agenda-time {
+  flex: none;
+  font: 500 11px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-muted);
+}
+
+.ir-event-calendar-agenda-item[data-movable='true'] {
+  cursor: grab;
+  touch-action: pan-x pan-y;
+}
+
+.ir-event-calendar-agenda-item:hover {
+  background: var(--iris-edge);
+  border-color: var(--iris-rim);
+}
+
+.ir-event-calendar-agenda-item:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-event-calendar-agenda-item[data-muted='true'] {
+  color: var(--iris-muted);
+  background: transparent;
+  border-style: dashed;
+}
+
+.ir-event-calendar-agenda-empty {
+  color: var(--iris-dim);
+  font: 440 12px/20px var(--iris-font);
+}
+
+.ir-event-calendar-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  margin: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ir-event-calendar-ghost-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 200px;
+  padding: 4px 12px;
+  border-radius: var(--iris-small);
+  border: 1px solid var(--iris-focus-edge);
+  background:
+    radial-gradient(120% 140% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.08 * var(--iris-sheen))), transparent 72%),
+    var(--iris-selected);
+  color: var(--iris-text);
+  font: 500 12px/16px var(--iris-font);
+  box-shadow: var(--iris-shadow), var(--iris-focus-halo);
+}
+
+.ir-event-calendar[data-dragging='true'] .ir-contact {
+  scale: 1;
+  filter: none;
+}
+
+/* Narrow mode below 480 px: compact dot grid + selected day agenda below */
+@container ir-event-calendar (max-width: 479px) {
+  .ir-event-calendar-head {
+    padding: 8px;
+  }
+
+  .ir-event-calendar-title {
+    font-size: 13px;
+  }
+
+  .ir-event-calendar-grid {
+    padding: 0 8px 8px;
+    row-gap: 2px;
+  }
+
+  .ir-event-calendar-weekdays {
+    border-top: none;
+  }
+
+  .ir-event-calendar-wd {
+    padding: 0;
+    line-height: 20px;
+    text-align: center;
+  }
+
+  .ir-event-calendar-wd-short {
+    display: none;
+  }
+
+  .ir-event-calendar-wd-narrow {
+    display: inline;
+  }
+
+  .ir-event-calendar-week {
+    border-top: none;
+    column-gap: 2px;
+  }
+
+  .ir-event-calendar-cell {
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+    border-radius: var(--iris-small);
+  }
+
+  .ir-event-calendar-cell + .ir-event-calendar-cell {
+    border-inline-start: none;
+  }
+
+  .ir-event-calendar-cell[data-outside='true'] {
+    background: transparent;
+  }
+
+  .ir-event-calendar-day {
+    width: 100%;
+    height: 30px;
+    padding: 0;
+    align-self: stretch;
+    font-size: 12px;
+  }
+
+  .ir-event-calendar-day > span {
+    gap: 2px;
+    line-height: 1;
+  }
+
+  .ir-event-calendar-dots {
+    display: flex;
+  }
+
+  .ir-event-calendar-items {
+    display: none;
+  }
+
+  .ir-event-calendar-agenda {
+    display: grid;
+  }
+
+  .ir-event-calendar-agenda-close {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-event-calendar-day[aria-pressed='true'] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .ir-event-calendar-cell[data-drop-target='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ir-event-calendar-dots i {
+    background: CanvasText;
+  }
+
+  .ir-event-calendar-marker {
+    background: Highlight;
+    box-shadow: none;
+  }
+
+  .ir-event-calendar-day[aria-pressed='true'] .ir-event-calendar-dots i {
+    background: HighlightText;
+  }
+}

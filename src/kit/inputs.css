@@ -1,0 +1,79 @@
+.ir-input > .ir-action:last-child {margin-inline-end: -8px}
+.ir-input > .ir-action[aria-pressed=true] {background: var(--iris-wash); box-shadow: none; color: var(--iris-text)}
+.ir-input[data-disabled] .ir-action {opacity: 1}
+
+.ir-field-head > label {font-size: 13px; font-weight: 500; color: var(--iris-body); overflow-wrap: anywhere}
+.ir-field-head > .ir-value {transition: color var(--iris-fast)}
+.ir-field-head > .ir-value[data-near] {color: var(--iris-body)}
+.ir-field-head > .ir-value[data-limit] {color: var(--iris-text); font-weight: 600}
+.ir-input.ir-area {display: block; resize: vertical; min-height: 76px; height: auto; padding: 10px 12px; color: var(--iris-text); outline: none; line-height: 1.5}
+.ir-input.ir-area[data-limit]:not([data-disabled]):not([data-error=true]):not(:focus) {border-color: var(--iris-muted)}
+.ir-input.ir-area:disabled {resize: none; cursor: not-allowed}
+.ir-area::placeholder {color: var(--iris-dim); opacity: 1}
+
+.ir-pin {display: flex; gap: 8px; position: relative; align-items: center; justify-content: center; cursor: text; direction: ltr}
+.ir-pin[data-compact] {gap: 4px}
+.ir-pin input {position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: text; font-size: 16px}
+.ir-pin[data-disabled], .ir-pin[data-disabled] input {cursor: not-allowed}
+.ir-pin > span:not(.ir-sr) {position: relative; display: grid; place-items: center; flex: 1 1 0; min-width: 0; max-width: 42px; height: 48px; border: 1px solid var(--iris-rim); background: var(--iris-layer); color: var(--iris-text); border-radius: var(--iris-control); pointer-events: none; font: 500 18px var(--iris-figures); font-variant-numeric: tabular-nums; transition: box-shadow var(--iris-fast), border-color var(--iris-fast), background-color var(--iris-fast)}
+.ir-pin[data-complete]:not([data-disabled]) > span:not(.ir-sr) {border-color: var(--iris-muted)}
+.ir-pin:not([data-disabled]):hover > span:not(.ir-sr) {border-color: rgb(var(--iris-mono-rgb)/.32)}
+.ir-pin:focus-within > [data-caret=true], .ir-clock .ir-compact:focus-within {border-color: var(--iris-focus-edge); box-shadow: var(--iris-focus-halo)}
+.ir-pin:focus-within > [data-caret=true] {background: radial-gradient(100% 110% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.06 * var(--iris-sheen))), transparent 72%), var(--iris-layer)}
+.ir-pin:focus-within > [data-selected=true] {border-color: var(--iris-focus-edge); background: var(--iris-wash)}
+.ir-pin:focus-within > [data-caret=true][data-empty=true]::after {content: ""; position: absolute; width: 1.5px; height: 20px; border-radius: 1px; background: var(--iris-text)}
+
+.ir-tags.ir-input {height: auto; min-height: 40px; flex-wrap: wrap; padding: 4px 8px; gap: 4px}
+.ir-tags[data-limit]:not([data-disabled]):not(:focus-within) {border-color: var(--iris-muted)}
+.ir-tags[data-limit] input::placeholder {color: var(--iris-muted)}
+.ir-tag {display: inline-flex; max-width: 100%; min-width: 0; gap: 4px; align-items: center; min-height: 28px; padding-inline: 8px 0; background: var(--iris-wash); border-radius: var(--iris-small); color: var(--iris-body); font-size: 13px; box-shadow: inset 0 0 0 1px var(--iris-line); transition: box-shadow var(--iris-fast), background-color var(--iris-fast), color var(--iris-fast)}
+.ir-tag[data-animate] {animation: ir-resolve var(--iris-fast) var(--iris-ease)}
+.ir-tag[data-duplicate] {background: var(--iris-selected); color: var(--iris-text); box-shadow: inset 0 0 0 1px var(--iris-focus-edge)}
+.ir-tag .ir-action {min-width: 28px; min-height: 28px}
+.ir-tags input {min-width: min(80px, 100%); height: 28px; padding-inline: 4px}
+
+.ir-combo .ir-label[data-placeholder] {color: var(--iris-dim); font-weight: 440}
+.ir-combo .ir-label:not([data-placeholder]) {color: var(--iris-text)}
+.ir-pop:has(.ir-combo-list) {padding: 4px; width: min(max(240px, var(--radix-popover-trigger-width)), calc(100vw - 32px))}
+.ir-combo-list .ir-query {padding: 0 12px; height: 40px; gap: 8px}
+.ir-combo-list .ir-query input {font-size: 14px}
+.ir-combo-list [cmdk-list] {max-height: 212px; overflow: auto; padding-top: 4px; overscroll-behavior: contain}
+.ir-combo-list [cmdk-empty] {padding: 16px; text-align: center; font-size: 13px; color: var(--iris-muted)}
+.ir-combo-list .ir-option {height: auto; min-height: 40px; padding-block: 8px}
+.ir-combo-list .ir-option[data-chosen=true] {color: var(--iris-text)}
+.ir-combo-list .ir-label {overflow-wrap: anywhere; justify-content: start}
+
+.ir-shortcut {gap: 8px}
+.ir-shortcut[data-disabled] .ir-shortcut-btn {opacity: 1}
+.ir-shortcut-btn {width: 100%; min-height: 40px; height: auto; padding-block: 6px}
+.ir-shortcut-btn .ir-btn-content {flex-wrap: wrap; gap: 6px}
+.ir-shortcut-btn:not([data-ir-pointer]):focus-visible::before,
+.ir-shortcut .ir-btn.ir-shortcut-btn[aria-pressed=true]:enabled:not([aria-disabled=true])::before {border-color: var(--iris-focus-edge); box-shadow: var(--iris-focus-halo)}
+.ir-shortcut .ir-btn.ir-shortcut-btn[aria-pressed=true]:enabled:not([aria-disabled=true])::before {border-style: dashed; background: radial-gradient(110% 140% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.07 * var(--iris-sheen))), transparent 72%), var(--iris-layer)}
+.ir-shortcut-keys {display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px}
+.ir-shortcut .ir-hint[data-invalid] {color: var(--iris-body)}
+
+@media (forced-colors: none) {
+  .ir-btn.ir-shortcut-btn:focus-visible {outline: none; box-shadow: none}
+  .ir-input.ir-combo:focus-visible,
+  .ir-input.ir-area:focus-visible {outline: none}
+}
+
+.ir-days {display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; margin-top: 8px; row-gap: 4px}
+.ir-days > span {font: 500 11px/26px var(--iris-figures); color: var(--iris-muted)}
+.ir-days .ir-action {min-width: 0; color: var(--iris-text); font-variant-numeric: tabular-nums}
+.ir-days .ir-action[data-outside=true] {color: var(--iris-dim)}
+.ir-days .ir-action[aria-pressed=true] {background: var(--iris-primary); color: var(--iris-inverse)}
+.ir-clock {flex-wrap: wrap}
+.ir-clock .ir-compact {color: var(--iris-muted); border: 1px solid var(--iris-rim); border-radius: var(--iris-control); background: var(--iris-layer); padding: 3px; gap: 0}
+.ir-clock input {width: 40px; height: 32px; font: 500 15px var(--iris-figures); border-radius: 6px; text-align: center; color: var(--iris-text); outline: none}
+.ir-clock input:focus {background: var(--iris-wash)}
+@media (forced-colors: active) {
+  .ir-pin:focus-within > [data-caret=true],
+  .ir-pin:focus-within > [data-selected=true],
+  .ir-input.ir-area:focus,
+  .ir-shortcut-btn:focus-visible,
+  .ir-combo:focus-visible,
+  .ir-clock input:focus,
+  .ir-stepper input:focus {outline: 2px solid Highlight}
+}

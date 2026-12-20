@@ -1,0 +1,467 @@
+.ir-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  position: relative;
+  isolation: isolate;
+  flex-shrink: 0;
+  max-width: 100%;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  white-space: nowrap;
+  font: 515 14px/20px var(--iris-font);
+  letter-spacing: -.015em;
+  cursor: pointer;
+  color: var(--iris-text);
+  border: 1px solid transparent;
+  border-radius: var(--iris-control);
+  background: transparent;
+  transition: color var(--iris-fast);
+}
+/* The face and content move together inside a fixed hit target and focus ring. */
+.ir-btn-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  min-width: 0;
+  transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-btn::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid var(--iris-edge);
+  background: linear-gradient(rgb(255 255 255 / calc(.032 * var(--iris-sheen))), transparent 75%), var(--iris-raised);
+  box-shadow: inset 0 1px rgb(255 255 255 / calc(.04 * var(--iris-sheen))), 0 1px 2px #0001;
+  transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast), border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-btn[data-size=icon] {width: 40px; padding: 0}
+.ir-btn[data-size=icon-small] {width: 32px; height: 32px; padding: 0; border-radius: 7px}
+.ir-btn[data-size=small] {height: 32px; gap: 6px; padding-inline: 12px; font-size: 13px; border-radius: 7px}
+.ir-btn[data-variant=primary] {color: var(--iris-inverse); font-weight: 570}
+.ir-btn[data-variant=primary]::before {
+  background: linear-gradient(rgb(255 255 255 / calc(.047 * var(--iris-sheen))), rgb(0 0 0 / calc(.03 * var(--iris-sheen)))), var(--iris-primary);
+  border-color: transparent;
+  box-shadow: inset 0 1px #ffffff30, 0 2px 4px #0002, 0 0 18px rgb(var(--iris-mono-rgb) / calc(.06 * var(--iris-sheen)));
+}
+.ir-btn[data-variant=primary] svg {stroke-width: 2}
+.ir-btn[data-variant=danger] {color: rgb(var(--iris-failed)); font-weight: 570}
+.ir-btn[data-variant=danger]::before {
+  border-color: rgb(var(--iris-failed) / .28);
+  background: color-mix(in srgb, rgb(var(--iris-failed)) 12%, var(--iris-raised));
+}
+.ir-btn[data-variant=danger]:enabled:not([aria-disabled=true]):is(:hover, [data-state=open])::before {
+  border-color: rgb(var(--iris-failed) / .42);
+  background-color: color-mix(in srgb, rgb(var(--iris-failed)) 18%, var(--iris-raised));
+}
+.ir-btn[data-variant=ghost] {color: var(--iris-muted)}
+.ir-btn[data-variant=ghost]::before {background: transparent; border-color: transparent; box-shadow: none}
+.ir-btn[data-variant=secondary]:enabled:not([aria-disabled=true]):is(:hover, [data-state=open], [aria-pressed=true])::before {
+  border-color: var(--iris-rim);
+  background-color: color-mix(in srgb, var(--iris-raised) 94%, var(--iris-text));
+}
+.ir-btn[data-variant=secondary]:enabled:not([aria-disabled=true])[aria-pressed=true]::before {
+  border-color: rgb(var(--iris-mono-rgb)/.24);
+}
+.ir-btn[data-variant=primary]:enabled:not([aria-disabled=true]):is(:hover, [data-state=open], [aria-pressed=true])::before {
+  background-color: color-mix(in srgb, var(--iris-primary) 92%, var(--iris-inverse));
+  box-shadow: inset 0 1px #ffffff30, 0 2px 4px #0002, 0 0 22px rgb(var(--iris-mono-rgb) / calc(.13 * var(--iris-sheen)));
+}
+.ir-btn[data-variant=ghost]:enabled:not([aria-disabled=true]):is(:hover, [data-state=open], [aria-pressed=true]) {color: var(--iris-text)}
+.ir-btn[data-variant=ghost]:enabled:not([aria-disabled=true]):is(:hover, [data-state=open], [aria-pressed=true], [data-ir-tap], [data-ir-held])::before {
+  background-color: var(--iris-wash);
+}
+
+.ir-btn:enabled:hover::before {
+  transition-duration: var(--iris-move), var(--iris-fast), var(--iris-contact-time), var(--iris-contact-time), var(--iris-contact-time);
+}
+
+.ir-btn:enabled:not([aria-disabled=true]):is([data-ir-tap],[data-ir-held])::before,
+.ir-btn:enabled:not([aria-disabled=true]):is([data-ir-tap],[data-ir-held]) > .ir-btn-content {
+  transform: scale(var(--iris-press));
+  filter: var(--iris-press-blur);
+  transition-timing-function: var(--iris-ease);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-btn:disabled {opacity: .45; cursor: not-allowed}
+.ir-btn[aria-disabled=true][aria-busy=true] {opacity: .86; cursor: progress}
+.ir-btn svg {transition: transform var(--iris-move) var(--iris-spring)}
+.ir-btn[data-size=icon] .lucide-play {translate: 1px 0}
+.ir-btn[data-state=open] .lucide-chevron-down {transform: rotate(180deg)}
+.ir-btn[aria-pressed=true] .lucide-star {animation: ir-star var(--iris-move) var(--iris-spring)}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ir-btn:not([data-motion=reduced] *):enabled:not([aria-disabled=true]):hover .lucide-plus {transform: rotate(90deg)}
+  .ir-btn:not([data-motion=reduced] *):enabled:not([aria-disabled=true]):hover .lucide-arrow-up-right {transform: translate(1px,-1px)}
+  .ir-btn:not([data-motion=reduced] *):enabled:not([aria-disabled=true]):hover .lucide-rotate-ccw {transform: rotate(-55deg)}
+}
+@keyframes ir-star {
+  from {filter: blur(4px); transform: rotate(-18deg) scale(.75)}
+  65% {transform: rotate(6deg) scale(1.17)}
+  to {filter: blur(0); transform: none}
+}
+.ir-loader {animation: ir-spin .85s linear infinite}
+@keyframes ir-spin {to {transform: rotate(360deg)}}
+
+.ir-segment {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: rgb(var(--iris-mono-rgb)/.036);
+  box-shadow: inset 0 1px 3px #0001;
+  container-type: inline-size;
+}
+.ir-segment button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  padding-inline: 4px;
+  border-radius: 8px;
+  font: 500 13.5px/16px var(--iris-font);
+  color: var(--iris-muted);
+  transition: color var(--iris-fast), background-color var(--iris-fast);
+}
+.ir-segment button:focus-visible {z-index: 1}
+.ir-segment-label {overflow: hidden; white-space: nowrap; text-overflow: ellipsis}
+.ir-segment-icon {display: inline-flex; flex: none}
+.ir-segment button:is([data-state=checked], :enabled:hover) {color: var(--iris-text)}
+.ir-segment button:enabled:is([data-ir-tap],[data-ir-held]) {background-color: var(--iris-wash)}
+.ir-segment button > span {
+  transition: filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-segment button:enabled:is([data-ir-tap],[data-ir-held]) > span {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-segment[data-disabled] button {opacity: 1}
+.ir-glide {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 4px;
+  z-index: -1;
+  /* Measure from the full track. WebKit can round a fractional-width
+     indicator before multiplying a percentage transform by its index. */
+  width: calc(100cqi / var(--items));
+  transform: translateX(calc(var(--index) * 100cqi / var(--items)));
+  transition: transform var(--iris-move) cubic-bezier(.28,.82,.24,1.02);
+}
+.ir-segment:dir(rtl) > .ir-glide {transform: translateX(calc(var(--index) * -100cqi / var(--items)))}
+.ir-glide i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(rgb(255 255 255 / calc(.035 * var(--iris-sheen))), transparent), var(--iris-selected);
+  box-shadow: inset 0 0 0 1px var(--iris-edge), inset 0 1px rgb(255 255 255 / calc(.047 * var(--iris-sheen))), 0 1px 3px #0002;
+  transition: filter var(--iris-fast) var(--iris-ease);
+}
+.ir-glide[data-ir-moving] i {
+  filter: var(--iris-travel-blur);
+  transition-duration: 48ms;
+}
+.ir-segment[data-size=small] {padding: 2px; border-radius: var(--iris-control)}
+.ir-segment[data-size=small] button {height: 26px; gap: 6px; border-radius: var(--iris-small); font-size: 13px}
+.ir-segment[data-size=small] > .ir-glide {inset-block: 2px; inset-inline-start: 2px}
+.ir-segment[data-size=small] > .ir-glide i {border-radius: var(--iris-small)}
+/* A control that hugs its labels cannot use inline-size containment, which
+   ignores content. Equal grid tracks keep every segment as wide as the longest. */
+.ir-segment[data-fit] {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: fit-content;
+  max-width: 100%;
+  flex: none;
+  container-type: normal;
+}
+.ir-segment[data-fit] button {padding-inline: 12px}
+.ir-segment[data-fit] > .ir-glide {
+  --ir-inset: 4px;
+  width: calc((100% - 2 * var(--ir-inset)) / var(--items));
+  transform: translateX(calc(var(--index) * 100%));
+}
+.ir-segment[data-fit][data-size=small] > .ir-glide {--ir-inset: 2px}
+.ir-segment[data-fit]:dir(rtl) > .ir-glide {transform: translateX(calc(var(--index) * -100%))}
+.ir-segment[data-icon-only] button {padding-inline: 0; width: 32px}
+.ir-segment[data-icon-only][data-size=small] button {width: 30px}
+@container (width < 264px) {
+  .ir-segment button {gap: 4px; font-size: 13px}
+}
+@container (width < 210px) {
+  .ir-segment:not([data-icon-only]) .ir-segment-icon {display: none}
+}
+
+/* Adjacent preferences share a single surface and divider. */
+.ir-group {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 16px;
+  background: linear-gradient(130deg,rgb(var(--iris-mono-rgb) / calc(.02 * var(--iris-sheen))),transparent),var(--iris-layer);
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+}
+.ir-group > .ir-choice {min-height: 48px; padding-block: 8px}
+.ir-group > .ir-choice + .ir-choice {box-shadow: inset 0 1px var(--iris-line)}
+.ir-choice {
+  cursor: pointer;
+  min-height: 32px;
+  -webkit-user-select: none;
+  user-select: none;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.ir-label.ir-choice {align-items: flex-start; padding-block: 6px}
+.ir-choice[data-disabled], .ir-choice[data-disabled] button {cursor: not-allowed}
+.ir-choice[data-disabled] button {opacity: 1}
+.ir-choice .ir-label {gap: 12px}
+.ir-choice .ir-label > svg {
+  color: var(--iris-muted);
+  transition: color var(--iris-fast), filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-choice:not([data-disabled]):is(:hover,:focus-within) .ir-label > svg,
+.ir-choice:has(.ir-switch[data-state=checked]) .ir-label > svg {color: var(--iris-text)}
+.ir-choice[data-ir-tap] .ir-label > svg {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-switch, .ir-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--iris-inverse);
+  background: var(--iris-wash);
+  border: 1px solid rgb(var(--iris-mono-rgb)/.4);
+  transition: background-color var(--iris-fast), border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-switch {
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 24px;
+  background: rgb(var(--iris-mono-rgb)/.22);
+  border-color: rgb(var(--iris-mono-rgb)/.28);
+}
+.ir-switch span {
+  --grow: 0px;
+  display: block;
+  background: white;
+  border-radius: 18px;
+  width: calc(18px + var(--grow));
+  height: 18px;
+  box-shadow: 0 1px 3px #0003, inset 0 0 0 1px #0001;
+  transition: translate var(--iris-move) var(--iris-rebound), background-color var(--iris-fast),
+    filter var(--iris-fast) var(--iris-ease), width var(--iris-move) var(--iris-rebound),
+    margin-inline-start var(--iris-move) var(--iris-rebound), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-switch[data-state=checked] {background: var(--iris-primary); border-color: transparent}
+/* Stretch toward the center of the rail. Keep the outer edge anchored. */
+.ir-switch[data-state=checked] span {
+  translate: 16px 0;
+  margin-inline-start: calc(-1 * var(--grow));
+  background: var(--iris-inverse);
+}
+.ir-switch:dir(rtl)[data-state=checked] span {translate: -16px 0}
+.ir-choice:is([data-ir-tap],[data-ir-held]) .ir-switch:enabled span {
+  --grow: var(--iris-thumb-grow);
+  transition-duration: var(--iris-move), var(--iris-fast), var(--iris-fast), var(--iris-contact-time), var(--iris-contact-time), var(--iris-move);
+}
+.ir-choice[data-ir-tap] .ir-switch:enabled span {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-move), var(--iris-fast), var(--iris-contact-time), var(--iris-contact-time), var(--iris-contact-time), var(--iris-contact-time);
+}
+.ir-choice:hover :is(.ir-switch,.ir-check):enabled:not(:focus-visible) {box-shadow: 0 0 0 4px var(--iris-wash), 0 0 14px rgb(var(--iris-mono-rgb)/.08)}
+.ir-choice:hover .ir-switch[data-state=unchecked]:enabled {border-color: rgb(var(--iris-mono-rgb)/.42)}
+.ir-choice:hover .ir-check[data-state=unchecked]:enabled {border-color: rgb(var(--iris-mono-rgb)/.6)}
+.ir-check {
+  position: relative;
+  isolation: isolate;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--iris-small);
+}
+.ir-check::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: var(--iris-primary);
+  opacity: 0;
+  z-index: -1;
+  transition: opacity 120ms, filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-check:not([data-state=unchecked]) {border-color: transparent}
+.ir-check:not([data-state=unchecked])::before {opacity: 1}
+.ir-check span {display: flex; transition: filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound)}
+.ir-choice[data-ir-tap] .ir-check:enabled::before {
+  opacity: .68;
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-choice[data-ir-tap] .ir-check:enabled span {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-check path {
+  stroke-width: 2;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset 120ms var(--iris-ease), opacity 100ms;
+}
+.ir-check[data-state=checked] path:first-child, .ir-check[data-state=indeterminate] path:last-child {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition-duration: var(--iris-fast), 80ms;
+}
+
+/* The native thumb and the fill share the same endpoints. Only the press
+   highlight softens. Its position, the fill and the value never ease. */
+.ir-slider {width: 100%; min-width: 0; color: var(--iris-body); overflow-wrap: anywhere}
+.ir-slider .ir-row > label {min-width: 0; overflow-wrap: anywhere}
+.ir-slider .ir-value {
+  min-width: calc(4ch + 16px);
+  padding: 4px 8px;
+  text-align: center;
+  color: var(--iris-body);
+  border-radius: var(--iris-small);
+  background: var(--iris-wash);
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+.ir-slider:not([data-disabled]):is(:hover,:focus-within) .ir-value {background: var(--iris-edge); color: var(--iris-text)}
+.ir-slider[data-limit] .ir-value {
+  background: var(--iris-edge);
+  color: var(--iris-text);
+  box-shadow: inset 0 0 0 1px var(--iris-rim);
+}
+.ir-rail {position: relative; height: 44px; margin-top: 4px}
+.ir-slider-end {
+  position: absolute;
+  inset-block-start: 16px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.ir-slider-end[data-end=min] {inset-inline-start: 4px}
+.ir-slider-end[data-end=max] {inset-inline-end: 4px}
+.ir-track {
+  position: absolute;
+  inset: 18px 8px auto;
+  height: 4px;
+  background: var(--iris-rim);
+  pointer-events: none;
+  border-radius: 4px;
+}
+.ir-track::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--iris-body);
+  transform-origin: left;
+  transform: scaleX(var(--position));
+}
+.ir-track:dir(rtl)::before {transform-origin: right}
+.ir-track::after {
+  content: "";
+  position: absolute;
+  inset: 18px 0 auto;
+  height: 8px;
+  background: linear-gradient(var(--iris-muted),var(--iris-muted)) right top / 1px 100% no-repeat,
+    repeating-linear-gradient(90deg,var(--iris-muted) 0 1px, transparent 1px 10%) top / 100% 100% no-repeat,
+    repeating-linear-gradient(90deg,var(--iris-rim) 0 1px, transparent 1px 2%) top / 100% 4px no-repeat;
+}
+.ir-rail::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: calc((100% - 16px) * var(--position) - 4px);
+  width: 24px;
+  height: 32px;
+  border-radius: var(--iris-control);
+  background: radial-gradient(circle, rgb(var(--iris-mono-rgb)/.22), rgb(var(--iris-mono-rgb)/.09) 75%);
+  box-shadow: 0 0 16px rgb(var(--iris-mono-rgb)/.14);
+  opacity: 0;
+  pointer-events: none;
+  transition: filter var(--iris-fast) var(--iris-ease), opacity var(--iris-fast), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-rail:has(input:enabled:hover)::before {opacity: .45}
+.ir-rail:has(input:enabled:is(:active,[data-ir-tap]))::before {
+  opacity: 1;
+  transition-duration: var(--iris-fast), var(--iris-contact-time);
+}
+.ir-rail:has(input:enabled[data-ir-tap])::before {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-rail input {
+  --grip: linear-gradient(var(--iris-inverse),var(--iris-inverse)) center / 2px 10px no-repeat, var(--iris-primary);
+  position: absolute;
+  inset: 0;
+  height: 40px;
+  width: 100%;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: pan-y;
+  cursor: grab;
+  border-radius: var(--iris-small);
+}
+.ir-rail input:disabled {cursor: not-allowed}
+.ir-rail input:enabled:active {cursor: grabbing}
+.ir-rail input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--grip);
+  box-shadow: 0 0 0 2px var(--iris-panel), 0 2px 3px #0002;
+}
+.ir-rail input::-moz-range-track {
+  background: transparent;
+  border: 0;
+  height: 4px;
+}
+.ir-rail input::-moz-range-thumb {
+  width: 16px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--grip);
+  box-shadow: 0 0 0 2px var(--iris-panel), 0 2px 3px #0002;
+}
+@media (forced-colors: active) {
+  .ir-btn[data-variant]::before {border-color: ButtonText}
+  .ir-btn[data-variant]:disabled::before {border-color: GrayText}
+  .ir-btn[data-variant][aria-pressed=true]::before {border-color: Highlight}
+  .ir-glide i {border: 1px solid Highlight}
+  .ir-switch span {background: ButtonText !important}
+  .ir-switch[data-state=checked] span {background: Highlight !important}
+  .ir-switch[data-state=checked], .ir-check:not([data-state=unchecked]) {border-color: Highlight}
+  .ir-check:not([data-state=unchecked]) {color: Highlight}
+  .ir-track, .ir-rail::before, .ir-slider-end {display: none}
+  .ir-rail input, .ir-rail input::-webkit-slider-thumb {appearance: auto}
+}

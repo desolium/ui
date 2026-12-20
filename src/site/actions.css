@@ -1,0 +1,62 @@
+:where(button, .site-btn, .nav-cta, .site-nav > a, .home-link) {-webkit-user-select: none; user-select: none}
+.copy-label {display: grid; justify-items: center}
+.copy-label span {grid-area: 1/1}
+.copy-label [aria-hidden] {visibility: hidden}
+.bookmark[aria-pressed=true] svg, .copy-icon .lucide-check, .copy-button .lucide-check, .copy-button .lucide-check + .copy-label span:last-child {animation: ir-resolve var(--iris-fast) var(--iris-ease)}
+.icon-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: var(--iris-muted);
+  border-radius: 8px;
+}
+.icon-action:is(:hover,[aria-pressed=true]) {background: var(--iris-wash); color: var(--iris-text)}
+.filters, .explorer-tabs, .example-tabs {position: relative; isolation: isolate}
+.selection-marker {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  border-radius: var(--iris-control);
+  background: var(--iris-raised);
+  box-shadow: inset 0 0 0 1px var(--iris-edge), 0 1px 2px #0001;
+}
+@media (forced-colors: active) {
+  .selection-marker {outline: 1px solid Highlight; outline-offset: -1px}
+}
+/* Only discrete buttons compress. A navigation label stays centered
+   above its moving highlight, including when a different tab takes focus. */
+:is(.quick-search, .mode, .nav-cta, .site-btn, .icon-action, .reset, .copy-button) {
+  position: relative;
+  cursor: pointer;
+  transition: filter var(--iris-fast) var(--iris-ease), transform var(--iris-move) var(--iris-rebound),
+    opacity var(--iris-fast), background-color var(--iris-fast), border-color var(--iris-fast), color var(--iris-fast);
+  &:is([data-ir-tap],[data-ir-held]):not(:disabled) {
+    transform: scale(var(--iris-press));
+    filter: var(--iris-press-blur);
+    transition-duration: var(--iris-contact-time);
+    transition-timing-function: var(--iris-ease);
+    /* Preserve hits at the original edges as the face shrinks. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      transform: scale(calc(1 / var(--iris-press)));
+    }
+  }
+}
+:is(.site-nav > a, .browse-docs, .contents, .filters button, .explorer-tabs button, .example-tabs button) {
+  cursor: pointer;
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+  & > :is(span,svg):not(.ir-sr) {
+    transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+  }
+  &:is([data-ir-tap],[data-ir-held]):not(:disabled) > :is(span,svg):not(.ir-sr) {
+    scale: var(--iris-press);
+    filter: var(--iris-contact);
+    transition-duration: var(--iris-contact-time);
+  }
+}

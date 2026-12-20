@@ -1,0 +1,144 @@
+.ir-scrub-field {
+  display: flex;
+  align-items: center;
+  position: relative;
+  height: 32px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  color: var(--iris-text);
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast), background-color var(--iris-fast);
+}
+.ir-scrub-field:not([data-disabled]):hover {
+  border-color: rgb(var(--iris-mono-rgb)/.32);
+}
+.ir-scrub-field:not([data-disabled]):is(:focus-within, [data-scrubbing=true]) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+  background: radial-gradient(ellipse 90% 120% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.04 * var(--iris-sheen))), transparent 75%), var(--iris-layer);
+}
+.ir-scrub-field:not([data-disabled])[data-limit] {
+  border-color: color-mix(in srgb, var(--iris-text) 56%, var(--iris-edge));
+}
+.ir-scrub-field:not([data-disabled])[data-limit=min] {
+  box-shadow: inset 2px 0 0 var(--iris-text);
+}
+.ir-scrub-field:not([data-disabled])[data-limit=max] {
+  box-shadow: inset -2px 0 0 var(--iris-text);
+}
+.ir-scrub-field:not([data-disabled])[data-limit=min]:is(:focus-within, [data-scrubbing=true]) {
+  box-shadow: inset 2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+.ir-scrub-field:not([data-disabled])[data-limit=max]:is(:focus-within, [data-scrubbing=true]) {
+  box-shadow: inset -2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+.ir-scrub-field:not([data-disabled]):dir(rtl)[data-limit=min] {
+  box-shadow: inset -2px 0 0 var(--iris-text);
+}
+.ir-scrub-field:not([data-disabled]):dir(rtl)[data-limit=max] {
+  box-shadow: inset 2px 0 0 var(--iris-text);
+}
+.ir-scrub-field:not([data-disabled]):dir(rtl)[data-limit=min]:is(:focus-within, [data-scrubbing=true]) {
+  box-shadow: inset -2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+.ir-scrub-field:not([data-disabled]):dir(rtl)[data-limit=max]:is(:focus-within, [data-scrubbing=true]) {
+  box-shadow: inset 2px 0 0 var(--iris-text), var(--iris-focus-halo);
+}
+.ir-scrub-field[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.ir-scrub-field-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 28px;
+  max-width: 50%;
+  height: 100%;
+  padding-inline: 8px;
+  border-inline-end: 1px solid var(--iris-line);
+  border-start-start-radius: calc(var(--iris-control) - 1px);
+  border-end-start-radius: calc(var(--iris-control) - 1px);
+  color: var(--iris-muted);
+  font: 550 11px/16px var(--iris-font);
+  letter-spacing: .01em;
+  cursor: ew-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color var(--iris-fast), background-color var(--iris-fast);
+}
+.ir-scrub-field-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-scrub-field:not([data-disabled]) .ir-scrub-field-handle:hover,
+.ir-scrub-field:not([data-disabled])[data-scrubbing=true] .ir-scrub-field-handle,
+.ir-scrub-field:not([data-disabled]):focus-within .ir-scrub-field-handle {
+  color: var(--iris-text);
+}
+.ir-scrub-field:not([data-disabled]) .ir-scrub-field-handle:hover,
+.ir-scrub-field:not([data-disabled])[data-scrubbing=true] .ir-scrub-field-handle {
+  background: radial-gradient(circle at center, rgb(var(--iris-mono-rgb) / calc(.1 * var(--iris-sheen))), transparent 80%), var(--iris-wash);
+}
+.ir-scrub-field:not([data-disabled]):not([data-scrubbing=true]) .ir-scrub-field-handle[data-ir-tap] .ir-scrub-field-glyph {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-scrub-field[data-disabled] .ir-scrub-field-handle {
+  cursor: not-allowed;
+}
+.ir-scrub-field-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding-inline: 8px;
+  outline: none;
+  color: var(--iris-text);
+  caret-color: currentColor;
+  font: 500 13px/16px var(--iris-figures);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+@media (forced-colors: none) {
+  .ir-scrub-field:focus-visible,
+  .ir-scrub-field-input:focus-visible {
+    outline: none;
+  }
+}
+.ir-scrub-field:has(.ir-scrub-field-unit) .ir-scrub-field-input {
+  padding-inline-end: 4px;
+}
+.ir-scrub-field-input:disabled {
+  cursor: not-allowed;
+}
+.ir-scrub-field-unit {
+  flex: none;
+  padding-inline-end: 8px;
+  color: var(--iris-dim);
+  font: 500 12px/16px var(--iris-figures);
+  letter-spacing: 0;
+  cursor: text;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ir-scrub-field[data-disabled] .ir-scrub-field-unit {
+  cursor: not-allowed;
+}
+@media (forced-colors: active) {
+  .ir-scrub-field:is(:focus-within, [data-scrubbing=true]) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

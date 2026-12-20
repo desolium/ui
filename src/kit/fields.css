@@ -1,0 +1,317 @@
+.ir-field {position: relative; display: grid; grid-template-columns: minmax(0,1fr); width: 100%; gap: 8px; min-width: 0}
+.ir-field > label {font-size: 13px; font-weight: 500; line-height: 18px; color: var(--iris-body); overflow-wrap: anywhere}
+.ir-hint, .ir-file-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--iris-muted);
+  overflow-wrap: anywhere;
+}
+.ir-input[data-error=true] + .ir-hint, .ir-upload[data-error=true] .ir-file-note {color: var(--iris-body)}
+:is(.ir-hint,.ir-file-note) > svg {
+  margin-top: 1px;
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+.ir-input {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 8px;
+  height: 40px;
+  min-width: 0;
+  width: 100%;
+  padding-inline: 12px;
+  transition:
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast);
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  font: 440 14px/20px var(--iris-font);
+  color: var(--iris-muted);
+}
+/* The compact field lines up with small buttons and segments in a toolbar. */
+.ir-input[data-size=small] {height: 32px; padding-inline: 11px; font-size: 13px; line-height: 18px}
+.ir-input[data-size=small] .ir-close {width: 24px; height: 24px; margin-inline-end: -4px}
+.ir-select[data-fit] {width: auto; max-width: 100%; flex: none}
+div.ir-input {cursor: text}
+.ir-input:not([data-disabled]):hover {border-color: rgb(var(--iris-mono-rgb)/.32)}
+.ir-input[data-error=true] {border-style: dashed; border-color: var(--iris-muted)}
+.ir-input[data-error=true]:not([data-disabled]):is(:hover,:focus-within) {border-color: var(--iris-body)}
+.ir-input[data-disabled] {opacity: .45; cursor: not-allowed}
+.ir-input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font: inherit;
+  outline: none;
+  color: var(--iris-text);
+  caret-color: currentColor;
+}
+.ir-input input:disabled {cursor: not-allowed}
+.ir-input input::placeholder {color: var(--iris-dim); opacity: 1}
+.ir-input > input ~ :not(button):not(.ir-action) {transition: color var(--iris-fast)}
+.ir-input[data-limit] > input ~ :not(button):not(.ir-action) {color: var(--iris-text)}
+.ir-search input {appearance: none}
+.ir-search input::-webkit-search-cancel-button,
+.ir-search input::-webkit-search-decoration {display: none}
+/* Use the existing edge and misty halo for focus so every field has one contour. */
+.ir-input:not([data-disabled]):is(:focus-within,[data-state=open]) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+.ir-input[data-limit]:not([data-disabled]):not([data-error=true]):focus-within {
+  /* The mist thickens at the limit. The edge keeps its focus color. */
+  box-shadow: 0 0 0 3px rgb(var(--iris-mono-rgb)/.055), 0 0 28px 3px rgb(var(--iris-mono-rgb)/.18);
+}
+.ir-input[data-error=true]:not([data-disabled]):focus-within {border-color: var(--iris-body)}
+@media (forced-colors: none) {
+  .ir-input input:is(:focus,:focus-visible),
+  .iris.ir-input input:is(:focus,:focus-visible),
+  .iris.ir-input.ir-select:focus-visible,
+  .iris.ir-upload .ir-drop:focus-visible {outline: none}
+  .iris.ir-upload .ir-drop:focus-visible {box-shadow: none}
+}
+
+/* A separate inner edge leaves the text, caret and focus border sharp on press. */
+div.ir-input::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 1px solid var(--iris-rim);
+  opacity: 0;
+  transition: opacity var(--iris-fast), filter var(--iris-fast), scale var(--iris-move) var(--iris-rebound);
+}
+div.ir-input[data-ir-tap]::before {
+  opacity: 1;
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-input > svg {
+  transition: color var(--iris-fast), filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+div.ir-input > :is(svg[aria-hidden=true],.ir-key,.ir-value) {pointer-events: none}
+.ir-input:focus-within > svg {color: var(--iris-text)}
+.ir-input[data-ir-tap] > svg {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-search:focus-within > svg {animation: ir-find var(--iris-move) var(--iris-spring)}
+@keyframes ir-find {
+  from {rotate: -24deg}
+  to {rotate: 0deg}
+}
+.ir-search .ir-close {margin-inline-end: -6px}
+.ir-search .ir-close svg {animation: ir-resolve var(--iris-fast) var(--iris-ease)}
+.ir-search .ir-key {
+  margin-inline-end: -2px;
+  transition: opacity 120ms, transform var(--iris-fast) var(--iris-ease);
+}
+.ir-search:focus-within .ir-key {opacity: 0; transform: translateX(calc(-4 * var(--iris-lift)))}
+.ir-search:dir(rtl):focus-within .ir-key {transform: translateX(calc(4 * var(--iris-lift)))}
+
+.ir-select {
+  justify-content: space-between;
+  text-align: start;
+  font-weight: 490;
+  box-shadow: 0 1px 2px rgb(var(--iris-mono-rgb)/.04);
+}
+.ir-select[data-placeholder] > span:first-child {color: var(--iris-dim)}
+.ir-select .ir-label {color: var(--iris-text)}
+.ir-select > svg path {transition: opacity var(--iris-fast), transform var(--iris-move) var(--iris-spring)}
+.ir-select[data-state=open] > svg {color: var(--iris-text)}
+.ir-select[data-state=open] > svg path:first-child {opacity: 0; transform: translateY(-5.5px)}
+.ir-select[data-state=open] > svg path:last-child {transform: translateY(5.5px)}
+.ir-select > span:first-child, .ir-select .ir-label > span:last-child, .ir-options .ir-label > span:last-child, .ir-select > .ir-value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ir-select > span:first-child {
+  transition: filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-select:enabled[data-ir-tap] > span:first-child {
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-select[data-changed] .ir-label {animation: ir-resolve var(--iris-fast) var(--iris-ease)}
+.ir-options {
+  display: flex;
+  flex-direction: column;
+  width: var(--radix-select-trigger-width);
+  max-height: min(288px,var(--radix-select-content-available-height));
+}
+.ir-options[data-fit] {
+  width: auto;
+  min-width: var(--radix-select-trigger-width);
+}
+.ir-options [data-radix-select-viewport] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ir-options .ir-option {padding-inline: 8px}
+.ir-options .ir-option > span:first-child {min-width: 0}
+.ir-mark {margin-inline-start: auto; flex: none; display: flex}
+.ir-mark svg {stroke-width: 2}
+.ir-mark path[pathLength] {stroke-dasharray: 1; animation: ir-trace var(--iris-move) var(--iris-ease)}
+
+.ir-upload {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  border: 1px dashed rgb(var(--iris-mono-rgb)/.3);
+  border-radius: var(--iris-surface);
+  background: rgb(var(--iris-mono-rgb)/.018);
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease);
+}
+.ir-upload[data-error=true] {border-color: var(--iris-muted)}
+.ir-upload:not([data-disabled]):is(:hover,:focus-within) {
+  border-color: var(--iris-muted);
+  background: radial-gradient(65% 75% at 50% 34%, rgb(var(--iris-mono-rgb) / calc(.055 * var(--iris-sheen))), transparent 72%) var(--iris-wash);
+}
+.ir-upload:not([data-disabled]):has(.ir-drop:focus-visible) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+.ir-upload[data-drag=true] {
+  border-style: solid;
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+  background: radial-gradient(70% 80% at 50% 32%, rgb(var(--iris-mono-rgb) / calc(.11 * var(--iris-sheen))), transparent 74%) var(--iris-wash);
+}
+.ir-upload[data-drag=true] > * {pointer-events: none}
+.ir-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  font-weight: 510;
+  border-radius: var(--iris-control);
+}
+.ir-drop::after {content: ""; position: absolute; inset: 0; border-radius: inherit}
+.ir-sheets {
+  display: grid;
+  width: 36px;
+  height: 40px;
+  position: relative;
+  isolation: isolate;
+  transition: transform var(--iris-move) var(--iris-spring), filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-sheet, .ir-sheets::before, .ir-sheets::after {
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-small);
+}
+.ir-sheet {
+  display: grid;
+  place-items: center;
+  background: var(--iris-raised);
+  color: var(--iris-body);
+  font: 570 11px/16px var(--iris-figures);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb)/.04), 0 2px 4px rgb(var(--iris-mono-rgb)/.04);
+  transition: border-color var(--iris-fast), color var(--iris-fast);
+}
+.ir-sheet[data-changed] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+.ir-sheets::before, .ir-sheets::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  background: var(--iris-layer);
+  transform: translate(calc(-1 * var(--spread,10px)),2px) rotate(-12deg);
+  transition: transform var(--iris-move) var(--iris-spring);
+}
+.ir-sheets::after {transform: translate(var(--spread,10px),2px) rotate(12deg)}
+.ir-drop:enabled:is(:hover,:focus-visible) .ir-sheets {
+  --spread: calc(10px - 6 * var(--iris-lift));
+  transform: translateY(calc(3 * var(--iris-lift)));
+}
+.ir-upload[data-drag=true] .ir-sheets {
+  --spread: calc(10px - 10 * var(--iris-lift));
+  transform: translateY(calc(5 * var(--iris-lift)));
+}
+.ir-upload[data-drag=true] .ir-sheet {
+  border-color: var(--iris-focus-edge);
+  color: var(--iris-text);
+}
+.ir-upload[data-drag=true] .ir-sheet svg {animation: ir-drop-in var(--iris-move) var(--iris-spring)}
+@keyframes ir-drop-in {from {transform: translateY(-6px)} to {transform: none}}
+.ir-drop:enabled:is([data-ir-tap],[data-ir-held]) .ir-sheets {
+  --spread: calc(10px + 5 * var(--iris-lift));
+  transform: none;
+  scale: var(--iris-press); filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-file-name {max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis}
+.ir-file-name[title] {animation: ir-resolve var(--iris-fast) var(--iris-ease)}
+.ir-upload > .ir-close {position: absolute; z-index: 1; inset-inline-end: 8px; top: 8px}
+/* Rows sit above the drop zone, which still covers the space around them. */
+.ir-files {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-height: 152px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--iris-control);
+  border: 1px solid var(--iris-line);
+  background: var(--iris-layer);
+}
+.ir-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding-inline: 8px 4px;
+  font-size: 13px;
+  animation: ir-resolve var(--iris-move) var(--iris-ease);
+}
+.ir-files li + li {border-top: 1px solid var(--iris-line)}
+.ir-files .ir-value {margin-inline-start: auto}
+.ir-file-type {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+  font: 560 10px/1 var(--iris-figures);
+}
+.ir-file-note {
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+.ir-upload[data-disabled] button {opacity: 1}
+@media (forced-colors: active) {
+  .ir-input:focus-within {outline: 2px solid Highlight; outline-offset: 3px}
+  .iris.ir-input.ir-select:focus-visible,
+  .iris.ir-upload .ir-drop:focus-visible {outline: 2px solid Highlight; outline-offset: 3px}
+}

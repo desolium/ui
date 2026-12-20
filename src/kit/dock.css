@@ -1,0 +1,229 @@
+.ir-dock {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 4px 8px;
+  border-radius: var(--iris-surface);
+  background: linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 65%), var(--iris-layer);
+  border: 1px solid var(--iris-edge);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .06), var(--iris-shadow);
+}
+.ir-dock::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: radial-gradient(
+    88px circle at var(--ir-dock-x, 50%) 100%,
+    rgb(var(--iris-mono-rgb) / calc(.13 * var(--iris-sheen))),
+    transparent 74%
+  );
+  transition: opacity var(--iris-move) var(--iris-ease);
+}
+.ir-dock[data-magnify=active]::before {
+  opacity: 1;
+}
+.ir-dock-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 36px;
+  height: 40px;
+  padding-top: 2px;
+  border-radius: var(--iris-control);
+  z-index: var(--ir-dock-z, 1);
+}
+.ir-dock-item:is(:hover, :focus-visible) {
+  z-index: 20;
+}
+.ir-dock-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--iris-layer) 94%, var(--iris-text));
+  color: var(--iris-muted);
+  box-shadow: inset 0 0 0 1px var(--iris-line);
+  transform-origin: center bottom;
+  transform: translateY(calc(var(--ir-dock-lift, 0) * -1px)) scale(var(--ir-dock-scale, 1));
+  transition:
+    transform var(--iris-move) var(--iris-ease),
+    background-color var(--iris-fast),
+    color var(--iris-fast),
+    box-shadow var(--iris-fast);
+}
+.ir-dock[data-magnify=active] .ir-dock-face {
+  transition:
+    background-color var(--iris-fast),
+    color var(--iris-fast),
+    box-shadow var(--iris-fast);
+}
+.ir-dock-item:enabled:is(:hover, :focus-visible) .ir-dock-face {
+  background: color-mix(in srgb, var(--iris-layer) 88%, var(--iris-text));
+  color: var(--iris-text);
+  box-shadow: inset 0 0 0 1px var(--iris-rim), 0 0 14px rgb(var(--iris-mono-rgb) / .09);
+}
+.ir-dock-item[aria-pressed=true] .ir-dock-face {
+  background:
+    radial-gradient(ellipse at 50% 100%, rgb(var(--iris-mono-rgb) / calc(.1 * var(--iris-sheen))), transparent 76%),
+    color-mix(in srgb, var(--iris-layer) 88%, var(--iris-text));
+  color: var(--iris-text);
+  box-shadow:
+    inset 0 0 0 1px var(--iris-rim),
+    inset 0 1px rgb(var(--iris-mono-rgb) / .08),
+    0 0 14px rgb(var(--iris-mono-rgb) / .08);
+}
+.ir-dock-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-dock-item:enabled:is([data-ir-tap], [data-ir-held]) .ir-dock-icon {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-dock-badge {
+  position: absolute;
+  top: -4px;
+  inset-inline-end: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  border: 1.5px solid var(--iris-layer);
+  font: 600 10px/1 var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.ir-dock-dot {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--iris-text);
+  box-shadow: 0 0 6px rgb(var(--iris-mono-rgb) / .45);
+  opacity: 0;
+  scale: .4;
+  pointer-events: none;
+  transition: opacity var(--iris-fast), scale var(--iris-move) var(--iris-rebound);
+}
+.ir-dock-item[aria-pressed=true] .ir-dock-dot {
+  opacity: 1;
+  scale: 1;
+}
+.ir-dock-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px + (var(--ir-dock-scale, 1) - 1) * 32px + var(--ir-dock-lift, 0) * 1px);
+  translate: -50% 0;
+  max-width: min(180px, calc(100vw - 32px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: var(--iris-small);
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  font: 500 12px/16px var(--iris-font);
+  box-shadow: var(--iris-shadow);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  filter: blur(3px);
+  transform: translateY(4px);
+  transition:
+    opacity var(--iris-fast) var(--iris-ease),
+    transform var(--iris-fast) var(--iris-ease),
+    filter var(--iris-fast) var(--iris-ease),
+    visibility 0s linear var(--iris-fast);
+}
+.ir-dock-item:not([data-ir-pointer]):focus-visible .ir-dock-tip {
+  opacity: 1;
+  visibility: visible;
+  filter: none;
+  transform: none;
+  transition:
+    opacity var(--iris-fast) var(--iris-ease),
+    transform var(--iris-fast) var(--iris-ease),
+    filter var(--iris-fast) var(--iris-ease),
+    visibility 0s;
+}
+@media (hover: hover) {
+  .ir-dock-item:hover .ir-dock-tip {
+    opacity: 1;
+    visibility: visible;
+    filter: none;
+    transform: none;
+    transition:
+      opacity var(--iris-fast) var(--iris-ease),
+      transform var(--iris-fast) var(--iris-ease),
+      filter var(--iris-fast) var(--iris-ease),
+      visibility 0s;
+  }
+}
+[data-motion="reduced"] .ir-dock-face {
+  transform: none !important;
+}
+[data-motion="reduced"] .ir-dock::before {
+  opacity: 0 !important;
+}
+[data-motion="reduced"] .ir-dock-tip {
+  filter: none;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ir-dock-face {
+    transform: none !important;
+  }
+  .ir-dock::before {
+    opacity: 0 !important;
+  }
+  .ir-dock-tip {
+    filter: none;
+    transform: none;
+  }
+}
+@media (forced-colors: active) {
+  .ir-dock::before {
+    display: none;
+  }
+  .ir-dock-item[aria-pressed=true] .ir-dock-face {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .ir-dock-badge {
+    border-color: CanvasText;
+  }
+  .ir-dock-dot {
+    background: Highlight;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+  .ir-dock-tip {
+    border: 1px solid CanvasText;
+  }
+}

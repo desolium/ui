@@ -1,0 +1,219 @@
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --iris-font: "Geist Variable", -apple-system, system-ui, sans-serif;
+  --iris-mono: "Geist Mono Variable", ui-monospace, monospace;
+  /* Readouts such as 68%, 12 of 40 or a date. Point it at --iris-font for a quieter app. */
+  --iris-figures: var(--iris-mono);
+  --iris-bg: #030304;
+  --iris-chrome: #131316;
+  --iris-panel: #09090a;
+  --iris-layer: #0e0e10;
+  --iris-raised: #18181b;
+  --iris-selected: #222225;
+  --iris-text: #f5f5f6;
+  --iris-body: #dedee1;
+  --iris-muted: #a1a1a8;
+  --iris-dim: #91919a;
+  --iris-mono-rgb: 255 255 255;
+  --iris-inverse: #131316;
+  --iris-primary: #f2f2f3;
+  --iris-ready: 106 221 167;
+  --iris-running: 134 181 255;
+  --iris-failed: 250 126 138;
+  --iris-caution: 240 190 112;
+  --iris-shadow: 0 10px 28px -6px #0009, 0 2px 5px #0003;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --iris-bg: #f6f6f7;
+  --iris-chrome: #f0f0f2;
+  --iris-panel: #fdfdfd;
+  --iris-layer: #fff;
+  --iris-raised: #f8f8fa;
+  --iris-selected: #fff;
+  --iris-text: #151518;
+  --iris-body: #242429;
+  --iris-muted: #56565e;
+  --iris-dim: #62626b;
+  --iris-mono-rgb: 0 0 0;
+  --iris-inverse: #fff;
+  --iris-primary: #1a1a1d;
+  --iris-ready: 8 112 70;
+  --iris-running: 32 80 171;
+  --iris-failed: 176 39 59;
+  --iris-caution: 143 82 6;
+  --iris-shadow: 0 10px 28px -6px #10101818, 0 2px 5px #10101809;
+}
+:root, [data-theme] {
+  --iris-edge: rgb(var(--iris-mono-rgb)/.11);
+  --iris-line: rgb(var(--iris-mono-rgb)/.085);
+  --iris-rim: rgb(var(--iris-mono-rgb)/.17);
+  --iris-wash: rgb(var(--iris-mono-rgb)/.055);
+  --iris-sheen: .5;
+  --iris-focus-edge: color-mix(in srgb, var(--iris-muted) 78%, var(--iris-layer));
+  --iris-focus-halo: 0 0 0 3px rgb(var(--iris-mono-rgb)/.04), 0 0 20px 1px rgb(var(--iris-mono-rgb)/.11);
+  --iris-focus-mist: rgb(var(--iris-mono-rgb)/.085);
+  --iris-small: 6px;
+  --iris-control: 9px;
+  --iris-surface: 13px;
+  --iris-preview: 16px;
+  --iris-unit: 4px;
+  --iris-fast: 120ms;
+  --iris-move: 200ms;
+  --iris-enter: 220ms;
+  --iris-ease: cubic-bezier(.2,.76,.2,1);
+  --iris-spring: cubic-bezier(.22,1.13,.36,1);
+  --iris-rebound: var(--iris-spring);
+  --iris-lift: -1px;
+  --iris-press: .97;
+  --iris-contact-time: 40ms;
+  --iris-thumb-grow: 3px;
+  --iris-press-blur: blur(1.8px);
+  --iris-contact: blur(1.15px);
+  --iris-travel-blur: blur(2px);
+}
+/* A short, damped return with one shallow overshoot. Use only for small
+   distances such as a released button or the travel of a switch thumb. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root, [data-theme] {
+    --iris-rebound: linear(0, .06, .18, .33, .49, .64, .765, .86, .932, .98, 1.008,
+      1.023, 1.027, 1.024, 1.018, 1.012, 1.006, 1.002, 1);
+  }
+}
+:where(.iris, .iris *, .iris::before, .iris::after, .iris *::before, .iris *::after) {
+  box-sizing: border-box;
+}
+:where(.iris button, button.iris, .iris input) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  border: 0;
+  background: none;
+  margin: 0;
+  padding: 0;
+}
+:where(.iris) {
+  font: 480 14px/20px var(--iris-font);
+  color: var(--iris-text);
+  letter-spacing: -.012em;
+  -webkit-font-smoothing: antialiased;
+}
+:where(.iris) svg {flex-shrink: 0; vertical-align: middle; stroke-width: 1.75}
+:where(.iris button, button.iris, .iris a) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(.iris button, button.iris, .iris [role="button"], .iris [role="menuitem"], .iris [role="option"]) {cursor: pointer; -webkit-user-select: none; user-select: none}
+:where(.iris:disabled, .iris button:disabled, .iris[data-disabled]) {opacity: .45; cursor: not-allowed}
+/* Focus brightens the edge a control already has and adds mist around it. */
+:is(.iris, .iris button, .iris a, .iris [tabindex]):not(:where([role=dialog], [role=alertdialog], [role=menu], [data-ir-pointer])):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+  box-shadow: var(--iris-focus-halo);
+}
+/* An opened panel holds focus for its contents, and a control that was just
+   clicked needs no marker. Neither shows an edge. */
+:is(.iris, .iris *):where([role=dialog], [role=alertdialog], [role=menu], [data-ir-pointer]):focus {outline: none}
+@media (forced-colors: active) {
+  :is(.iris, .iris button, .iris a, .iris [tabindex]):focus-visible {outline: 2px solid Highlight; outline-offset: 2px}
+}
+/* A text field draws its focus edge with its own border, so it needs no outline. */
+.iris :is(textarea, input:not([type=range], [type=checkbox], [type=radio])):focus-visible,
+:is(textarea, input).iris:focus-visible {outline: none}
+@media (forced-colors: active) {
+  .iris :is(textarea, input):focus-visible, :is(textarea, input).iris:focus-visible {outline: 2px solid Highlight}
+}
+
+.ir-label, .ir-row, .ir-change {display: flex; align-items: center; gap: 8px; min-width: 0}
+.ir-label {color: var(--iris-body)}
+.ir-row {justify-content: space-between; gap: 12px; width: 100%}
+.ir-muted {color: var(--iris-muted)}
+.ir-value {
+  color: var(--iris-muted);
+  font: 500 12px/16px var(--iris-figures);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ir-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 5px;
+  border-radius: 5px;
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+  border: 1px solid var(--iris-line);
+  font: 500 11px/16px var(--iris-font);
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+/* A touch screen has no keys to press. The shortcut recorder still shows what it holds. */
+@media (hover: none) and (pointer: coarse) {
+  kbd.ir-key:not(.ir-shortcut-keys *) {display: none}
+}
+.ir-sr {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap}
+.ir-close {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--iris-muted);
+  border-radius: var(--iris-small);
+  flex: none;
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+.ir-close:hover:enabled {background-color: var(--iris-wash); color: var(--iris-text)}
+.ir-close svg {
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-close:enabled:is([data-ir-tap],[data-ir-held]) {background-color: var(--iris-edge); transition-duration: var(--iris-contact-time)}
+.ir-close:enabled:is([data-ir-tap],[data-ir-held]) svg {
+  scale: var(--iris-press);
+  filter: var(--iris-press-blur);
+  transition-duration: var(--iris-contact-time);
+}
+
+/* Resolve incoming pieces only. No animation holds a filter after it finishes. */
+@keyframes ir-resolve {
+  from {opacity: .4; filter: blur(4px); transform: translateY(4px) scale(.98)}
+  to {opacity: 1; filter: blur(0); transform: none}
+}
+@keyframes ir-selection {
+  from {filter: blur(2px)}
+  to {filter: blur(0)}
+}
+@keyframes ir-in {
+  from {opacity: .2; filter: blur(6px); transform: translateY(10px) scale(.98)}
+  to {opacity: 1; filter: blur(0); transform: none}
+}
+@keyframes ir-trace {from {stroke-dashoffset: 1} to {stroke-dashoffset: 0}}
+.ir-change {display: inline-flex; animation: ir-resolve var(--iris-fast) var(--iris-ease)}
+
+[data-motion="reduced"], [data-motion="reduced"] [data-theme] {
+  --iris-lift: 0px; --iris-press: 1; --iris-thumb-grow: 0px;
+  --iris-press-blur: none; --iris-contact: none; --iris-travel-blur: none;
+}
+[data-motion="reduced"] :is(.iris, .iris *),
+[data-motion="reduced"] :is(.iris, .iris *)::before,
+[data-motion="reduced"] :is(.iris, .iris *)::after,
+.iris[data-motion="reduced"],
+.iris[data-motion="reduced"]::before,
+.iris[data-motion="reduced"]::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root, [data-theme] {
+    --iris-lift: 0px; --iris-press: 1; --iris-thumb-grow: 0px;
+    --iris-press-blur: none; --iris-contact: none; --iris-travel-blur: none;
+  }
+  .iris, .iris *, .iris::before, .iris::after, .iris *::before, .iris *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

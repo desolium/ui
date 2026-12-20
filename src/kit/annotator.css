@@ -1,0 +1,255 @@
+.ir-annotator {
+  --ir-redact-fill: var(--iris-bg);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+[data-theme='light'] .ir-annotator {
+  --ir-redact-fill: var(--iris-primary);
+}
+
+.ir-annotator-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--iris-control);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-layer);
+}
+
+.ir-annotator-tools,
+.ir-annotator-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ir-annotator-actions {
+  margin-inline-start: auto;
+}
+
+.ir-annotator-tool-label {
+  display: none;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@container (min-width: 440px) {
+  .ir-annotator-tools .ir-action {
+    padding-inline: 8px;
+  }
+
+  .ir-annotator-tool-label {
+    display: inline;
+  }
+}
+
+.ir-annotator-stage {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: var(--iris-control);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+.ir-annotator-stage:has(:focus-visible:not([data-ir-pointer])),
+.ir-annotator:not([data-disabled]) .ir-annotator-stage[data-dragging='true'] {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-annotator-canvas {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  line-height: 0;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  direction: ltr;
+  cursor: crosshair;
+}
+
+.ir-annotator-canvas[data-tool='select'] {
+  cursor: default;
+}
+
+.ir-annotator[data-disabled] .ir-annotator-canvas {
+  cursor: not-allowed;
+}
+
+.ir-annotator-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: calc(var(--iris-small) - 1px);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.ir-annotator-broken {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 140px;
+  min-width: min(240px, 100%);
+  padding: 16px;
+  text-align: center;
+  color: var(--iris-muted);
+  font-size: 13px;
+  line-height: 18px;
+  pointer-events: none;
+}
+
+.ir-annotator-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ir-annotator-arrow-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 18;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.ir-annotator-canvas[data-tool='select']:not([data-disabled]) .ir-annotator-arrow-hit {
+  pointer-events: stroke;
+  cursor: move;
+}
+
+.ir-annotator-mark {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.ir-annotator-canvas[data-tool='select']:not([data-disabled]) .ir-annotator-mark-rect {
+  pointer-events: auto;
+  cursor: move;
+}
+
+.ir-annotator-mark-box {
+  border-radius: 3px;
+  border: 2px solid var(--iris-primary);
+  box-shadow:
+    0 0 0 1.5px var(--iris-inverse),
+    inset 0 0 0 1.5px var(--iris-inverse);
+}
+
+/* Cover uses a solid opaque fill with a double edge, never a blur. */
+.ir-annotator-mark-redact {
+  border-radius: 2px;
+  background: var(--ir-redact-fill);
+  border: 1.5px solid var(--iris-primary);
+  box-shadow: 0 0 0 1.5px var(--iris-inverse);
+  filter: none;
+  backdrop-filter: none;
+}
+
+.ir-annotator-mark-arrow {
+  border-radius: 4px;
+  border: 0;
+}
+
+.ir-annotator-mark:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+  z-index: 3;
+}
+
+/* A mark keeps its dark contour on focus so it stays readable over any image. */
+.iris .ir-annotator-mark-box:not([data-ir-pointer]):focus-visible:focus-visible {
+  box-shadow:
+    0 0 0 1.5px var(--iris-inverse),
+    inset 0 0 0 1.5px var(--iris-inverse),
+    var(--iris-focus-halo);
+}
+
+.iris .ir-annotator-mark-redact:not([data-ir-pointer]):focus-visible:focus-visible {
+  box-shadow: 0 0 0 1.5px var(--iris-inverse), var(--iris-focus-halo);
+}
+
+.ir-annotator-handle {
+  position: absolute;
+  z-index: 4;
+  width: 10px;
+  height: 10px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--iris-primary);
+  box-shadow:
+    0 0 0 2px var(--iris-inverse),
+    0 0 0 3px var(--iris-primary);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* Expanded hit target makes handles easy to grab on dense previews and touch screens. */
+.ir-annotator-handle::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.ir-annotator-handle[data-handle='nw'],
+.ir-annotator-handle[data-handle='se'] {
+  cursor: nwse-resize;
+}
+
+.ir-annotator-handle[data-handle='ne'],
+.ir-annotator-handle[data-handle='sw'] {
+  cursor: nesw-resize;
+}
+
+.ir-annotator-handle[data-handle='start'],
+.ir-annotator-handle[data-handle='end'] {
+  cursor: grab;
+}
+
+.ir-annotator-stage[data-dragging='true'] .ir-annotator-handle[data-handle='start'],
+.ir-annotator-stage[data-dragging='true'] .ir-annotator-handle[data-handle='end'] {
+  cursor: grabbing;
+}
+
+@media (forced-colors: active) {
+  .ir-annotator-stage:has(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .ir-annotator-mark-box {
+    border-color: Highlight;
+    box-shadow: none;
+  }
+
+  .ir-annotator-mark-redact {
+    background: CanvasText;
+    border-color: Highlight;
+    box-shadow: none;
+  }
+
+  .ir-annotator-handle {
+    background: Highlight;
+    box-shadow: 0 0 0 1px Canvas;
+  }
+}

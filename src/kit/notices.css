@@ -1,0 +1,348 @@
+.ir-callout {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--iris-edge);
+  background:
+    radial-gradient(128px 84px at 0% 0%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+  border-radius: var(--iris-surface);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-callout:dir(rtl) {
+  background:
+    radial-gradient(128px 84px at 100% 0%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+.ir-callout[data-tone] {
+  background:
+    radial-gradient(128px 84px at 0% 0%, rgb(var(--ir-tone) / calc(.095 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+.ir-callout[data-tone]:dir(rtl) {
+  background:
+    radial-gradient(128px 84px at 100% 0%, rgb(var(--ir-tone) / calc(.095 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+[data-theme="light"] .ir-callout[data-tone] {
+  background:
+    radial-gradient(128px 84px at 0% 0%, rgb(var(--ir-tone) / calc(.075 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+[data-theme="light"] .ir-callout[data-tone]:dir(rtl) {
+  background:
+    radial-gradient(128px 84px at 100% 0%, rgb(var(--ir-tone) / calc(.075 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+.ir-callout > span {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  color: var(--iris-body);
+  flex: none;
+}
+
+.ir-callout > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-callout strong {
+  display: block;
+  font: 550 14px/20px var(--iris-font);
+  color: var(--iris-text);
+}
+
+.ir-callout .ir-muted {
+  margin-top: 4px;
+  font: 430 13px/18px var(--iris-font);
+}
+
+.ir-callout-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ir-callout > .ir-action {
+  flex: none;
+  margin-block-start: -6px;
+  margin-inline-end: -6px;
+}
+
+.ir-skeleton {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+}
+
+.ir-placeholder[data-leaving='true'] {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: ir-placeholder-out 200ms var(--iris-ease) forwards;
+}
+
+[data-motion='reduced'] .ir-placeholder[data-leaving='true'] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ir-placeholder[data-leaving='true'] {
+    display: none;
+  }
+}
+
+.ir-placeholder i {
+  display: block;
+  background: linear-gradient(115deg, var(--iris-rim), rgb(var(--iris-mono-rgb) / .065) 78%);
+  border-radius: var(--iris-small);
+}
+
+.ir-placeholder > i {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.ir-placeholder > div {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-placeholder > div i {
+  height: 10px;
+}
+
+.ir-placeholder > div i:first-child {
+  width: 56%;
+  height: 12px;
+}
+
+.ir-placeholder > div i:last-child {
+  width: 82%;
+}
+
+.ir-placeholder > div i:only-child {
+  width: 72%;
+  height: 12px;
+}
+
+.ir-placeholder > div i:nth-child(n + 3):last-child {
+  width: 68%;
+}
+
+.ir-loaded {
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-loaded[data-resolving='true']:not(:has(input, textarea)) {
+  animation: ir-skeleton-resolve 260ms var(--iris-ease);
+}
+
+.ir-loaded[data-resolving='true']:has(input, textarea) {
+  animation: ir-skeleton-fade var(--iris-fast) var(--iris-ease);
+}
+
+.ir-skeleton:has(input, textarea) .ir-placeholder[data-leaving='true'] {
+  animation-duration: var(--iris-fast);
+}
+
+@keyframes ir-placeholder-out {
+  from {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+
+@keyframes ir-skeleton-resolve {
+  from {
+    opacity: .12;
+    filter: blur(6px);
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: none;
+  }
+}
+
+@keyframes ir-skeleton-fade {
+  from {
+    opacity: .2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ir-copy-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--iris-body);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-field:has(> .ir-copy-field) > .ir-row {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.ir-copy-status {
+  flex: none;
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+.ir-copy-status[data-error='true'] {
+  color: var(--iris-body);
+}
+
+.ir-copy-field {
+  transition:
+    border-color var(--iris-fast) var(--iris-ease),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast) var(--iris-ease);
+}
+
+.ir-copy-field[data-copied='true'] {
+  background:
+    radial-gradient(84px 52px at 94% 50%, rgb(var(--iris-mono-rgb) / calc(.08 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+.ir-copy-field[data-copied='true']:dir(rtl) {
+  background:
+    radial-gradient(84px 52px at 6% 50%, rgb(var(--iris-mono-rgb) / calc(.08 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+.ir-copy-field input {
+  font: 450 12px/16px var(--iris-mono);
+  text-overflow: ellipsis;
+}
+
+/* Focus renders as a single misty halo on .ir-input, never a hard ring on the inner input. */
+.ir-copy-field input:focus-visible {
+  outline: none;
+}
+
+.ir-copy-field > .ir-action {
+  flex: none;
+  margin-inline-end: -8px;
+}
+
+.ir-copy-field[data-disabled] > .ir-action {
+  opacity: 1;
+}
+
+.ir-copy-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Clipped separately so the copy button's focus ring can clear the field edge. */
+.ir-copy-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ir-copy-sheen i {
+  display: block;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 52%;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgb(var(--iris-mono-rgb) / .05) 26%,
+    rgb(var(--iris-mono-rgb) / .2) 50%,
+    rgb(var(--iris-mono-rgb) / .05) 74%,
+    transparent 100%
+  );
+  animation: ir-copy-sheen 460ms var(--iris-ease) forwards;
+}
+
+[data-theme="light"] .ir-copy-sheen i {
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgb(var(--iris-mono-rgb) / .03) 26%,
+    rgb(var(--iris-mono-rgb) / .11) 50%,
+    rgb(var(--iris-mono-rgb) / .03) 74%,
+    transparent 100%
+  );
+}
+
+.ir-copy-sheen:dir(rtl) i {
+  animation-name: ir-copy-sheen-rtl;
+}
+
+@keyframes ir-copy-sheen {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes ir-copy-sheen-rtl {
+  from {
+    transform: translateX(110%);
+  }
+  to {
+    transform: translateX(-220%);
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-callout {
+    border-color: CanvasText;
+  }
+  .ir-placeholder i {
+    border: 1px solid GrayText;
+  }
+  .ir-copy-field input:focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .ir-copy-sheen {
+    display: none;
+  }
+}

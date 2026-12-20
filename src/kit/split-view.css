@@ -1,0 +1,228 @@
+.ir-split-view {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+}
+
+.ir-split-view[data-orientation='vertical'] {
+  flex-direction: column;
+}
+
+.ir-split-view[data-plain] {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.ir-split-view[data-dragging='true'] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ir-split-view-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ir-split-view-start {
+  flex: 0 0 auto;
+}
+
+.ir-split-view[data-animate='true'] .ir-split-view-start {
+  transition: flex-basis var(--iris-move) var(--iris-ease);
+}
+
+.ir-split-view[data-collapsed='true'] .ir-split-view-start {
+  overflow: hidden;
+}
+
+.ir-split-view-end {
+  flex: 1 1 0%;
+}
+
+.ir-split-view[data-dragging='true'] .ir-split-view-pane {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ir-split-view[data-dragging='true'] iframe {
+  pointer-events: none !important;
+}
+
+.ir-split-view-divider {
+  position: relative;
+  flex: none;
+  width: 1px;
+  height: auto;
+  align-self: stretch;
+  background: var(--iris-edge);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 2;
+  transition: background-color var(--iris-fast) var(--iris-ease);
+}
+
+.ir-split-view[data-orientation='vertical'] > .ir-split-view-divider {
+  width: auto;
+  height: 1px;
+  cursor: row-resize;
+}
+
+/* Wider pointer hit area centered over the 1 px hairline. */
+.ir-split-view-divider::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: -7px;
+}
+
+.ir-split-view[data-orientation='vertical'] > .ir-split-view-divider::before {
+  inset-inline: 0;
+  inset-block: -7px;
+}
+
+/* Ambient radial mist behind the divider on hover, focus and drag. */
+.ir-split-view-divider::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 24px;
+  height: 64px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 50%, rgb(var(--iris-mono-rgb) / .14), transparent 72%);
+  transition: opacity var(--iris-fast) var(--iris-ease);
+}
+
+.ir-split-view[data-orientation='vertical'] > .ir-split-view-divider::after {
+  width: 64px;
+  height: 24px;
+}
+
+.ir-split-view-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 4px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--iris-rim);
+  box-shadow: 0 0 0 1px var(--iris-layer);
+  pointer-events: none;
+  transition:
+    background-color var(--iris-fast) var(--iris-ease),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    transform var(--iris-fast) var(--iris-ease);
+}
+
+.ir-split-view[data-orientation='vertical'] > .ir-split-view-divider > .ir-split-view-grip {
+  width: 24px;
+  height: 4px;
+}
+
+/* Keep the grip and its focus ring inside the frame when the start pane is collapsed. */
+.ir-split-view[data-collapsed='true']:not([data-orientation='vertical'])
+  > .ir-split-view-divider
+  > .ir-split-view-grip {
+  left: auto;
+  inset-inline-start: 4px;
+  translate: 0 -50%;
+}
+
+.ir-split-view[data-collapsed='true'][data-orientation='vertical']
+  > .ir-split-view-divider
+  > .ir-split-view-grip {
+  top: 4px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.ir-split-view-divider:hover,
+.ir-split-view-divider:not([data-ir-pointer]):focus-visible,
+.ir-split-view[data-dragging='true'] > .ir-split-view-divider {
+  background: var(--iris-focus-edge);
+}
+
+.ir-split-view-divider:hover::after,
+.ir-split-view-divider:not([data-ir-pointer]):focus-visible::after,
+.ir-split-view[data-dragging='true'] > .ir-split-view-divider::after {
+  opacity: 1;
+}
+
+.ir-split-view-divider:hover > .ir-split-view-grip,
+.ir-split-view[data-dragging='true'] > .ir-split-view-divider > .ir-split-view-grip {
+  background: var(--iris-text);
+  box-shadow:
+    0 0 0 2px var(--iris-layer),
+    0 0 14px 2px rgb(var(--iris-mono-rgb) / .24);
+}
+
+.iris.ir-split-view > .ir-split-view-divider:not([data-ir-pointer]):focus-visible {
+  outline: none;
+  background: var(--iris-focus-edge);
+  box-shadow: 0 0 16px 1px rgb(var(--iris-mono-rgb) / .22);
+}
+
+.iris.ir-split-view > .ir-split-view-divider:not([data-ir-pointer]):focus-visible > .ir-split-view-grip {
+  background: var(--iris-text);
+  box-shadow:
+    0 0 0 1.5px var(--iris-layer),
+    0 0 0 3.5px var(--iris-focus-edge),
+    0 0 20px 2px rgb(var(--iris-mono-rgb) / .26);
+}
+
+.ir-split-view-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: transparent;
+  cursor: col-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ir-split-view-shield[data-orientation='vertical'] {
+  cursor: row-resize;
+}
+
+@media (forced-colors: active) {
+  .ir-split-view-divider {
+    background: CanvasText;
+  }
+
+  .ir-split-view-divider::after {
+    display: none;
+  }
+
+  .ir-split-view-grip {
+    background: CanvasText;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+
+  .iris.ir-split-view > .ir-split-view-divider:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  .ir-split-view-divider:focus-visible > .ir-split-view-grip,
+  .ir-split-view[data-dragging='true'] > .ir-split-view-divider > .ir-split-view-grip {
+    background: Highlight;
+  }
+}

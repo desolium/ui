@@ -1,0 +1,63 @@
+{
+  "name": "@desolium/iris",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "npm run build:package && vite --host 127.0.0.1 --port 5174 --strictPort",
+    "check": "tsc --noEmit",
+    "test:site": "playwright test",
+    "build": "npm run check && npm run build:package && vite build",
+    "preview": "vite preview",
+    "live": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
+    "build:package": "vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json && node scripts/pack.mjs"
+  },
+  "dependencies": {
+    "cmdk": "^1.1.1",
+    "lucide-react": "^1.93.0",
+    "radix-ui": "^1.8.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "highlight.js": "^11.13.0",
+    "marked": "^18.4.2",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "description": "Iris components for React",
+  "files": [
+    "lib",
+    "docs"
+  ],
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js"
+    },
+    "./styles.css": {
+      "types": "./lib/styles.css.d.ts",
+      "default": "./lib/styles.css"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

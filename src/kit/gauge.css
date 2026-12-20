@@ -1,0 +1,262 @@
+.ir-gauge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  color: var(--iris-text);
+}
+
+.ir-gauge-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-gauge-label {
+  font: 500 13px/18px var(--iris-font);
+  color: var(--iris-body);
+}
+
+.ir-gauge-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 20px;
+  font: 540 11.5px/16px var(--iris-font);
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  color: var(--iris-muted);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-wash);
+}
+
+.ir-gauge-status[data-tone] {
+  color: rgb(var(--ir-tone));
+  border-color: rgb(var(--ir-tone) / .28);
+  background: rgb(var(--ir-tone) / .09);
+}
+
+.ir-gauge-status svg {
+  stroke-width: 2;
+}
+
+.ir-gauge-meter {
+  position: relative;
+  width: 100%;
+  max-width: 208px;
+  min-width: 0;
+  direction: ltr;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-gauge[data-size='small'] .ir-gauge-meter {
+  max-width: 152px;
+}
+
+.ir-gauge[data-size='large'] .ir-gauge-meter {
+  max-width: 256px;
+}
+
+.ir-gauge-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.ir-gauge-tick {
+  stroke: var(--iris-line);
+  stroke-width: 1;
+  stroke-linecap: round;
+  transition: stroke var(--iris-fast);
+}
+
+.ir-gauge-tick[data-major='true'] {
+  stroke: var(--iris-rim);
+  stroke-width: 1.25;
+}
+
+.ir-gauge-tick[data-active='true'] {
+  stroke: var(--iris-muted);
+}
+
+.ir-gauge-tick[data-major='true'][data-active='true'] {
+  stroke: var(--iris-body);
+}
+
+.ir-gauge-track {
+  fill: none;
+  stroke: rgb(var(--iris-mono-rgb) / .1);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.ir-gauge-fill {
+  fill: none;
+  stroke: var(--iris-text);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.ir-gauge-fill[data-tone] {
+  stroke: rgb(var(--ir-tone));
+}
+
+.ir-gauge-fill[data-empty='true'] {
+  opacity: 0;
+}
+
+.ir-gauge-threshold {
+  transform-box: view-box;
+  transform-origin: 100px 92px;
+}
+
+.ir-gauge-threshold line {
+  stroke: var(--iris-muted);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.ir-gauge-threshold[data-crossed='true'] line {
+  stroke: rgb(var(--iris-caution));
+}
+
+.ir-gauge-target {
+  transform-box: view-box;
+  transform-origin: 100px 92px;
+}
+
+.ir-gauge-target polygon {
+  fill: var(--iris-body);
+}
+
+.ir-gauge-needle {
+  transform-box: view-box;
+  transform-origin: 100px 92px;
+  color: var(--iris-text);
+}
+
+.ir-gauge-needle[data-tone] {
+  color: rgb(var(--ir-tone));
+}
+
+.ir-gauge-pointer {
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  opacity: .72;
+}
+
+.ir-gauge-pip {
+  fill: currentColor;
+  stroke: var(--iris-panel);
+  stroke-width: 2.5;
+}
+
+.ir-gauge[data-animated='true'] .ir-gauge-fill {
+  transition:
+    stroke-dashoffset var(--iris-move) var(--iris-ease),
+    opacity var(--iris-fast) var(--iris-ease),
+    stroke var(--iris-fast);
+}
+
+.ir-gauge[data-animated='true'] .ir-gauge-needle {
+  transition: transform var(--iris-move) var(--iris-ease), color var(--iris-fast);
+}
+
+.ir-gauge-bound {
+  fill: var(--iris-dim);
+  font: 500 10px/12px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-gauge-readout {
+  position: absolute;
+  inset-inline: 18%;
+  bottom: 18%;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.ir-gauge[data-arc='270'] .ir-gauge-readout {
+  bottom: auto;
+  top: 55%;
+  translate: 0 -50%;
+}
+
+.ir-gauge-value {
+  font: 560 24px/28px var(--iris-figures);
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-text);
+}
+
+.ir-gauge[data-size='small'] .ir-gauge-value {
+  font-size: 18px;
+  line-height: 22px;
+}
+
+.ir-gauge[data-size='large'] .ir-gauge-value {
+  font-size: 28px;
+  line-height: 32px;
+}
+
+.ir-gauge-unit {
+  font: 500 12px/16px var(--iris-figures);
+  color: var(--iris-muted);
+  white-space: nowrap;
+}
+
+.ir-gauge[data-size='small'] .ir-gauge-unit {
+  font-size: 11px;
+}
+
+.ir-gauge-detail {
+  width: 100%;
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .ir-gauge-track {
+    stroke: GrayText;
+  }
+  .ir-gauge-fill {
+    stroke: Highlight;
+  }
+  .ir-gauge-needle {
+    color: Highlight;
+  }
+  .ir-gauge-pip {
+    stroke: Canvas;
+  }
+  .ir-gauge-tick {
+    stroke: CanvasText;
+  }
+  .ir-gauge-target polygon {
+    fill: CanvasText;
+  }
+  .ir-gauge-threshold line {
+    stroke: Highlight;
+  }
+  .ir-gauge-status {
+    color: CanvasText;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+}

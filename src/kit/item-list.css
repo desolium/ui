@@ -1,0 +1,490 @@
+.ir-item-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  transition:
+    border-color var(--iris-fast) var(--iris-ease),
+    box-shadow var(--iris-fast) var(--iris-ease);
+}
+
+.ir-item-list:has(:focus-visible:not([data-ir-pointer])) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-item-list-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2px;
+  max-height: var(--ir-item-list-max-height, 218px);
+  padding: 4px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: calc(var(--iris-surface) - 1px);
+}
+
+.iris .ir-item-list-scroll:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ir-item-list-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color 110ms var(--iris-ease),
+    box-shadow 110ms var(--iris-ease);
+}
+
+.ir-item-list[data-selectable='true'] .ir-item-list-row {
+  padding-inline-start: 8px;
+}
+
+.ir-item-list-row::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--iris-text);
+  opacity: 0;
+  transform: scaleY(.35);
+  transition:
+    opacity 110ms var(--iris-ease),
+    transform var(--iris-fast) var(--iris-spring);
+}
+
+.ir-item-list-row[data-unread='true'] {
+  background: radial-gradient(64% 160% at 10% 50%, rgb(var(--iris-mono-rgb) / calc(.042 * var(--iris-sheen))), transparent 72%);
+}
+
+.ir-item-list-row[data-unread='true']:dir(rtl) {
+  background: radial-gradient(64% 160% at 90% 50%, rgb(var(--iris-mono-rgb) / calc(.042 * var(--iris-sheen))), transparent 72%);
+}
+
+.ir-item-list-row:not([data-disabled='true']):is(:hover, [data-menu]) {
+  background: var(--iris-wash);
+}
+
+.ir-item-list-row[data-selected='true'] {
+  background: var(--iris-wash);
+}
+
+.ir-item-list-row[data-active='true'] {
+  background:
+    radial-gradient(84% 160% at 18% 50%, rgb(var(--iris-mono-rgb) / calc(.055 * var(--iris-sheen))), transparent 74%),
+    var(--iris-line);
+  box-shadow: inset 0 0 0 1px var(--iris-edge);
+}
+
+.ir-item-list-row[data-active='true']:dir(rtl) {
+  background:
+    radial-gradient(84% 160% at 82% 50%, rgb(var(--iris-mono-rgb) / calc(.055 * var(--iris-sheen))), transparent 74%),
+    var(--iris-line);
+}
+
+.ir-item-list-row[data-active='true']::before {
+  opacity: 1;
+  transform: none;
+}
+
+.ir-item-list-row[data-disabled='true'] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* The bar and the wash mark the row. The list around it carries the focus edge. */
+.iris .ir-item-list-row[role='option']:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--iris-edge);
+}
+
+.ir-item-list-check-cell {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 22px;
+  margin-top: 1px;
+}
+
+.ir-item-list-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid rgb(var(--iris-mono-rgb) / .38);
+  background: var(--iris-wash);
+  color: var(--iris-inverse);
+  opacity: 0;
+  transition:
+    opacity var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast),
+    filter var(--iris-fast) var(--iris-ease),
+    scale var(--iris-move) var(--iris-rebound);
+}
+
+/* Expand pointer/touch hit target without widening the compact leading gutter. */
+.ir-item-list-check::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.ir-item-list-row:not([data-disabled='true']):hover .ir-item-list-check,
+.ir-item-list-row:focus-within .ir-item-list-check,
+.ir-item-list[data-has-selection='true'] .ir-item-list-check,
+.ir-item-list[data-touch='true'] .ir-item-list-check,
+.ir-item-list-check[aria-checked='true'] {
+  opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ir-item-list-check {
+    opacity: 1;
+  }
+}
+
+.ir-item-list-check:enabled:hover {
+  border-color: rgb(var(--iris-mono-rgb) / .6);
+  box-shadow: 0 0 0 3px var(--iris-wash);
+}
+
+.ir-item-list-check[aria-checked='true'] {
+  background: var(--iris-primary);
+  border-color: transparent;
+  box-shadow: 0 0 10px rgb(var(--iris-mono-rgb) / .14);
+}
+
+.ir-item-list-check:enabled:is([data-ir-tap], [data-ir-held]) {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.iris .ir-item-list-check:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+}
+
+.ir-item-list-check svg {
+  color: var(--iris-inverse);
+  stroke-width: 2;
+}
+
+.ir-item-list-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset var(--iris-move) var(--iris-ease), opacity 100ms;
+}
+
+.ir-item-list-check[aria-checked='true'] path {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+.ir-item-list-cell {
+  flex: 1;
+  min-width: 0;
+}
+
+.iris .ir-item-list-cell:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ir-item-list-body {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-item-list-row[data-disabled='true'] .ir-item-list-body {
+  scale: 1;
+  filter: none;
+}
+
+.ir-item-list-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: var(--iris-small);
+  border: 1px solid var(--iris-line);
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+  transition:
+    color var(--iris-fast),
+    border-color var(--iris-fast),
+    background-color var(--iris-fast),
+    box-shadow var(--iris-fast);
+}
+
+.ir-item-list-row:is([data-unread='true'], [data-active='true']) .ir-item-list-icon:not([data-tone]) {
+  color: var(--iris-text);
+  border-color: var(--iris-edge);
+}
+
+.ir-item-list-icon[data-tone] {
+  border-color: rgb(var(--ir-tone) / .24);
+  background: rgb(var(--ir-tone) / .08);
+  box-shadow: 0 0 10px -2px rgb(var(--ir-tone) / .2);
+}
+
+.ir-item-list-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-item-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-item-list-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-item-list-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--iris-text);
+  box-shadow: 0 0 8px 1px rgb(var(--iris-mono-rgb) / .4);
+}
+
+.ir-item-list-title {
+  font: 470 13.5px/20px var(--iris-font);
+  color: var(--iris-body);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: color var(--iris-fast);
+}
+
+.ir-item-list-row:is([data-unread='true'], [data-active='true']) .ir-item-list-title {
+  color: var(--iris-text);
+}
+
+.ir-item-list-row[data-unread='true'] .ir-item-list-title {
+  font-weight: 560;
+}
+
+.ir-item-list-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.ir-item-list-meta {
+  flex: none;
+  font: 450 12px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-dim);
+  white-space: nowrap;
+}
+
+.ir-item-list-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-item-list-desc {
+  font: 430 12.5px/18px var(--iris-font);
+  color: var(--iris-muted);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-item-list-status {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.ir-item-list-status .ir-badge:not([data-quiet]) {
+  height: 22px;
+  padding-inline: 8px;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 14px;
+}
+
+.ir-item-list-status .ir-badge-mark svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ir-item-list-status .ir-badge[data-quiet] {
+  height: 18px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ir-item-list-empty {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 136px;
+  padding: 24px 16px;
+  font: 430 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+  background: radial-gradient(66% 72% at 50% 44%, rgb(var(--iris-mono-rgb) / calc(.048 * var(--iris-sheen))), transparent 72%);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+/* A plain list belongs to its pane. The row marks focus, so the pane stays still. */
+.ir-item-list[data-plain],
+.ir-item-list[data-plain]:has(:focus-visible) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.ir-item-list[data-plain] .ir-item-list-scroll {
+  gap: 1px;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+}
+
+.ir-item-list[data-plain] .ir-item-list-row,
+.ir-item-list[data-plain][data-selectable='true'] .ir-item-list-row {
+  padding: 10px 12px;
+}
+
+.ir-item-list[data-plain] .ir-item-list-row:not([data-active='true'], [data-selected='true'], [data-menu], :hover) {
+  background: none;
+}
+
+.ir-item-list[data-plain] .ir-item-list-row[data-active='true'] {
+  background: var(--iris-line);
+  box-shadow: none;
+}
+
+.ir-item-list[data-plain] .ir-item-list-row::before {
+  display: none;
+}
+
+/* Bare icons read as a column. A tile around each one would compete with the titles. */
+.ir-item-list[data-plain] .ir-item-list-row .ir-item-list-icon:is(:not([data-tone]), [data-tone]) {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+/* The unread mark hangs in the gutter, so every title starts at the same edge. */
+.ir-item-list[data-plain] .ir-item-list-dot {
+  position: absolute;
+  top: 18px;
+  inset-inline-start: 4px;
+  box-shadow: none;
+}
+
+.iris.ir-item-list[data-plain] .ir-item-list-row:is([role='option']:not([data-ir-pointer]):focus-visible, :has(> .ir-item-list-cell:not([data-ir-pointer]):focus-visible)) {
+  box-shadow: inset 0 0 0 1px var(--iris-focus-edge);
+}
+
+/* The checkbox sits over the icon when a row has one. Point at it, focus it or start a selection to see it. */
+.ir-item-list[data-plain] .ir-item-list-row:has(.ir-item-list-icon) .ir-item-list-check-cell {
+  position: absolute;
+  z-index: 1;
+  top: 11px;
+  inset-inline-start: 12px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+
+.ir-item-list[data-plain]:not([data-has-selection='true'])
+  .ir-item-list-row:has(.ir-item-list-icon)
+  .ir-item-list-check:not(:hover, :focus-visible, [aria-checked='true']) {
+  opacity: 0;
+}
+
+.ir-item-list[data-plain][data-has-selection='true'][data-selectable='true'] .ir-item-list-icon,
+.ir-item-list[data-plain] .ir-item-list-row:has(.ir-item-list-check:is(:hover, :focus-visible)) .ir-item-list-icon {
+  visibility: hidden;
+}
+
+@media (forced-colors: active) {
+  .ir-item-list-check {
+    opacity: 1;
+  }
+  .ir-item-list-check[aria-checked='true'] {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .ir-item-list-check[aria-checked='true'] svg {
+    color: HighlightText;
+  }
+  .ir-item-list-dot {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .ir-item-list-row[data-active='true'] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .ir-item-list-row:has(> .ir-item-list-cell:focus-visible),
+  .iris .ir-item-list-row[role='option']:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+  .iris .ir-item-list-scroll:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

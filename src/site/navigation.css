@@ -1,0 +1,126 @@
+.site-nav {
+  isolation: isolate;
+  position: relative;
+  padding: 4px;
+  border-radius: 24px;
+  gap: 2px;
+  box-shadow: inset 0 0 0 1px var(--iris-line);
+  background: var(--iris-panel);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--iris-muted);
+}
+.site-nav > a, .browse-docs, .browse-docs > span:first-child {
+  display:flex;
+  align-items:center;
+  gap:5px;
+}
+.site-nav > a, .browse-docs {
+  height: 34px;
+  padding-inline: 16px;
+  border-radius: 20px;
+}
+.site-nav > :is(a,button):is(:hover,[aria-current],[data-state=open]) {color: var(--iris-text)}
+.site-nav .selection-marker {
+  border-radius:inherit;
+  background:linear-gradient(rgb(255 255 255 / calc(.04 * var(--iris-sheen))),transparent),var(--iris-selected);
+  box-shadow:inset 0 0 0 1px var(--iris-edge),0 1px 3px #0002;
+}
+.nav-count {font: 500 11px/1 var(--iris-mono);color:var(--iris-muted);animation:ir-resolve var(--iris-fast) var(--iris-ease)}
+.browse-docs span svg {transition:transform var(--iris-move) var(--iris-spring)}
+.browse-docs[data-state=open] span svg {transform:rotate(180deg)}
+.compact-menu, .browse-menu .mobile-home {display:none}
+.ir-pop:has(> .link-menu) {padding: 6px; width: 224px}
+.link-menu {font: 465 14px/20px var(--iris-font); color: var(--iris-body)}
+.link-menu a {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  padding-inline: 12px;
+  border-radius: 8px;
+}
+.link-menu svg {color: var(--iris-muted)}
+.link-menu a:is(:hover,:focus-visible,[aria-current]) {color: var(--iris-text); background: var(--iris-wash)}
+.browse-menu details {display: none}
+@media (min-width: 721px) {
+  .browse-menu > :is(h2,a[href="/components"],a[href="/saved"]) {display:none}
+}
+@media (max-width: 900px) {
+  .site-nav > a, .browse-docs {padding-inline:12px; font-size:13px}
+}
+@media (max-width: 720px) {
+  .head-inner {gap: 4px}
+  .site-nav {order: 1; background:none; box-shadow:none; padding:0}
+  .site-nav .selection-marker {display:none}
+  .browse-menu .mobile-home {display:flex}
+  .site-nav > a, .browse-docs > span:first-child {display: none}
+  .browse-docs {width:40px; height:40px; padding:0; justify-content:center; border-radius:10px}
+  .browse-docs:is(:hover,[data-state=open]) {background:var(--iris-wash)}
+  .compact-menu {display: block}
+  .browse-menu details {display: block}
+  .browse-menu details:first-of-type {margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--iris-line)}
+  .browse-menu summary {display: flex; align-items: center; padding: 0 12px; min-height: 40px}
+  .browse-menu details a {padding-left: 24px; color: var(--iris-muted)}
+}
+
+/* Align the brand, index and footer to the same content edges as the home page. */
+.workspace {
+  --sidebar: clamp(176px, 15vw, 208px);
+  --gap: clamp(24px, 2.75vw, 40px);
+}
+.workspace-body {display: grid; align-items: start; gap: var(--gap); grid-template-columns: var(--sidebar) minmax(0, 1fr)}
+.sidebar {
+  position: sticky;
+  top: calc(var(--head) + 24px);
+  max-height: calc(100dvh - var(--head) - 48px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  margin: -12px -8px 0 -12px;
+  padding: 12px 8px 12px 0;
+  mask-image: linear-gradient(transparent, black 12px, black calc(100% - 12px), transparent);
+  color: var(--iris-muted);
+  font-size: 13.5px;
+  font-weight: 450;
+}
+.sidebar:is(:hover,:focus-within) {scrollbar-color: var(--iris-edge) transparent}
+.sidebar :is(a,summary,h2) {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  gap: 10px;
+  transition: color var(--iris-fast), background var(--iris-fast);
+}
+.sidebar :is(h2,summary), .link-menu h2 {
+  margin: 20px 0 4px;
+  color: var(--iris-text);
+  font-size: 13px;
+  font-weight: 575;
+}
+.link-menu h2 {margin: 8px 12px 4px; padding-top: 12px; border-top: 1px solid var(--iris-line)}
+.sidebar a:focus-visible {outline-offset: -2px}
+.sidebar :is(a,summary):hover {background: var(--iris-wash); color: var(--iris-text)}
+.sidebar a[aria-current] {
+  background: var(--iris-raised);
+  color: var(--iris-text);
+  box-shadow: inset 0 0 0 1px var(--iris-line);
+  font-weight: 530;
+}
+:is(.sidebar,.browse-menu) summary {cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; outline-offset: -2px}
+:is(.sidebar,.browse-menu) summary::-webkit-details-marker {display: none}
+:is(.sidebar,.browse-menu) summary svg {margin-left: auto; color: var(--iris-muted); transition: transform var(--iris-move) var(--iris-spring)}
+:is(.sidebar,.browse-menu) details:not([open]) svg {transform: rotate(-90deg)}
+:is(.link-menu,.sidebar) a span {font: 480 12px var(--iris-mono); margin-left: auto}
+@media (min-width: 721px) {
+  .workspace .saved-link {display: none}
+}
+@media (max-width: 960px) {
+  .workspace-body {display: block}
+  .workspace .sidebar {display: none}
+}
+.workspace-body main {min-width: 0; container-type: inline-size}

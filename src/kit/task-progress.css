@@ -1,0 +1,363 @@
+.ir-task-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  color: var(--iris-body);
+}
+
+.ir-task-progress-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-radius: calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px) 0 0;
+  background:
+    radial-gradient(
+      68% 120% at 12% 0%,
+      rgb(var(--iris-mono-rgb) / calc(.04 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.018 * var(--iris-sheen))), transparent);
+}
+
+.ir-task-progress-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.ir-task-progress-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.ir-task-progress-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--iris-muted);
+}
+
+.ir-task-progress-mark[data-changed='true'] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-task-progress-mark[data-status='ready'],
+.ir-task-progress-step-icon[data-status='ready'] {
+  color: rgb(var(--iris-ready));
+}
+
+.ir-task-progress-mark[data-status='building'],
+.ir-task-progress-step-icon[data-status='building'] {
+  color: rgb(var(--iris-running));
+}
+
+.ir-task-progress-mark[data-status='failed'],
+.ir-task-progress-step-icon[data-status='failed'] {
+  color: rgb(var(--iris-failed));
+}
+
+.ir-task-progress-mark[data-status='queued'],
+.ir-task-progress-step-icon[data-status='queued'] {
+  color: var(--iris-dim);
+}
+
+.ir-task-progress-mark[data-status='building'] svg,
+.ir-task-progress-step-icon[data-status='building'] svg {
+  animation: ir-task-spin 1.15s linear infinite;
+}
+
+@keyframes ir-task-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ir-task-progress-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ir-task-progress-title {
+  font: 550 14px/20px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-task-progress-detail {
+  font: 430 12.5px/18px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-task-progress-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.ir-task-progress-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ir-task-progress-fraction {
+  color: var(--iris-dim);
+}
+
+.ir-task-progress-pct {
+  color: var(--iris-text);
+  min-width: 4ch;
+  text-align: end;
+}
+
+.ir-task-progress-toggle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--iris-small);
+  color: var(--iris-muted);
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-task-progress-toggle:enabled:hover {
+  background: var(--iris-wash);
+  color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-task-progress-toggle svg {
+  transition: transform var(--iris-move) var(--iris-spring);
+}
+
+.ir-task-progress-toggle[data-open='true'] svg {
+  transform: rotate(180deg);
+}
+
+.ir-task-progress-track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  padding: 1px;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--iris-edge);
+  background: rgb(var(--iris-mono-rgb) / .065);
+}
+
+.ir-task-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(var(--iris-mono-rgb) / .58), var(--iris-text));
+  transform-origin: left;
+  transform: scaleX(var(--ir-task-pct, 0));
+}
+
+.ir-task-progress-track:dir(rtl) .ir-task-progress-fill {
+  background: linear-gradient(270deg, rgb(var(--iris-mono-rgb) / .58), var(--iris-text));
+  transform-origin: right;
+}
+
+.ir-task-progress[data-animated='true'] .ir-task-progress-fill {
+  transition: transform var(--iris-move) var(--iris-ease);
+}
+
+.ir-task-progress-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--iris-move) var(--iris-ease),
+    opacity var(--iris-fast) var(--iris-ease);
+}
+
+.ir-task-progress-collapse[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ir-task-progress-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.ir-task-progress-steps {
+  list-style: none;
+  margin: 0;
+  padding: 4px 16px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-task-progress-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding-block: 10px;
+}
+
+.ir-task-progress-step + .ir-task-progress-step {
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-task-progress-step-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 20px;
+}
+
+.ir-task-progress-step-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.ir-task-progress-step-label {
+  font: 500 13px/20px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  transition: color var(--iris-fast);
+}
+
+.ir-task-progress-step[data-status='queued'] .ir-task-progress-step-label {
+  color: var(--iris-muted);
+  font-weight: 460;
+}
+
+.ir-task-progress-step-detail {
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-task-progress-step-meta {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  flex: none;
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+.ir-task-progress-duration {
+  color: var(--iris-dim);
+  font-size: 11.5px;
+}
+
+.ir-task-progress-step-state {
+  font: 500 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  white-space: nowrap;
+}
+
+.ir-task-progress-step[data-status='building'] .ir-task-progress-step-state,
+.ir-task-progress-step[data-status='failed'] .ir-task-progress-step-state {
+  color: var(--iris-body);
+}
+
+.ir-task-progress-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-task-progress-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding-inline: 12px;
+  border: 1px solid var(--iris-edge);
+  border-radius: 7px;
+  background:
+    linear-gradient(rgb(255 255 255 / calc(.03 * var(--iris-sheen))), transparent 75%),
+    var(--iris-raised);
+  color: var(--iris-text);
+  font: 515 13px/18px var(--iris-font);
+  white-space: nowrap;
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    color var(--iris-fast);
+}
+
+.ir-task-progress-btn:enabled:hover {
+  border-color: var(--iris-rim);
+  background-color: color-mix(in srgb, var(--iris-raised) 92%, var(--iris-text));
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-task-progress-btn[data-variant='primary'] {
+  border-color: transparent;
+  background:
+    linear-gradient(
+      rgb(255 255 255 / calc(.047 * var(--iris-sheen))),
+      rgb(0 0 0 / calc(.03 * var(--iris-sheen)))
+    ),
+    var(--iris-primary);
+  color: var(--iris-inverse);
+  font-weight: 560;
+}
+
+.ir-task-progress-btn[data-variant='primary']:enabled:hover {
+  background-color: color-mix(in srgb, var(--iris-primary) 90%, var(--iris-inverse));
+}
+
+@media (forced-colors: active) {
+  .ir-task-progress,
+  .ir-task-progress-btn {
+    border-color: CanvasText;
+  }
+  .ir-task-progress-track,
+  .ir-task-progress-fill {
+    forced-color-adjust: none;
+  }
+  .ir-task-progress-track {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .ir-task-progress-fill {
+    background: Highlight;
+  }
+  .ir-task-progress-btn[data-variant='primary'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+}

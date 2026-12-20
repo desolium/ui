@@ -1,0 +1,347 @@
+.ir-timeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  color: var(--iris-body);
+  container-type: inline-size;
+}
+
+.ir-timeline-head {
+  min-height: 32px;
+  gap: 8px;
+}
+.ir-timeline-head > .ir-value {
+  margin-inline-start: auto;
+}
+.ir-timeline-zoom {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-inline-end: -4px;
+}
+.ir-timeline-zoom .ir-action {
+  min-width: 28px;
+  min-height: 28px;
+}
+.ir-timeline-zoom .ir-action[aria-disabled=true] {
+  opacity: .45;
+}
+.ir-timeline-zoom-value {
+  min-width: 40px;
+  height: 28px;
+  border-radius: var(--iris-small);
+  text-align: center;
+}
+.ir-timeline-zoom-value:hover {
+  color: var(--iris-text);
+}
+
+/* The frame stays put while the tracks scroll behind it and the names stay in view. */
+.ir-timeline-scroll {
+  --ir-timeline-gutter: 56px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-control);
+  background: var(--iris-panel);
+  direction: ltr;
+  overflow: hidden;
+  scrollbar-width: thin;
+  scroll-padding-left: calc(var(--ir-timeline-gutter) + 8px);
+  overscroll-behavior-x: contain;
+}
+.ir-timeline-scroll[data-zoomed] {
+  overflow-x: auto;
+}
+.ir-timeline-board {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--ir-timeline-gutter) minmax(0, 1fr);
+  width: calc(var(--ir-timeline-gutter) + (100% - var(--ir-timeline-gutter)) * var(--ir-zoom, 1));
+  overflow: clip;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-timeline-corner,
+.ir-timeline-track-label {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+}
+.ir-timeline-corner {
+  display: flex;
+  align-items: center;
+  padding-inline: 8px;
+  height: 24px;
+  border-right: 1px solid var(--iris-line);
+  border-bottom: 1px solid var(--iris-line);
+  background: var(--iris-layer);
+  color: var(--iris-dim);
+  font: 500 10px/14px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-timeline-ruler {
+  position: relative;
+  height: 24px;
+  border-bottom: 1px solid var(--iris-line);
+  background: var(--iris-layer);
+  cursor: pointer;
+  touch-action: none;
+}
+.ir-timeline-ruler:not([data-ir-pointer]):focus-visible {
+  background: radial-gradient(80% 140% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.08 * var(--iris-sheen))), transparent 75%), var(--iris-layer);
+  z-index: 3;
+}
+.ir-timeline-scroll:has(.ir-timeline-ruler:not([data-ir-pointer]):focus-visible) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+.ir-timeline-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-start;
+  padding-top: 3px;
+  transform: translateX(-50%);
+  color: var(--iris-muted);
+  font: 500 10px/14px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ir-timeline-tick::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  height: 4px;
+  background: var(--iris-rim);
+}
+.ir-timeline-tick[data-edge=start] {
+  transform: none;
+  padding-left: 4px;
+}
+.ir-timeline-tick[data-edge=start]::after {
+  left: 0;
+}
+.ir-timeline-tick[data-edge=end] {
+  transform: translateX(-100%);
+  padding-right: 4px;
+}
+.ir-timeline-tick[data-edge=end]::after {
+  left: auto;
+  right: 0;
+}
+
+.ir-timeline-row {
+  display: contents;
+}
+.ir-timeline-track-label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 40px;
+  padding-inline: 8px;
+  border-right: 1px solid var(--iris-line);
+  background: var(--iris-layer);
+  color: var(--iris-muted);
+  font: 500 12px/16px var(--iris-font);
+}
+.ir-timeline-row:not([data-last]) .ir-timeline-track-label,
+.ir-timeline-row:not([data-last]) .ir-timeline-lane {
+  border-bottom: 1px solid var(--iris-line);
+}
+
+.ir-timeline-lane {
+  position: relative;
+  height: 40px;
+  min-width: 0;
+  background: var(--iris-panel);
+}
+.ir-timeline-edge {
+  position: absolute;
+  inset-block: 3px;
+  width: 2px;
+  border-radius: 1px;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--iris-text);
+  opacity: 0;
+  transition: opacity var(--iris-fast);
+}
+.ir-timeline-edge[data-edge=start] {
+  left: 0;
+}
+.ir-timeline-edge[data-edge=end] {
+  right: 0;
+}
+.ir-timeline-edge[data-hit=true] {
+  opacity: .85;
+}
+.ir-timeline-gridline {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--iris-line);
+  pointer-events: none;
+}
+
+.ir-timeline-clip {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-small);
+  background: color-mix(in srgb, var(--iris-raised) 92%, var(--iris-text));
+  color: var(--iris-text);
+  cursor: grab;
+  touch-action: none;
+  transition: background-color var(--iris-fast), border-color var(--iris-fast);
+}
+.ir-timeline-clip:hover {
+  border-color: var(--iris-muted);
+  background: color-mix(in srgb, var(--iris-raised) 86%, var(--iris-text));
+}
+.ir-timeline-clip[data-bumped] {
+  border-color: var(--iris-focus-edge);
+  z-index: 2;
+}
+.ir-timeline-clip:not([data-ir-pointer]):focus-visible {
+  border-color: var(--iris-focus-edge);
+  background: radial-gradient(110% 140% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.1 * var(--iris-sheen))), transparent 72%),
+    color-mix(in srgb, var(--iris-raised) 84%, var(--iris-text));
+  box-shadow: var(--iris-focus-halo);
+  z-index: 3;
+}
+.ir-timeline-clip[data-dragging=true] {
+  z-index: 3;
+  border-color: var(--iris-focus-edge);
+  background: radial-gradient(110% 140% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.12 * var(--iris-sheen))), transparent 72%),
+    color-mix(in srgb, var(--iris-raised) 82%, var(--iris-text));
+  box-shadow: var(--iris-focus-halo);
+  cursor: grabbing;
+  transition: none;
+}
+.ir-timeline[data-dragging^=trim] .ir-timeline-clip[data-dragging=true] {
+  cursor: ew-resize;
+}
+
+/* The name slides along a long clip, so it stays readable while zoomed in. */
+.ir-timeline-clip-label {
+  position: sticky;
+  left: var(--ir-timeline-gutter);
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-inline: 8px;
+  font: 500 12px/16px var(--iris-font);
+  letter-spacing: -.01em;
+  pointer-events: none;
+}
+
+.ir-timeline-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(8px, 30%);
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+}
+.ir-timeline-handle[data-edge=start] {
+  left: 0;
+}
+.ir-timeline-handle[data-edge=end] {
+  right: 0;
+}
+.ir-timeline-handle::after {
+  content: "";
+  width: 2px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--iris-muted);
+  opacity: .28;
+  transition: opacity var(--iris-fast), background-color var(--iris-fast);
+}
+.ir-timeline-clip:is(:hover, :not([data-ir-pointer]):focus-visible, [data-dragging=true]) .ir-timeline-handle::after {
+  opacity: .95;
+}
+.ir-timeline-handle:hover::after {
+  background: var(--iris-text);
+}
+
+.ir-timeline-playhead-layer {
+  position: absolute;
+  inset: 0 0 0 var(--ir-timeline-gutter);
+  pointer-events: none;
+  z-index: 4;
+}
+.ir-timeline-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -.5px;
+  background: var(--iris-text);
+}
+.ir-timeline-playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -3px;
+  width: 7px;
+  height: 6px;
+  border-radius: 0 0 3px 3px;
+  background: var(--iris-text);
+}
+
+.ir-timeline[data-disabled] :is(.ir-timeline-ruler, .ir-timeline-clip, .ir-timeline-handle) {
+  cursor: not-allowed;
+}
+
+@container (width < 280px) {
+  .ir-timeline-scroll {
+    --ir-timeline-gutter: 48px;
+  }
+  .ir-timeline-track-label {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+}
+
+.ir-timeline-board:has(.ir-timeline-ruler:not([data-ir-pointer]):focus-visible) .ir-timeline-playhead {
+  box-shadow: 0 0 10px rgb(var(--iris-mono-rgb) / .3);
+}
+
+@media (forced-colors: none) {
+  .iris .ir-timeline-ruler:focus-visible,
+  .iris .ir-timeline-clip:focus-visible {
+    outline: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-timeline-clip {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+  .ir-timeline-ruler:focus-visible,
+  .ir-timeline-clip:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  .ir-timeline-edge,
+  .ir-timeline-handle::after,
+  .ir-timeline-playhead,
+  .ir-timeline-playhead::before {
+    background: Highlight;
+  }
+}

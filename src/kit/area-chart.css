@@ -1,0 +1,421 @@
+.ir-area-chart {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-area-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.ir-area-chart-title {
+  color: var(--iris-body);
+  font-weight: 500;
+}
+
+.ir-area-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-inline-end: -6px;
+}
+
+.ir-area-chart-legend-item.ir-action {
+  min-width: 0;
+  min-height: 24px;
+  padding-inline: 6px;
+  font: 480 12px/16px var(--iris-font);
+}
+/* A legend reads as plain text until it is used. Only a hidden series changes. */
+.ir-area-chart-legend-item.ir-action:enabled[aria-pressed=true]:not(:hover, :focus-visible) {
+  background: none;
+  box-shadow: none;
+  color: var(--iris-muted);
+}
+.ir-area-chart-legend-item.ir-action:enabled[aria-pressed=true]:is(:hover, :focus-visible) {
+  background: var(--iris-wash);
+}
+.ir-area-chart-legend-item.ir-action:enabled[aria-pressed=true]:hover {
+  box-shadow: none;
+}
+.ir-area-chart-legend-item[aria-pressed=false] {
+  color: var(--iris-dim);
+  text-decoration: line-through;
+}
+.ir-area-chart-legend-item i {
+  transition: opacity var(--iris-fast);
+}
+.ir-area-chart-legend-item[aria-pressed=false] i {
+  opacity: .3;
+}
+
+.ir-area-chart-swatch-solid,
+.ir-area-chart-swatch-dashed {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 0;
+  border-top: 1.75px solid var(--iris-text);
+}
+
+.ir-area-chart-swatch-dashed {
+  border-top: 1.5px dashed var(--iris-muted);
+}
+
+.ir-area-chart-summary {
+  margin: -4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--iris-muted);
+  overflow-wrap: anywhere;
+}
+
+.ir-area-chart-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: stretch;
+  direction: ltr;
+  min-width: 0;
+}
+
+.ir-area-chart-yaxis {
+  position: relative;
+  font: 500 11px/14px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-muted);
+  text-align: end;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-area-chart-ytick-sizer {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.ir-area-chart-ytick {
+  position: absolute;
+  right: 0;
+  translate: 0 -50%;
+  white-space: nowrap;
+}
+
+.ir-area-chart-plot {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--iris-control);
+  touch-action: none;
+  cursor: crosshair;
+  -webkit-user-select: none;
+  user-select: none;
+  color: var(--iris-text);
+  transition: box-shadow var(--iris-fast) var(--iris-ease);
+}
+
+.ir-area-chart-plot[data-edge]::after {
+  content: "";
+  position: absolute;
+  inset-block: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--iris-text);
+  opacity: .65;
+  pointer-events: none;
+}
+
+.ir-area-chart-plot[data-edge=start]::after {
+  left: 0;
+}
+
+.ir-area-chart-plot[data-edge=end]::after {
+  right: 0;
+}
+
+.iris .ir-area-chart-plot[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--iris-focus-edge), var(--iris-focus-halo);
+}
+
+.ir-area-chart-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ir-area-chart-grid {
+  stroke: var(--iris-line);
+  stroke-width: 1;
+}
+
+.ir-area-chart-zero {
+  stroke: var(--iris-edge);
+}
+
+.ir-area-chart-line-primary {
+  stroke: var(--iris-text);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  animation: ir-area-chart-in var(--iris-fast) var(--iris-ease);
+  stroke-linejoin: round;
+}
+
+@keyframes ir-area-chart-in {
+  from {opacity: 0}
+}
+
+.ir-area-chart-line-secondary {
+  animation: ir-area-chart-in var(--iris-fast) var(--iris-ease);
+  stroke: var(--iris-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ir-area-chart-crosshair {
+  stroke: var(--iris-rim);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.ir-area-chart-dot {
+  position: absolute;
+  translate: -50% -50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.ir-area-chart-dot-primary {
+  background: var(--iris-text);
+  box-shadow: 0 0 0 2px var(--iris-panel);
+}
+
+.ir-area-chart-dot-secondary {
+  background: var(--iris-panel);
+  border: 1.75px solid var(--iris-muted);
+  box-shadow: 0 0 0 1.5px var(--iris-panel);
+}
+
+.ir-area-chart-dot-active.ir-area-chart-dot-primary {
+  box-shadow:
+    0 0 0 2px var(--iris-panel),
+    0 0 0 5px var(--iris-rim),
+    0 0 18px 3px rgb(var(--iris-mono-rgb) / .26);
+}
+
+.ir-area-chart-dot-active.ir-area-chart-dot-primary::before,
+.ir-area-chart-dot-active.ir-area-chart-dot-secondary::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: ir-area-light var(--iris-fast) var(--iris-ease);
+}
+
+.ir-area-chart-dot-active.ir-area-chart-dot-primary::before {
+  width: 48px;
+  height: 48px;
+  background: radial-gradient(
+    circle,
+    rgb(var(--iris-mono-rgb) / .24),
+    rgb(var(--iris-mono-rgb) / .08) 46%,
+    transparent 72%
+  );
+}
+
+.ir-area-chart-dot-active.ir-area-chart-dot-secondary {
+  border-color: var(--iris-text);
+  box-shadow:
+    0 0 0 2px var(--iris-panel),
+    0 0 0 4px var(--iris-edge),
+    0 0 12px 1px rgb(var(--iris-mono-rgb) / .16);
+}
+
+.ir-area-chart-dot-active.ir-area-chart-dot-secondary::before {
+  width: 32px;
+  height: 32px;
+  background: radial-gradient(
+    circle,
+    rgb(var(--iris-mono-rgb) / .14),
+    rgb(var(--iris-mono-rgb) / .04) 48%,
+    transparent 72%
+  );
+}
+
+[data-theme="light"] .ir-area-chart-dot-active.ir-area-chart-dot-primary::before {
+  background: radial-gradient(
+    circle,
+    rgb(var(--iris-mono-rgb) / .14),
+    rgb(var(--iris-mono-rgb) / .045) 46%,
+    transparent 72%
+  );
+}
+
+[data-theme="light"] .ir-area-chart-dot-active.ir-area-chart-dot-secondary::before {
+  background: radial-gradient(
+    circle,
+    rgb(var(--iris-mono-rgb) / .09),
+    rgb(var(--iris-mono-rgb) / .025) 48%,
+    transparent 72%
+  );
+}
+
+@keyframes ir-area-light {
+  from {
+    opacity: 0;
+    scale: .65;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.ir-area-chart-readout {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  max-width: calc(100% - 8px);
+  padding: 8px 12px;
+  border-radius: var(--iris-small);
+  background: linear-gradient(135deg, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 65%), var(--iris-layer);
+  border: 1px solid var(--iris-rim);
+  box-shadow: inset 0 1px 0 rgb(var(--iris-mono-rgb) / .05), var(--iris-shadow);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.ir-area-chart-readout-label {
+  font: 500 11px/14px var(--iris-font);
+  color: var(--iris-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ir-area-chart-readout-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: 500 11px/15px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-text);
+}
+
+.ir-area-chart-readout-series {
+  font-family: var(--iris-font);
+  font-weight: 450;
+  color: var(--iris-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ir-area-chart-readout-val {
+  margin-inline-start: auto;
+  color: var(--iris-text);
+}
+
+.ir-area-chart-xaxis {
+  grid-column: 2;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font: 450 11px/16px var(--iris-font);
+  color: var(--iris-muted);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-area-chart-xaxis > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-area-chart-xaxis[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+  text-align: center;
+}
+
+.ir-area-chart-xaxis[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ir-area-chart-xaxis[data-count="2"] > span:last-child {
+  text-align: end;
+}
+
+.ir-area-chart-xaxis[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ir-area-chart-xaxis[data-count="3"] > span:nth-child(2) {
+  text-align: center;
+}
+
+.ir-area-chart-xaxis[data-count="3"] > span:last-child {
+  text-align: end;
+}
+
+.ir-area-chart-empty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--iris-edge);
+  border-radius: var(--iris-control);
+  font-size: 13px;
+  color: var(--iris-muted);
+}
+
+@media (forced-colors: active) {
+  .iris .ir-area-chart-plot[tabindex]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .ir-area-chart-plot[data-edge]::after {
+    background: Highlight;
+    opacity: 1;
+  }
+  .ir-area-chart-line-primary {
+    stroke: CanvasText;
+  }
+  .ir-area-chart-line-secondary {
+    stroke: GrayText;
+  }
+  .ir-area-chart-dot-primary {
+    background: Highlight;
+  }
+  .ir-area-chart-dot-secondary {
+    background: Canvas;
+    border-color: Highlight;
+  }
+  .ir-area-chart-dot-active::before {
+    display: none;
+  }
+  .ir-area-chart-crosshair {
+    stroke: Highlight;
+  }
+}

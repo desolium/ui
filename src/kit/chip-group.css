@@ -1,0 +1,270 @@
+.ir-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ir-chip-group[data-size='small'] {
+  gap: 6px;
+}
+
+.ir-chip-group[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-chip-group[data-disabled] button {
+  opacity: 1;
+}
+
+.ir-chip-group-item {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+  height: 40px;
+  border-radius: 20px;
+  border: 1px solid var(--iris-edge);
+  background:
+    linear-gradient(rgb(255 255 255 / calc(.028 * var(--iris-sheen))), transparent 75%),
+    var(--iris-layer);
+  color: var(--iris-body);
+  box-shadow: 0 1px 2px rgb(var(--iris-mono-rgb) / .04);
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    color var(--iris-fast),
+    box-shadow var(--iris-fast);
+}
+
+.ir-chip-group[data-size='small'] .ir-chip-group-item {
+  height: 32px;
+  border-radius: 16px;
+}
+
+.ir-chip-group-item[data-animate='true'] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-chip-group-item:not([data-disabled]):hover {
+  border-color: var(--iris-rim);
+  background-color: var(--iris-raised);
+  color: var(--iris-text);
+}
+
+.ir-chip-group-item[data-selected='true'] {
+  border-color: transparent;
+  background:
+    linear-gradient(
+      rgb(255 255 255 / calc(.05 * var(--iris-sheen))),
+      rgb(0 0 0 / calc(.03 * var(--iris-sheen)))
+    ),
+    var(--iris-primary);
+  color: var(--iris-inverse);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / calc(.18 * var(--iris-sheen))),
+    0 2px 6px rgb(var(--iris-mono-rgb) / .08);
+}
+
+.ir-chip-group-item[data-selected='true']:not([data-disabled]):hover {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--iris-primary) 90%, var(--iris-inverse));
+  color: var(--iris-inverse);
+}
+
+.ir-chip-group-item[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-chip-group[data-disabled] .ir-chip-group-item[data-disabled] {
+  opacity: 1;
+}
+
+.ir-chip-group-item[data-disabled] button {
+  opacity: 1;
+}
+
+.ir-chip-group-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  padding-inline: 14px;
+  border-radius: inherit;
+  font: 500 14px/20px var(--iris-font);
+  letter-spacing: -.012em;
+  color: inherit;
+}
+
+.ir-chip-group[data-size='small'] .ir-chip-group-chip {
+  padding-inline: 12px;
+  font: 500 13px/18px var(--iris-font);
+}
+
+.ir-chip-group-item[data-removable='true'] .ir-chip-group-chip {
+  padding-inline-end: 8px;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.ir-chip-group-chip:focus-visible,
+.ir-chip-group-remove:focus-visible {
+  z-index: 1;
+}
+
+.ir-chip-group-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ir-chip-group[data-size='small'] .ir-chip-group-content {
+  gap: 6px;
+}
+
+.ir-chip-group-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--iris-muted);
+  transition: color var(--iris-fast);
+}
+
+.ir-chip-group-item:not([data-disabled]):hover .ir-chip-group-icon {
+  color: var(--iris-text);
+}
+
+.ir-chip-group-item[data-selected='true'] .ir-chip-group-icon {
+  color: var(--iris-inverse);
+}
+
+.ir-chip-group-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-chip-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 10px;
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+  font: 500 12px/16px var(--iris-figures);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-chip-group[data-size='small'] .ir-chip-group-count {
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 5px;
+  font-size: 11px;
+}
+
+.ir-chip-group-item[data-selected='true'] .ir-chip-group-count {
+  background: color-mix(in srgb, var(--iris-inverse) 16%, transparent);
+  color: var(--iris-inverse);
+}
+
+.ir-chip-group-remove {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 100%;
+  border-inline-start: 1px solid var(--iris-line);
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
+  color: var(--iris-muted);
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-chip-group[data-size='small'] .ir-chip-group-remove {
+  width: 26px;
+}
+
+.ir-chip-group-remove:enabled:hover {
+  background: var(--iris-wash);
+  color: var(--iris-text);
+}
+
+.ir-chip-group-item[data-selected='true'] .ir-chip-group-remove {
+  border-inline-start-color: color-mix(in srgb, var(--iris-inverse) 18%, transparent);
+  color: color-mix(in srgb, var(--iris-inverse) 78%, transparent);
+}
+
+.ir-chip-group-item[data-selected='true'] .ir-chip-group-remove:enabled:hover {
+  background: color-mix(in srgb, var(--iris-inverse) 14%, transparent);
+  color: var(--iris-inverse);
+}
+
+.ir-chip-group-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding-inline: 12px;
+  border-radius: var(--iris-control);
+  color: var(--iris-muted);
+  font: 500 13px/18px var(--iris-font);
+  white-space: nowrap;
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-chip-group[data-size='small'] .ir-chip-group-clear {
+  height: 32px;
+  padding-inline: 8px;
+}
+
+.ir-chip-group-clear[data-animate='true'] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-chip-group-clear:enabled:hover {
+  background: var(--iris-wash);
+  color: var(--iris-text);
+}
+
+.ir-chip-group-clear:enabled:is([data-ir-tap], [data-ir-held]) {
+  background: var(--iris-edge);
+  transition-duration: var(--iris-contact-time);
+}
+
+@media (forced-colors: active) {
+  .ir-chip-group-item {
+    border-color: ButtonText;
+  }
+  .ir-chip-group-item[data-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .ir-chip-group-item[data-selected='true'] .ir-chip-group-icon,
+  .ir-chip-group-item[data-selected='true'] .ir-chip-group-count,
+  .ir-chip-group-item[data-selected='true'] .ir-chip-group-remove {
+    color: HighlightText;
+  }
+  .ir-chip-group-item[data-selected='true'] .ir-chip-group-count {
+    border: 1px solid HighlightText;
+    background: transparent;
+  }
+}

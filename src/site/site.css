@@ -1,0 +1,192 @@
+* {box-sizing: border-box}
+html {
+  --head: 76px;
+  background: var(--iris-bg);
+  color: var(--iris-text);
+  font: 14px/1.5 var(--iris-font);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -.012em;
+  scroll-padding-top: calc(var(--head) + 24px);
+}
+body, h1, h2, h3, p {margin: 0}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  letter-spacing: inherit;
+}
+button:disabled {cursor: not-allowed}
+a {color: inherit; text-decoration: none}
+a, button {touch-action: manipulation; -webkit-tap-highlight-color: transparent}
+:where(:not(input, textarea, [data-ir-pointer])):focus-visible {outline: 1px solid var(--iris-focus-edge); outline-offset: -1px; box-shadow: var(--iris-focus-halo)}
+/* A bare text link gets a patch of mist instead of a frame. */
+:where(.brand, a:not([class], .site-nav a, .sidebar a)):focus-visible {outline: 2px solid transparent; border-radius: 3px; background: var(--iris-focus-mist); box-shadow: 0 0 14px 7px var(--iris-focus-mist)}
+svg {flex-shrink: 0; stroke-width: 1.75}
+.wrap {width: min(1200px, calc(100% - clamp(40px, 11vw, 144px))); margin-inline: auto}
+main:focus {outline: 0}
+@keyframes iris-layout-in {
+  from {opacity: 0; filter: blur(10px)}
+  to {opacity: 1; filter: none}
+}
+.layout-enter {
+  animation: iris-layout-in var(--iris-fast) var(--iris-ease);
+}
+.skip {
+  position: fixed;
+  z-index: 140;
+  top: 8px;
+  left: 12px;
+  background: var(--iris-primary);
+  padding: 8px 12px;
+  color: var(--iris-inverse);
+  border-radius: 8px;
+  transform: translateY(-160%);
+}
+.skip:focus {transform: translateY(0)}
+.loading {padding: 48px 0; min-height: 90vh; color: var(--iris-muted)}
+.mast {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: color-mix(in srgb,var(--iris-bg) 88%,transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.nav-tools, .site-nav, .brand, .nav-cta, .mode, .site-btn, .quick-search {
+  display: flex;
+  align-items: center;
+}
+.head-inner {
+  height: var(--head);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  box-shadow: inset 0 -1px var(--iris-line);
+}
+footer a {transition: color var(--iris-fast)}
+footer a:hover {color: var(--iris-text)}
+.brand {
+  width: fit-content;
+  gap: 9px;
+  font-size: 24px;
+  font-weight: 615;
+  letter-spacing: -.052em;
+  color: var(--iris-text);
+  line-height: 1;
+}
+.brand i {
+  width: 32px;
+  height: 32px;
+  mask: url(/iris.svg) center / contain;
+  background: currentColor;
+  transition: transform 540ms var(--iris-spring);
+}
+.brand:hover i {transform: rotate(60deg)}
+.brand:active i {transform: rotate(90deg);transition-duration:95ms}
+.nav-tools {gap: 6px; justify-self: end}
+.mode, .quick-search {
+  justify-content: center;
+  height: 38px;
+  min-width: 38px;
+  border-radius: 10px;
+  color: var(--iris-muted);
+}
+:is(.mode, .quick-search):is(:hover,[data-state=open]) {background: var(--iris-wash); color: var(--iris-text)}
+.mode svg {animation: ir-resolve var(--iris-fast) var(--iris-ease)}
+.quick-search {gap: 8px; padding-inline: 10px; font-size:13px; font-weight:470}
+.quick-search kbd::before {content: attr(data-shortcut)}
+.nav-tools .nav-cta {margin-left: 8px; border-radius: 20px; height: 38px; padding-inline: 16px}
+.nav-cta, .site-btn {
+  height: 36px;
+  gap: 8px;
+  justify-content: center;
+  padding: 0 14px;
+  border-radius: var(--iris-control);
+  background: var(--iris-raised);
+  font-size: 13px;
+  font-weight: 540;
+  white-space: nowrap;
+  border: 1px solid var(--iris-edge);
+  box-shadow: inset 0 1px 0 #ffffff0a, 0 1px 2px #0001;
+}
+.site-btn {height: 44px; padding-inline: 18px; font-size: 14px}
+.site-btn.primary {
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  font-weight: 570;
+  box-shadow: 0 0 24px rgb(var(--iris-mono-rgb)/.08), 0 2px 4px #0001;
+}
+.site-btn:hover, .nav-cta:hover {transform: translateY(var(--iris-lift)); border-color: var(--iris-rim)}
+.site-btn svg, .nav-cta svg {transition: transform var(--iris-move) var(--iris-spring)}
+.site-btn:hover .lucide-arrow-right, .nav-cta:hover .lucide-arrow-right {transform: translateX(3px)}
+.nav-cta:hover .lucide-download {transform: translateY(1px)}
+
+.appearance {display: grid; gap: 12px; font-size: 13px}
+.appearance .ir-segment button {gap: 4px; font-size: 12.5px}
+.appearance .ir-choice {border-top: 1px solid var(--iris-line); padding-top: 12px}
+.system-motion {display: none; color: var(--iris-muted); font-weight: 420}
+footer.wrap, footer nav, .back-top {display: flex; align-items: center}
+footer.wrap {
+  margin-top: 64px;
+  border-top: 1px solid var(--iris-line);
+  padding-block: 32px 40px;
+  gap: 40px;
+  color: var(--iris-muted);
+  font-size: 13px;
+}
+footer .brand {font-size: 20px}
+footer .brand i {width: 24px; height: 24px}
+footer nav {gap: 24px; flex-wrap: wrap}
+.back-top {gap: 8px; margin-left: auto}
+
+@media (max-width: 1200px) {
+  .quick-search span {display:none}
+}
+@media (max-width: 1080px) {
+  .quick-search kbd {display:none}
+}
+@media (max-width: 980px) {
+  :root {--head:66px}
+  .head-inner {gap:16px}
+  .brand {font-size:22px;gap:7px}
+  .brand i {width:28px; height:28px}
+  .nav-tools {gap:2px}
+  .mode, .quick-search, .nav-tools .nav-cta {width: 40px; height:40px; padding:0; margin:0}
+  .quick-search svg, .nav-tools .nav-cta svg {width:18px; height:18px}
+  .nav-tools .nav-cta {color:var(--iris-muted); border-radius:10px; border:none; box-shadow:none; background:none}
+  .nav-tools .nav-cta:hover {background: var(--iris-wash); color:var(--iris-text)}
+  .nav-tools .nav-cta span {display:none}
+}
+@media (max-width: 720px) {
+  .head-inner {display: flex}
+  .nav-tools {margin-left:auto}
+}
+@media (max-width: 760px) {
+  footer.wrap {margin-top: 40px; flex-wrap: wrap; gap: 24px}
+  footer nav {order: 1; width: 100%; gap: 16px}
+}
+@media (max-width: 360px) {
+  .wrap {width: calc(100% - 32px)}
+}
+@media (forced-colors: active) {
+  .brand i {background: CanvasText; forced-color-adjust: none}
+}
+[data-motion=reduced] *, [data-motion=reduced] *:before, [data-motion=reduced] *:after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *:before, *:after {transition: none !important; animation: none !important; scroll-behavior: auto !important}
+  .system-motion {display: block}
+}
+
+.workspace-body {
+  min-width: 0;
+  padding-top: clamp(32px, 4vw, 56px);
+  min-height: calc(100dvh - var(--head) - 176px);
+}

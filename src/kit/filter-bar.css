@@ -1,0 +1,413 @@
+.ir-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-filter-bar[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-filter-bar[data-disabled] button {
+  opacity: 1;
+}
+
+.ir-filter-bar-chip {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  box-shadow: 0 1px 2px rgb(var(--iris-mono-rgb) / .04);
+  font: 470 13px/18px var(--iris-font);
+  color: var(--iris-body);
+  transition:
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast);
+}
+
+.ir-filter-bar-chip[data-animate] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-filter-bar:not([data-disabled]) .ir-filter-bar-chip:hover {
+  border-color: var(--iris-rim);
+}
+
+.ir-filter-bar:not([data-disabled]) .ir-filter-bar-chip:has([data-state=open]) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+  background:
+    radial-gradient(95% 140% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.05 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+.ir-filter-bar-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-shrink: 1;
+  padding-inline: 8px;
+  color: var(--iris-muted);
+  white-space: nowrap;
+}
+
+.ir-filter-bar-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--iris-muted);
+}
+
+.ir-filter-bar-op,
+.ir-filter-bar-values,
+.ir-filter-bar-remove {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-inline-start: 1px solid var(--iris-line);
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-filter-bar-op {
+  display: inline-grid;
+  flex: none;
+  padding-inline: 8px;
+  color: var(--iris-muted);
+  font-weight: 450;
+  white-space: nowrap;
+}
+
+.ir-filter-bar-op > span {
+  grid-area: 1 / 1;
+}
+
+.ir-filter-bar-op > .ir-filter-bar-op-size {
+  visibility: hidden;
+}
+
+.ir-filter-bar-values {
+  min-width: 0;
+  flex: 0 1 auto;
+  padding-inline: 8px;
+  color: var(--iris-text);
+  font-weight: 510;
+  overflow: hidden;
+}
+
+.ir-filter-bar-values[data-empty] {
+  color: var(--iris-dim);
+  font-weight: 440;
+}
+
+.ir-filter-bar-remove {
+  flex: none;
+  width: 28px;
+  border-start-end-radius: calc(var(--iris-control) - 1px);
+  border-end-end-radius: calc(var(--iris-control) - 1px);
+  color: var(--iris-muted);
+}
+
+.ir-filter-bar-op:enabled:hover,
+.ir-filter-bar-values:enabled:is(:hover, [data-state=open]),
+.ir-filter-bar-remove:enabled:hover {
+  background-color: var(--iris-wash);
+  color: var(--iris-text);
+}
+
+.ir-filter-bar-chip button:focus-visible {
+  z-index: 1;
+  border-radius: 5px;
+}
+
+.ir-filter-bar-op > span,
+.ir-filter-bar-values > .ir-contact,
+.ir-filter-bar-remove > .ir-contact {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+
+.ir-filter-bar-op:enabled:is([data-ir-tap], [data-ir-held]) > span,
+.ir-filter-bar-values:enabled:is([data-ir-tap], [data-ir-held]) > .ir-contact,
+.ir-filter-bar-remove:enabled:is([data-ir-tap], [data-ir-held]) > .ir-contact {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-filter-bar-op:enabled:is([data-ir-tap], [data-ir-held]),
+.ir-filter-bar-values:enabled:is([data-ir-tap], [data-ir-held]),
+.ir-filter-bar-remove:enabled:is([data-ir-tap], [data-ir-held]) {
+  background-color: var(--iris-edge);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-filter-bar-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding-inline: 8px 12px;
+  border: 1px dashed var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: transparent;
+  color: var(--iris-body);
+  font: 500 13px/18px var(--iris-font);
+  white-space: nowrap;
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    color var(--iris-fast);
+}
+
+.ir-filter-bar-add:enabled:is(:hover, [data-state=open]) {
+  border-style: solid;
+  border-color: var(--iris-rim);
+  background: var(--iris-wash);
+  color: var(--iris-text);
+}
+
+.ir-filter-bar-add:enabled:is([data-ir-tap], [data-ir-held]) {
+  background: var(--iris-edge);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-filter-bar-add svg {
+  color: var(--iris-muted);
+  transition: color var(--iris-fast), transform var(--iris-move) var(--iris-spring);
+}
+
+.ir-filter-bar-add:enabled:is(:hover, [data-state=open]) svg {
+  color: var(--iris-text);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ir-filter-bar-add:not([data-motion=reduced] *):enabled:hover .lucide-plus {
+    transform: rotate(90deg);
+  }
+}
+
+[data-motion='reduced'] .ir-filter-bar-add:enabled:hover .lucide-plus {
+  transform: none;
+}
+
+.ir-filter-bar-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding-inline: 8px;
+  border-radius: var(--iris-control);
+  color: var(--iris-muted);
+  font: 500 13px/18px var(--iris-font);
+  white-space: nowrap;
+  transition: background-color var(--iris-fast), color var(--iris-fast);
+}
+
+.ir-filter-bar-clear:enabled:hover {
+  background: var(--iris-wash);
+  color: var(--iris-text);
+}
+
+.ir-filter-bar-clear:enabled:is([data-ir-tap], [data-ir-held]) {
+  background: var(--iris-edge);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-filter-bar-results {
+  margin-inline-start: auto;
+  padding-inline: 2px;
+}
+
+.ir-filter-bar-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  width: min(240px, calc(100vw - 32px));
+  max-height: var(--radix-popover-content-available-height);
+}
+
+.ir-filter-bar-step {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ir-filter-bar-step[data-animate] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-filter-bar-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--iris-line);
+}
+
+.ir-filter-bar-panel-head[data-back] {
+  padding-inline-start: 2px;
+}
+
+.ir-filter-bar-panel-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font: 500 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+}
+
+.ir-filter-bar-panel-title {
+  min-width: 0;
+  font: 520 12px/16px var(--iris-font);
+  color: var(--iris-body);
+}
+
+.ir-filter-bar-back {
+  min-width: auto;
+  min-height: 28px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+
+.ir-filter-bar-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 224px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ir-filter-bar-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--iris-muted);
+}
+
+.ir-filter-bar-option {
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 6px 8px;
+  text-align: start;
+}
+
+.ir-filter-bar-option:enabled:is(:hover, :focus-visible) {
+  background-color: var(--iris-line);
+  color: var(--iris-text);
+}
+
+.ir-filter-bar-option:enabled:hover::before {
+  opacity: 1;
+  transform: none;
+}
+
+.ir-filter-bar-option[aria-checked=true] {
+  color: var(--iris-text);
+}
+
+.ir-filter-bar-option .ir-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-filter-bar-option-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--iris-muted);
+}
+
+.ir-filter-bar-option-meta .ir-value {
+  padding-inline: 5px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 5px;
+  background: var(--iris-wash);
+  border: 1px solid var(--iris-line);
+  font-size: 11px;
+}
+
+.ir-filter-bar-chevron:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+.ir-filter-bar-back svg:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+.ir-filter-bar-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid rgb(var(--iris-mono-rgb) / .4);
+  background: var(--iris-wash);
+  color: var(--iris-inverse);
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast),
+    filter var(--iris-fast) var(--iris-ease),
+    scale var(--iris-move) var(--iris-rebound);
+}
+
+.ir-filter-bar-check[data-checked=true] {
+  background: var(--iris-primary);
+  border-color: transparent;
+  box-shadow: 0 0 10px rgb(var(--iris-mono-rgb) / .14);
+}
+
+.ir-filter-bar-option .ir-filter-bar-check[data-checked=true] svg {
+  stroke-width: 2;
+  color: var(--iris-inverse);
+}
+
+.ir-filter-bar-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset var(--iris-move) var(--iris-ease), opacity 100ms;
+}
+
+.ir-filter-bar-check[data-checked=true] path {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .ir-filter-bar-chip,
+  .ir-filter-bar-add {
+    border-color: ButtonText;
+  }
+  .ir-filter-bar-check[data-checked=true] {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .ir-filter-bar-option .ir-filter-bar-check[data-checked=true] svg {
+    color: HighlightText;
+  }
+}

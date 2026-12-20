@@ -1,0 +1,11 @@
+.git
+.DS_Store
+node_modules
+dist
+lib
+coverage
+test-results
+playwright-report
+*.tsbuildinfo
+.env*.local
+canvas

@@ -1,0 +1,253 @@
+.ir-code-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast) var(--iris-ease), box-shadow var(--iris-fast) var(--iris-ease);
+}
+
+/* Focus on the scrollable code region glows along the panel's single outer edge. */
+.ir-code-block:has(> .ir-code-block-scroll:focus-visible) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-code-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 4px 4px 12px;
+  border-bottom: 1px solid var(--iris-line);
+  border-radius: calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px) 0 0;
+  background:
+    radial-gradient(64% 120% at 14% 0%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.022 * var(--iris-sheen))), transparent);
+}
+
+.ir-code-block-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ir-code-block-label {
+  font: 540 13px/18px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-code-block-lang {
+  flex: none;
+  font: 500 11px/16px var(--iris-mono);
+  color: var(--iris-muted);
+  letter-spacing: 0;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--iris-line);
+  background: var(--iris-wash);
+}
+
+.ir-code-block-copy {
+  flex: none;
+  min-height: 32px;
+  padding-inline: 8px;
+  font: 500 12px/16px var(--iris-font);
+}
+
+.ir-code-block-copy > span {
+  gap: 6px;
+}
+
+.ir-code-block-copy-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+/* Stack both strings in one grid cell so the button width never shifts on confirmation. */
+.ir-code-block-copy-text {
+  display: grid;
+  align-items: center;
+  justify-items: start;
+}
+
+.ir-code-block-copy-text > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.ir-code-block-copy-sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ir-code-block-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+}
+
+.iris .ir-code-block-scroll[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ir-code-block-pre {
+  margin: 0;
+  padding-block: 8px;
+  min-width: 100%;
+  width: max-content;
+  font: 430 12.5px/20px var(--iris-mono);
+  letter-spacing: -.01em;
+  color: var(--iris-body);
+  tab-size: 2;
+}
+
+.ir-code-block-pre[data-wrap='true'] {
+  width: 100%;
+  max-width: 100%;
+}
+
+.ir-code-block-code {
+  display: block;
+  min-width: 100%;
+  font: inherit;
+  color: inherit;
+}
+
+.ir-code-block-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 100%;
+  min-height: 20px;
+}
+
+.ir-code-block-code[data-numbers='true'] .ir-code-block-line {
+  grid-template-columns: var(--ir-cb-gutter, 40px) minmax(0, 1fr);
+}
+
+.ir-code-block-line[data-highlight='true'] {
+  background:
+    linear-gradient(90deg, rgb(var(--iris-mono-rgb) / .085), rgb(var(--iris-mono-rgb) / .055) 48%),
+    transparent;
+}
+
+.ir-code-block-line[data-highlight='true']:dir(rtl) {
+  background:
+    linear-gradient(270deg, rgb(var(--iris-mono-rgb) / .085), rgb(var(--iris-mono-rgb) / .055) 48%),
+    transparent;
+}
+
+.ir-code-block-code:not([data-numbers='true']) .ir-code-block-line[data-highlight='true'] {
+  box-shadow: inset 2px 0 0 rgb(var(--iris-mono-rgb) / .72);
+}
+
+.ir-code-block-code:not([data-numbers='true']) .ir-code-block-line[data-highlight='true']:dir(rtl) {
+  box-shadow: inset -2px 0 0 rgb(var(--iris-mono-rgb) / .72);
+}
+
+.ir-code-block-gutter {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-inline: 12px;
+  background: var(--iris-layer);
+  border-inline-end: 1px solid var(--iris-line);
+  -webkit-user-select: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Generated content keeps line numbers completely outside text selection and clipboard copies. */
+.ir-code-block-gutter::before {
+  content: attr(data-line);
+  font: 450 11.5px/20px var(--iris-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-dim);
+}
+
+.ir-code-block-line[data-highlight='true'] .ir-code-block-gutter {
+  background: color-mix(in srgb, var(--iris-layer) 92%, var(--iris-text) 8%);
+  box-shadow: inset 2px 0 0 rgb(var(--iris-mono-rgb) / .72);
+}
+
+.ir-code-block-line[data-highlight='true'] .ir-code-block-gutter:dir(rtl) {
+  box-shadow: inset -2px 0 0 rgb(var(--iris-mono-rgb) / .72);
+}
+
+.ir-code-block-line[data-highlight='true'] .ir-code-block-gutter::before {
+  color: var(--iris-body);
+}
+
+.ir-code-block-text {
+  display: block;
+  min-width: 0;
+  min-height: 20px;
+  padding-inline: 12px 16px;
+  white-space: pre;
+}
+
+.ir-code-block-code:not([data-numbers='true']) .ir-code-block-text {
+  padding-inline: 16px;
+}
+
+.ir-code-block-pre[data-wrap='true'] .ir-code-block-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Color is opt-in through the syntax prop. A comment steps back, the code around it does not. */
+.ir-code-block {
+  --ir-code-keyword: #c3adff;
+  --ir-code-type: #86d6d3;
+  --ir-code-property: #f2a9c9;
+}
+[data-theme=light] .ir-code-block {
+  --ir-code-keyword: #6a3cbd;
+  --ir-code-type: #0b666d;
+  --ir-code-property: #9a2d66;
+}
+[data-theme=light] [data-theme=dark] .ir-code-block {
+  --ir-code-keyword: #c3adff;
+  --ir-code-type: #86d6d3;
+  --ir-code-property: #f2a9c9;
+}
+[data-code=comment] {color: var(--iris-dim)}
+[data-code=string] {color: rgb(var(--iris-ready))}
+[data-code=number] {color: rgb(var(--iris-caution))}
+[data-code=function] {color: rgb(var(--iris-running))}
+[data-code=keyword] {color: var(--ir-code-keyword)}
+[data-code=type] {color: var(--ir-code-type)}
+[data-code=property] {color: var(--ir-code-property)}
+
+.ir-code-block-empty {
+  min-height: 44px;
+}
+
+@media (forced-colors: active) {
+  .iris .ir-code-block-scroll[tabindex]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  .ir-code-block-line[data-highlight='true'] .ir-code-block-gutter,
+  .ir-code-block-code:not([data-numbers='true']) .ir-code-block-line[data-highlight='true'] {
+    box-shadow: inset 2px 0 0 Highlight;
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src/kit",
+    "paths": {"lucide-react/icons/*": ["./scripts/icon-types.d.ts"]},
+    "outDir": "lib",
+    "types": ["react", "react-dom"],
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true
+  },
+  "include": ["src/kit/index.ts"]
+}

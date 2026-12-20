@@ -1,0 +1,484 @@
+.ir-comment-thread {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+.ir-comment-thread[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-comment-thread[data-disabled] :is(button, textarea) {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.ir-comment-thread-scroll {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: 156px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px) 0 0;
+}
+
+.ir-comment-thread-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ir-comment-thread-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  min-width: 0;
+  transition: background-color var(--iris-fast);
+}
+
+.ir-comment-thread-item + .ir-comment-thread-item {
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-comment-thread-item:hover,
+.ir-comment-thread-item:focus-within {
+  background:
+    radial-gradient(84% 140% at 16% 0%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    var(--iris-wash);
+}
+
+.ir-comment-thread-item:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+  border-radius: 4px;
+}
+
+.ir-comment-thread-item[data-pending='true'] .ir-comment-thread-body {
+  opacity: .7;
+}
+
+.ir-comment-thread-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--iris-raised);
+  box-shadow: inset 0 0 0 1px var(--iris-rim);
+  color: var(--iris-body);
+  font: 540 10.5px/1 var(--iris-font);
+  letter-spacing: .01em;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-comment-thread-item[data-own='true'] .ir-comment-thread-avatar {
+  background: color-mix(in srgb, var(--iris-raised) 82%, var(--iris-text) 10%);
+  color: var(--iris-text);
+}
+
+.ir-comment-thread-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.ir-comment-thread-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  min-height: 22px;
+}
+
+.ir-comment-thread-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ir-comment-thread-author {
+  font: 540 13px/18px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-comment-thread-time {
+  flex: none;
+  font: 500 11.5px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-dim);
+  white-space: nowrap;
+}
+
+.ir-comment-thread-edited {
+  flex: none;
+  font: 440 11.5px/16px var(--iris-font);
+  color: var(--iris-dim);
+  white-space: nowrap;
+}
+
+.ir-comment-thread-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font: 500 11.5px/16px var(--iris-font);
+  white-space: nowrap;
+}
+
+.ir-comment-thread-status[data-status='pending'] {
+  color: rgb(var(--iris-running));
+}
+
+.ir-comment-thread-status[data-status='failed'] {
+  color: rgb(var(--iris-failed));
+}
+
+.ir-comment-thread-spin {
+  animation: ir-comment-thread-spin .85s linear infinite;
+}
+
+@keyframes ir-comment-thread-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ir-comment-thread-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--iris-fast) var(--iris-ease);
+}
+
+.ir-comment-thread-item:is(:hover, :focus, :focus-within) .ir-comment-thread-actions {
+  opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ir-comment-thread-actions {
+    opacity: 1;
+  }
+}
+
+.ir-comment-thread-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--iris-small);
+  color: var(--iris-muted);
+  transition: color var(--iris-fast), background-color var(--iris-fast);
+}
+
+.ir-comment-thread-icon-btn:enabled:is(:hover, :focus-visible) {
+  color: var(--iris-text);
+  background: var(--iris-edge);
+}
+
+.ir-comment-thread-icon-btn svg {
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+
+.ir-comment-thread-icon-btn:enabled:is([data-ir-tap], [data-ir-held]) svg {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-comment-thread-body {
+  margin: 0;
+  font: 430 13px/18px var(--iris-font);
+  color: var(--iris-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ir-comment-thread-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--iris-small);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-panel);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-comment-thread-confirm-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 480 12px/16px var(--iris-font);
+  color: var(--iris-body);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-comment-thread-confirm-copy[data-error='true'] {
+  color: rgb(var(--iris-failed));
+}
+
+.ir-comment-thread-confirm-actions,
+.ir-comment-thread-edit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.ir-comment-thread-edit {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ir-comment-thread-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+
+.ir-comment-thread-edit-actions {
+  margin-inline-start: auto;
+}
+
+.ir-comment-thread-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding-inline: 8px;
+  border-radius: var(--iris-small);
+  font: 500 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  border: 1px solid transparent;
+  transition: color var(--iris-fast), background-color var(--iris-fast), border-color var(--iris-fast);
+}
+
+.ir-comment-thread-btn:enabled:is(:hover, :focus-visible) {
+  color: var(--iris-text);
+  background: var(--iris-wash);
+}
+
+.ir-comment-thread-btn[data-tone='primary'] {
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  font-weight: 560;
+}
+
+.ir-comment-thread-btn[data-tone='primary']:enabled:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--iris-primary) 90%, var(--iris-inverse));
+  color: var(--iris-inverse);
+}
+
+.ir-comment-thread-empty {
+  display: grid;
+  place-items: center;
+  min-height: 88px;
+  padding: 16px;
+  text-align: center;
+  font: 430 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+}
+
+.ir-comment-thread-composer {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--iris-line);
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+  background:
+    linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.018 * var(--iris-sheen))), transparent),
+    var(--iris-layer);
+}
+
+.ir-comment-thread-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 7px 7px 11px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-panel);
+  cursor: text;
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast), background-color var(--iris-fast);
+}
+
+.ir-comment-thread-field[data-edit='true'] {
+  padding: 7px 11px;
+}
+
+.ir-comment-thread-field:not([data-disabled]):hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+
+.ir-comment-thread-field:not([data-disabled]):has(textarea:focus) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+  background:
+    radial-gradient(90% 120% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+}
+
+.ir-comment-thread-field[data-error='true'] {
+  border-color: rgb(var(--iris-failed) / .5);
+}
+
+.ir-comment-thread-input {
+  flex: 1;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  outline: none;
+  font: 440 13px/18px var(--iris-font);
+  color: var(--iris-text);
+  caret-color: currentColor;
+  overflow-y: hidden;
+}
+
+.ir-comment-thread-input::placeholder {
+  color: var(--iris-dim);
+  opacity: 1;
+}
+
+.ir-comment-thread-send {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--iris-inverse);
+  transition: color var(--iris-fast);
+}
+
+.ir-comment-thread-send::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  border: 1px solid transparent;
+  background: var(--iris-primary);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .18);
+  transition:
+    transform var(--iris-move) var(--iris-rebound),
+    filter var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast);
+}
+
+.ir-comment-thread-send:enabled:hover::before {
+  background: color-mix(in srgb, var(--iris-primary) 90%, var(--iris-inverse));
+}
+
+.ir-comment-thread-send-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+
+.ir-comment-thread-send:enabled:is([data-ir-tap], [data-ir-held])::before,
+.ir-comment-thread-send:enabled:is([data-ir-tap], [data-ir-held]) > .ir-comment-thread-send-icon {
+  transform: scale(var(--iris-press));
+  filter: var(--iris-press-blur);
+  transition-timing-function: var(--iris-ease);
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-comment-thread-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding-inline: 2px;
+  font: 480 12px/16px var(--iris-font);
+  color: rgb(var(--iris-failed));
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-comment-thread-error-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font: 480 12px/16px var(--iris-font);
+  color: rgb(var(--iris-failed));
+  overflow-wrap: anywhere;
+}
+
+.ir-comment-thread-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 24px;
+  padding-inline: 8px;
+  border-radius: var(--iris-small);
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-raised);
+  color: var(--iris-text);
+  font: 500 12px/16px var(--iris-font);
+  transition: border-color var(--iris-fast), background-color var(--iris-fast);
+}
+
+.ir-comment-thread-retry:enabled:is(:hover, :focus-visible) {
+  border-color: var(--iris-rim);
+  background: color-mix(in srgb, var(--iris-raised) 90%, var(--iris-text));
+}
+
+@media (forced-colors: none) {
+  .ir-comment-thread-input:focus-visible {
+    outline: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-comment-thread-field:has(textarea:focus) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .ir-comment-thread-send::before {
+    border-color: ButtonText;
+  }
+}

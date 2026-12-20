@@ -1,0 +1,123 @@
+.ir-tour-stage {
+  --ir-tour-dim: color-mix(in srgb, var(--iris-bg) 56%, transparent);
+  --ir-tour-ring: color-mix(in srgb, var(--iris-text) 78%, var(--iris-layer));
+  --ir-tour-halo: rgb(var(--iris-mono-rgb) / .08);
+  --ir-tour-mist: rgb(var(--iris-mono-rgb) / .2);
+  --ir-tour-inner: rgb(var(--iris-mono-rgb) / .06);
+  position: fixed;
+  inset: 0;
+  z-index: 118;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+[data-theme="light"] .ir-tour-stage,
+.ir-tour-stage[data-theme="light"] {
+  --ir-tour-dim: color-mix(in srgb, var(--iris-text) 18%, transparent);
+  --ir-tour-ring: color-mix(in srgb, var(--iris-text) 56%, var(--iris-layer));
+  --ir-tour-halo: color-mix(in srgb, var(--iris-layer) 76%, transparent);
+  --ir-tour-mist: color-mix(in srgb, var(--iris-layer) 88%, transparent);
+  --ir-tour-inner: color-mix(in srgb, var(--iris-layer) 34%, transparent);
+}
+
+.ir-tour-ring {
+  position: fixed;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ir-tour-ring);
+  box-shadow:
+    0 0 0 3px var(--ir-tour-halo),
+    0 0 26px 4px var(--ir-tour-mist),
+    inset 0 0 14px var(--ir-tour-inner),
+    0 0 0 100vmax var(--ir-tour-dim);
+  pointer-events: none;
+  transition: opacity var(--iris-enter) var(--iris-ease), filter var(--iris-enter) var(--iris-ease);
+}
+
+@starting-style {
+  .ir-tour-ring {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+
+.ir-tour-ring[data-glide=true] {
+  transition: top var(--iris-move) var(--iris-ease), left var(--iris-move) var(--iris-ease),
+    width var(--iris-move) var(--iris-ease), height var(--iris-move) var(--iris-ease),
+    border-radius var(--iris-move) var(--iris-ease);
+}
+
+.ir-tour-ring[data-sync=instant] {
+  transition: none !important;
+}
+
+.ir-tour-card {
+  width: min(296px, calc(100vw - 32px));
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  background:
+    radial-gradient(90% 60% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.06 * var(--iris-sheen))), transparent 72%),
+    var(--iris-layer);
+  box-shadow:
+    inset 0 1px rgb(var(--iris-mono-rgb) / .09),
+    0 0 28px -4px rgb(var(--iris-mono-rgb) / .08),
+    var(--iris-shadow);
+}
+
+.ir-tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ir-tour-title {
+  margin: 0;
+  font: 550 15px/20px var(--iris-font);
+  letter-spacing: -.018em;
+  color: var(--iris-text);
+  min-width: 0;
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-tour-skip {
+  flex: none;
+  height: 28px;
+  min-height: 28px;
+  padding-inline: 8px;
+  margin-block: -4px;
+  margin-inline-end: -6px;
+  font-size: 12px;
+}
+
+.ir-tour-body {
+  font: 430 13px/19px var(--iris-font);
+  color: var(--iris-muted);
+  overflow-wrap: anywhere;
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-tour-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.ir-tour-count {
+  min-width: 6ch;
+}
+
+.ir-tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (forced-colors: active) {
+  .ir-tour-ring {
+    border: 2px solid Highlight;
+    box-shadow: none;
+  }
+}

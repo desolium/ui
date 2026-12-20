@@ -1,0 +1,368 @@
+.ir-date-range-picker {
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-date-range-picker-trigger > .ir-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ir-date-range-picker-trigger > .ir-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ir-date-range-picker-trigger > .ir-value[data-placeholder=true],
+.ir-date-placeholder {
+  color: var(--iris-dim);
+}
+
+@media (forced-colors: none) {
+  .ir-date-range-picker-trigger:focus-visible,
+  .ir-clock input:focus-visible {
+    outline: none;
+  }
+}
+
+.ir-date-range-picker-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.ir-date-range-picker-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  row-gap: 4px;
+}
+
+.ir-date-range-picker-days > span {
+  font: 500 11px/24px var(--iris-figures);
+  color: var(--iris-muted);
+}
+
+.ir-date-range-picker-grid {
+  position: relative;
+  isolation: isolate;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: inherit;
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day {
+  position: relative;
+  min-width: 0;
+  color: var(--iris-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-outside=true] {
+  color: var(--iris-dim);
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-today=true]:not([data-edge]) {
+  box-shadow: inset 0 0 0 1px var(--iris-rim);
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-in-range=true] {
+  background: var(--iris-edge);
+  color: var(--iris-text);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-in-range=true][data-preview=true] {
+  background: var(--iris-wash);
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-in-range=true][data-col="0"] {
+  border-start-start-radius: var(--iris-small);
+  border-end-start-radius: var(--iris-small);
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-in-range=true][data-col="6"] {
+  border-start-end-radius: var(--iris-small);
+  border-end-end-radius: var(--iris-small);
+}
+
+.ir-date-range-picker-days
+  .ir-action.ir-date-range-picker-day[data-in-range=true]:not([aria-disabled=true]):enabled:is(
+    :hover,
+    :focus-visible
+  ) {
+  background: var(--iris-rim);
+  color: var(--iris-text);
+  box-shadow: none;
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-edge],
+.ir-date-range-picker-days
+  .ir-action.ir-date-range-picker-day[data-edge]:not([aria-disabled=true]):enabled:is(:hover, :focus-visible) {
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  border-radius: var(--iris-small);
+  box-shadow: 0 0 14px -2px rgb(var(--iris-mono-rgb) / .18);
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-edge=start]:not([data-col="6"])::before,
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-edge=end]:not([data-col="0"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  z-index: -1;
+  background: var(--iris-edge);
+  pointer-events: none;
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-edge=start]:not([data-col="6"])::before {
+  inset-inline-start: 50%;
+  inset-inline-end: 0;
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-edge=end]:not([data-col="0"])::before {
+  inset-inline-start: 0;
+  inset-inline-end: 50%;
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-preview=true][data-edge]::before {
+  background: var(--iris-wash);
+}
+
+.ir-date-range-picker-days .ir-action.ir-date-range-picker-day:focus-visible {
+  z-index: 1;
+}
+
+.ir-date-range-picker-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--iris-line);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--iris-muted);
+}
+
+.ir-date-range-picker-status .ir-value {
+  color: var(--iris-body);
+}
+
+.ir-date-range-picker-limit {
+  color: var(--iris-text);
+  font-weight: 480;
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-date-range-picker-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-date-range-picker-preset {
+  padding-inline: 8px;
+  font-size: 12px;
+  border: 1px solid var(--iris-edge);
+}
+
+.ir-date-range-picker-preset[aria-pressed=true] {
+  border-color: var(--iris-rim);
+}
+
+/* DatePicker and TimeField polish (shared date styles live in inputs.css) */
+.ir-calendar-head {
+  gap: 4px;
+  font-size: 14px;
+}
+
+.ir-calendar-head:dir(rtl) > .ir-action:not(.ir-calendar-title) svg {
+  scale: -1 1;
+}
+
+/* The title opens the months, then the years. */
+.ir-calendar-title.ir-action {
+  padding-inline: 8px;
+  color: var(--iris-text);
+  font: 520 14px/20px var(--iris-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-calendar-title svg {
+  color: var(--iris-muted);
+  transition: rotate var(--iris-move) var(--iris-rebound);
+}
+
+.ir-calendar-title:not([data-view=days]) svg {
+  rotate: 180deg;
+}
+
+/* Same height as six weeks and their heading, so the panel never resizes. */
+.ir-calendar-periods {
+  display: grid;
+  grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  height: 240px;
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-calendar > .ir-calendar-periods {
+  margin-top: 8px;
+}
+
+.ir-calendar-periods .ir-action {
+  align-self: center;
+  height: 40px;
+  min-width: 0;
+  color: var(--iris-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-calendar-periods .ir-action[data-today=true]:not([aria-pressed=true]) {
+  box-shadow: inset 0 0 0 1px var(--iris-rim);
+}
+
+.ir-calendar-periods .ir-action[aria-pressed=true],
+.ir-calendar-periods .ir-action[aria-pressed=true]:not([aria-disabled=true]):enabled:is(:hover, :focus-visible) {
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  box-shadow: 0 0 14px -2px rgb(var(--iris-mono-rgb) / .18);
+}
+
+.ir-days {
+  row-gap: 4px;
+}
+
+.ir-days > span {
+  line-height: 24px;
+}
+
+.ir-days-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: inherit;
+}
+
+.ir-calendar .ir-action[aria-disabled=true],
+.ir-date-range-picker-panel .ir-action[aria-disabled=true] {
+  opacity: .42;
+  cursor: not-allowed;
+}
+
+.ir-calendar .ir-action[aria-disabled=true]:hover,
+.ir-date-range-picker-panel .ir-action[aria-disabled=true]:hover {
+  background: transparent;
+  color: var(--iris-dim);
+}
+
+.ir-calendar .ir-days .ir-action[data-today=true]:not([aria-pressed=true]) {
+  box-shadow: inset 0 0 0 1px var(--iris-rim);
+}
+
+.ir-calendar .ir-days .ir-action[aria-pressed=true],
+.ir-calendar .ir-days .ir-action[aria-pressed=true]:not([aria-disabled=true]):enabled:is(:hover, :focus-visible) {
+  background: var(--iris-primary);
+  color: var(--iris-inverse);
+  box-shadow: 0 0 14px -2px rgb(var(--iris-mono-rgb) / .18);
+}
+
+.ir-calendar-note {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--iris-line);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 480;
+  color: var(--iris-text);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-clock {
+  row-gap: 8px;
+}
+
+.ir-clock .ir-compact {
+  direction: ltr;
+  align-items: center;
+  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+.ir-clock:not([data-disabled]) .ir-compact:hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+
+.ir-clock:not([data-disabled]) .ir-compact:focus-within {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-clock .ir-compact[data-refused=true] {
+  border-style: dashed;
+  border-color: var(--iris-focus-edge);
+}
+
+.ir-clock-note {
+  flex-basis: 100%;
+  text-align: end;
+  font: 460 12px/16px var(--iris-font);
+  color: var(--iris-body);
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+.ir-clock-sep {
+  padding-inline: 1px;
+  color: var(--iris-dim);
+  -webkit-user-select: none;
+  user-select: none;
+  font: 500 14px/1 var(--iris-figures);
+}
+
+.ir-clock input {
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--iris-fast);
+}
+
+.ir-clock input::selection {
+  background: var(--iris-rim);
+  color: var(--iris-text);
+}
+
+.ir-clock input:hover:not(:disabled):not(:focus) {
+  background: var(--iris-wash);
+}
+
+.ir-clock input:focus {
+  background: radial-gradient(ellipse at 50% 50%, var(--iris-edge), var(--iris-wash) 75%);
+}
+
+@media (forced-colors: active) {
+  .ir-date-range-picker-trigger:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+
+  .ir-clock .ir-compact:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-edge],
+  .ir-calendar .ir-days .ir-action[aria-pressed=true],
+  .ir-calendar-periods .ir-action[aria-pressed=true] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .ir-date-range-picker-days .ir-action.ir-date-range-picker-day[data-in-range=true] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}

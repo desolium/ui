@@ -1,0 +1,185 @@
+.ir-banner-shell {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--iris-fast) var(--iris-ease),
+    opacity var(--iris-fast) var(--iris-ease);
+}
+
+.ir-banner-shell[data-closing='true'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ir-banner-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.ir-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 11px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background:
+    radial-gradient(
+      128px 64px at 0% 50%,
+      rgb(var(--iris-mono-rgb) / calc(.04 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    var(--iris-layer);
+  color: var(--iris-body);
+  transition:
+    filter var(--iris-fast) var(--iris-ease),
+    transform var(--iris-fast) var(--iris-ease),
+    border-color var(--iris-fast);
+}
+
+.ir-banner:dir(rtl) {
+  background:
+    radial-gradient(
+      128px 64px at 100% 50%,
+      rgb(var(--iris-mono-rgb) / calc(.04 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    var(--iris-layer);
+}
+
+.ir-banner[data-tone] {
+  background:
+    radial-gradient(
+      128px 64px at 0% 50%,
+      rgb(var(--ir-tone) / calc(.085 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    var(--iris-layer);
+}
+
+.ir-banner[data-tone]:dir(rtl) {
+  background:
+    radial-gradient(
+      128px 64px at 100% 50%,
+      rgb(var(--ir-tone) / calc(.085 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    var(--iris-layer);
+}
+
+[data-theme='light'] .ir-banner[data-tone] {
+  background:
+    radial-gradient(
+      128px 64px at 0% 50%,
+      rgb(var(--ir-tone) / calc(.065 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    var(--iris-layer);
+}
+
+[data-theme='light'] .ir-banner[data-tone]:dir(rtl) {
+  background:
+    radial-gradient(
+      128px 64px at 100% 50%,
+      rgb(var(--ir-tone) / calc(.065 * var(--iris-sheen))),
+      transparent 72%
+    ),
+    var(--iris-layer);
+}
+
+.ir-banner-shell[data-closing='true'] .ir-banner {
+  filter: blur(4px);
+  transform: translateY(-3px) scale(.99);
+}
+
+.ir-banner-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--iris-body);
+}
+
+.ir-banner-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-banner-title {
+  font: 540 13.5px/20px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+}
+
+.ir-banner-body {
+  font: 430 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+}
+
+.ir-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: none;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+.ir-banner-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ir-banner-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding-inline: 10px;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-small);
+  background:
+    linear-gradient(rgb(255 255 255 / calc(.03 * var(--iris-sheen))), transparent 75%),
+    var(--iris-raised);
+  color: var(--iris-text);
+  font: 500 12.5px/16px var(--iris-font);
+  white-space: nowrap;
+  transition:
+    background-color var(--iris-fast),
+    border-color var(--iris-fast),
+    color var(--iris-fast);
+}
+
+.ir-banner-action:enabled:hover {
+  border-color: var(--iris-rim);
+  background-color: color-mix(in srgb, var(--iris-raised) 92%, var(--iris-text));
+  transition-duration: var(--iris-contact-time);
+}
+
+.ir-banner-dismiss {
+  flex: none;
+}
+
+@media (forced-colors: active) {
+  .ir-banner,
+  .ir-banner-action {
+    border-color: ButtonText;
+  }
+}

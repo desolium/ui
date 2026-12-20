@@ -1,0 +1,234 @@
+.ir-empty-state {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  width: 100%;
+  min-width: 0;
+  gap: 16px;
+  padding: 12px 8px;
+}
+
+.ir-empty-state[data-size='compact'] {
+  gap: 12px;
+  padding: 8px 4px;
+}
+
+.ir-empty-state[data-bordered='true'] {
+  padding: 24px;
+  border: 1px dashed var(--iris-rim);
+  border-radius: var(--iris-surface);
+  background:
+    radial-gradient(68% 58% at 50% 18%, rgb(var(--iris-mono-rgb) / calc(.05 * var(--iris-sheen))), transparent 74%),
+    rgb(var(--iris-mono-rgb) / .016);
+}
+
+.ir-empty-state[data-bordered='true'][data-size='compact'] {
+  padding: 16px;
+}
+
+/* Three stepped monochrome card outlines suspended over a quiet radial mist pool. */
+.ir-empty-state-plate {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: end center;
+  width: 52px;
+  height: 48px;
+}
+
+.ir-empty-state-mist {
+  position: absolute;
+  inset: -26px -64px -22px;
+  z-index: -3;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 54%,
+    rgb(var(--iris-mono-rgb) / calc(.11 * var(--iris-sheen))),
+    rgb(var(--iris-mono-rgb) / calc(.038 * var(--iris-sheen))) 44%,
+    transparent 72%
+  );
+  opacity: .82;
+  transition: opacity var(--iris-enter) var(--iris-ease), transform var(--iris-enter) var(--iris-ease);
+}
+
+.ir-empty-state-plate::before,
+.ir-empty-state-plate::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 36px;
+  border-radius: var(--iris-control);
+  pointer-events: none;
+  transition: transform var(--iris-move) var(--iris-ease), border-color var(--iris-fast) var(--iris-ease);
+}
+
+.ir-empty-state-plate::before {
+  z-index: -2;
+  border: 1px dashed var(--iris-rim);
+  background: transparent;
+  transform: translateY(-10px) scale(.8);
+  transform-origin: center top;
+  opacity: .75;
+}
+
+.ir-empty-state-plate::after {
+  z-index: -1;
+  border: 1px solid var(--iris-edge);
+  background: var(--iris-layer);
+  transform: translateY(-5px) scale(.9);
+  transform-origin: center top;
+}
+
+.ir-empty-state-mark {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 36px;
+  border-radius: var(--iris-control);
+  border: 1px solid var(--iris-rim);
+  background:
+    radial-gradient(80% 90% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.07 * var(--iris-sheen))), transparent 72%),
+    var(--iris-raised);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .08), 0 0 22px -4px rgb(var(--iris-mono-rgb) / .09);
+  color: var(--iris-muted);
+  transition:
+    color var(--iris-fast) var(--iris-ease),
+    border-color var(--iris-fast) var(--iris-ease),
+    box-shadow var(--iris-enter) var(--iris-ease);
+}
+
+/* Gently illuminate the mist pool when the user engages an action. */
+.ir-empty-state:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-mist {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.ir-empty-state:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-plate::before {
+  transform: translateY(calc(-10px + 2 * var(--iris-lift))) scale(.8);
+}
+
+.ir-empty-state:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-plate::after {
+  transform: translateY(calc(-5px + var(--iris-lift))) scale(.9);
+}
+
+.ir-empty-state:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-mark {
+  color: var(--iris-text);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .12), 0 0 26px -2px rgb(var(--iris-mono-rgb) / .14);
+}
+
+.ir-empty-state-slot {
+  display: block;
+  width: 22px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px dashed var(--iris-rim);
+}
+
+.ir-empty-state[data-size='compact'] .ir-empty-state-plate {
+  width: 44px;
+  height: 40px;
+}
+
+.ir-empty-state[data-size='compact'] .ir-empty-state-mist {
+  inset: -20px -52px -18px;
+}
+
+.ir-empty-state[data-size='compact'] .ir-empty-state-plate::before,
+.ir-empty-state[data-size='compact'] .ir-empty-state-plate::after,
+.ir-empty-state[data-size='compact'] .ir-empty-state-mark {
+  height: 30px;
+  border-radius: var(--iris-small);
+}
+
+.ir-empty-state[data-size='compact'] .ir-empty-state-mark {
+  width: 44px;
+}
+
+.ir-empty-state[data-size='compact'] .ir-empty-state-plate::before {
+  transform: translateY(-8px) scale(.8);
+}
+
+.ir-empty-state[data-size='compact'] .ir-empty-state-plate::after {
+  transform: translateY(-4px) scale(.9);
+}
+
+.ir-empty-state[data-size='compact']:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-plate::before {
+  transform: translateY(calc(-8px + 2 * var(--iris-lift))) scale(.8);
+}
+
+.ir-empty-state[data-size='compact']:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-plate::after {
+  transform: translateY(calc(-4px + var(--iris-lift))) scale(.9);
+}
+
+[data-motion='reduced'] .ir-empty-state:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-mist {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ir-empty-state:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-mist {
+    transform: none;
+  }
+}
+
+.ir-empty-state[data-size='compact'] .ir-empty-state-slot {
+  width: 18px;
+  height: 12px;
+}
+
+.ir-empty-state-copy {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 36ch;
+  min-width: 0;
+}
+
+.ir-empty-state-title {
+  margin: 0;
+  font: 550 16px/22px var(--iris-font);
+  letter-spacing: -.018em;
+  color: var(--iris-text);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.ir-empty-state[data-size='compact'] .ir-empty-state-title {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ir-empty-state-description {
+  margin: 0;
+  font: 430 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.ir-empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (forced-colors: active) {
+  .ir-empty-state-mist {
+    display: none;
+  }
+  .ir-empty-state[data-bordered='true'],
+  .ir-empty-state-plate::before,
+  .ir-empty-state-plate::after,
+  .ir-empty-state-mark,
+  .ir-empty-state-slot {
+    border-color: CanvasText;
+  }
+}

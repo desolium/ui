@@ -1,0 +1,109 @@
+.ir-menubar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: var(--iris-surface);
+  background: linear-gradient(125deg, rgb(var(--iris-mono-rgb) / calc(.035 * var(--iris-sheen))), transparent 62%), var(--iris-layer);
+  border: 1px solid var(--iris-edge);
+  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .05);
+}
+.ir-menubar-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  font: 500 13.5px/20px var(--iris-font);
+  color: var(--iris-body);
+  transition: background-color var(--iris-fast), color var(--iris-fast), box-shadow var(--iris-fast);
+}
+.ir-menubar-trigger > span {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
+}
+.ir-menubar-trigger:enabled:is(:hover, :focus-visible) {
+  background-color: var(--iris-wash);
+  color: var(--iris-text);
+}
+.ir-menubar-trigger:enabled[data-state=open] {
+  background:
+    radial-gradient(ellipse at 50% 100%, rgb(var(--iris-mono-rgb) / calc(.11 * var(--iris-sheen))), transparent 76%),
+    var(--iris-line);
+  color: var(--iris-text);
+  box-shadow: inset 0 0 0 1px var(--iris-edge), 0 0 16px rgb(var(--iris-mono-rgb) / .08);
+}
+.ir-menubar-trigger:enabled:is([data-ir-tap], [data-ir-held]) > span {
+  scale: var(--iris-press);
+  filter: var(--iris-contact);
+  transition-duration: var(--iris-contact-time);
+}
+.ir-menubar-content {
+  max-height: var(--radix-menubar-content-available-height, calc(100dvh - 32px));
+  background: linear-gradient(135deg, rgb(var(--iris-mono-rgb) / calc(.04 * var(--iris-sheen))), transparent 55%), var(--iris-layer);
+}
+/* Release focus immediately after submenu selection or Escape so the next
+   keyboard interaction can reopen or switch menus without waiting. */
+.ir-float.ir-menubar-content[data-state=closed] {
+  animation: none;
+}
+.ir-menubar-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--iris-line);
+}
+.ir-menubar-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--iris-text);
+}
+.ir-option .ir-menubar-check svg {
+  color: currentColor;
+  stroke-width: 2.2;
+}
+.ir-menubar-sub[data-state=open] {
+  background-color: var(--iris-wash);
+  color: var(--iris-text);
+}
+.ir-menubar-sub[data-highlighted] {
+  background-color: var(--iris-line);
+}
+.ir-menubar-chevron {
+  margin-inline-start: auto;
+  flex: none;
+}
+.ir-menubar-content:dir(rtl) .ir-menubar-chevron {
+  scale: -1 1;
+}
+.ir-menubar-item[data-danger=true],
+.ir-menubar-item[data-danger=true] svg {
+  color: rgb(var(--iris-failed));
+}
+.ir-menubar-item[data-danger=true]::before {
+  background: rgb(var(--iris-failed));
+}
+.ir-menubar-item[data-danger=true]:is([data-highlighted], [data-state=open]) {
+  background-color: rgb(var(--iris-failed) / .12);
+  color: rgb(var(--iris-failed));
+}
+@media (forced-colors: active) {
+  .ir-menubar-trigger[data-state=open] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+  .ir-menubar-sep {
+    background: GrayText;
+  }
+}

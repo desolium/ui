@@ -1,0 +1,317 @@
+.ir-meter-root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  color: var(--iris-body);
+}
+
+.ir-meter-root[data-size='compact'] {
+  gap: 4px;
+}
+
+.ir-meter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.ir-meter-heading {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.ir-meter-label {
+  font: 500 14px/20px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-label {
+  font: 500 13px/18px var(--iris-font);
+}
+
+/* Status color is restricted to this labeled status indicator only. */
+.ir-meter-status {
+  --meter-tag: var(--iris-caution);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 20px;
+  font: 540 12px/16px var(--iris-font);
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  color: rgb(var(--meter-tag));
+  border: 1px solid rgb(var(--meter-tag) / .24);
+  background: rgb(var(--meter-tag) / .08);
+}
+
+.ir-meter-status[data-level='full'] {
+  --meter-tag: var(--iris-failed);
+  border-color: rgb(var(--meter-tag) / .32);
+  background: rgb(var(--meter-tag) / .12);
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-status {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.ir-meter-status svg {
+  stroke-width: 2;
+}
+
+.ir-meter-readout {
+  flex: none;
+  margin-inline-start: auto;
+  transition: color var(--iris-fast);
+}
+
+.ir-meter-root[data-status='full'] .ir-meter-readout {
+  color: var(--iris-text);
+}
+
+.ir-meter-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 16px;
+  padding: 2px;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid var(--iris-edge);
+  background: rgb(var(--iris-mono-rgb) / .065);
+  box-shadow: inset 0 1px 2px rgb(var(--iris-mono-rgb) / .05);
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-track {
+  height: 10px;
+  padding: 1px;
+  border-radius: 5px;
+}
+
+.ir-meter-segment {
+  flex: 0 1 var(--ir-meter-part, 0%);
+  height: 100%;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgb(var(--iris-mono-rgb) / .14);
+}
+
+.ir-meter-segment:not([data-empty='true']) {
+  min-width: 5px;
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-segment {
+  border-radius: 3px;
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-segment:not([data-empty='true']) {
+  min-width: 4px;
+}
+
+.ir-meter-segment[data-has-prev='true'] {
+  margin-inline-start: 2px;
+}
+
+.ir-meter-segment[data-empty='true'] {
+  flex-basis: 0%;
+  min-width: 0;
+  margin-inline-start: 0;
+  box-shadow: none;
+}
+
+.ir-meter-root[data-animated='true'] .ir-meter-segment {
+  transition:
+    flex-basis var(--iris-move) var(--iris-ease),
+    min-width var(--iris-move) var(--iris-ease),
+    margin-inline-start var(--iris-move) var(--iris-ease);
+}
+
+/* Monochrome tones paired with distinct textures so segments separate clearly in both themes. */
+.ir-meter-segment[data-pattern='0'],
+.ir-meter-swatch[data-pattern='0'] {
+  background: rgb(var(--iris-mono-rgb) / .9);
+  box-shadow: none;
+}
+
+.ir-meter-segment[data-single='true'] {
+  background: linear-gradient(90deg, rgb(var(--iris-mono-rgb) / .68), var(--iris-text));
+}
+
+.ir-meter-track:dir(rtl) .ir-meter-segment[data-single='true'] {
+  background: linear-gradient(270deg, rgb(var(--iris-mono-rgb) / .68), var(--iris-text));
+}
+
+.ir-meter-segment[data-pattern='1'],
+.ir-meter-swatch[data-pattern='1'] {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgb(var(--iris-mono-rgb) / .64) 0 2px,
+    rgb(var(--iris-mono-rgb) / .22) 2px 5px
+  );
+}
+
+.ir-meter-segment[data-pattern='2'],
+.ir-meter-swatch[data-pattern='2'] {
+  background:
+    radial-gradient(circle, rgb(var(--iris-mono-rgb) / .72) 1px, transparent 1.25px) 0 0 / 4px 4px,
+    rgb(var(--iris-mono-rgb) / .17);
+}
+
+.ir-meter-segment[data-pattern='3'],
+.ir-meter-swatch[data-pattern='3'] {
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(var(--iris-mono-rgb) / .56) 0 1.5px,
+    rgb(var(--iris-mono-rgb) / .16) 1.5px 4px
+  );
+}
+
+.ir-meter-segment[data-pattern='4'],
+.ir-meter-swatch[data-pattern='4'] {
+  background: repeating-linear-gradient(
+    45deg,
+    rgb(var(--iris-mono-rgb) / .58) 0 2.5px,
+    rgb(var(--iris-mono-rgb) / .14) 2.5px 6px
+  );
+}
+
+.ir-meter-segment[data-pattern='5'],
+.ir-meter-swatch[data-pattern='5'] {
+  background: repeating-linear-gradient(
+    0deg,
+    rgb(var(--iris-mono-rgb) / .56) 0 1.5px,
+    rgb(var(--iris-mono-rgb) / .16) 1.5px 4px
+  );
+}
+
+.ir-meter-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-legend {
+  gap: 4px 8px;
+}
+
+.ir-meter-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ir-meter-swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(var(--iris-mono-rgb) / .18);
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ir-meter-legend-label {
+  font: 460 12px/16px var(--iris-font);
+  color: var(--iris-body);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-meter-legend-value {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-legend-label,
+.ir-meter-root[data-size='compact'] .ir-meter-legend-value {
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.ir-meter-detail {
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-meter-root[data-size='compact'] .ir-meter-detail {
+  font-size: 11px;
+  line-height: 16px;
+}
+
+@media (forced-colors: active) {
+  .ir-meter-track,
+  .ir-meter-segment,
+  .ir-meter-swatch {
+    forced-color-adjust: none;
+  }
+  .ir-meter-track {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .ir-meter-segment[data-pattern='0'],
+  .ir-meter-swatch[data-pattern='0'],
+  .ir-meter-segment[data-single='true'] {
+    background: Highlight;
+  }
+  .ir-meter-segment[data-pattern='1'],
+  .ir-meter-swatch[data-pattern='1'] {
+    background: repeating-linear-gradient(-45deg, Highlight 0 2px, Canvas 2px 5px);
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  .ir-meter-segment[data-pattern='2'],
+  .ir-meter-swatch[data-pattern='2'] {
+    background:
+      radial-gradient(circle, CanvasText 1px, transparent 1.25px) 0 0 / 4px 4px,
+      Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  .ir-meter-segment[data-pattern='3'],
+  .ir-meter-swatch[data-pattern='3'] {
+    background: repeating-linear-gradient(90deg, CanvasText 0 1.5px, Canvas 1.5px 4px);
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  .ir-meter-segment[data-pattern='4'],
+  .ir-meter-swatch[data-pattern='4'] {
+    background: repeating-linear-gradient(45deg, Highlight 0 2.5px, Canvas 2.5px 6px);
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  .ir-meter-segment[data-pattern='5'],
+  .ir-meter-swatch[data-pattern='5'] {
+    background: repeating-linear-gradient(0deg, CanvasText 0 1.5px, Canvas 1.5px 4px);
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  .ir-meter-status {
+    color: CanvasText;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+}

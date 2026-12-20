@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 258" preserveAspectRatio="none"><defs>
+<filter id="crag" x="-15%" y="-60%" width="130%" height="220%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" seed="32" baseFrequency=".022 .035" numOctaves="5" result="a"/><feDisplacementMap in="SourceGraphic" in2="a" scale="26" xChannelSelector="R" yChannelSelector="G"/>
+</filter>
+<filter id="powder" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" seed="3" baseFrequency=".56" numOctaves="3" stitchTiles="stitch" result="n"/>
+<feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="2.6" intercept="-.95"/><feFuncG type="linear" slope="2.6" intercept="-.95"/><feFuncB type="linear" slope="2.6" intercept="-.95"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer><feComposite operator="arithmetic" in2="SourceGraphic" k1=".34" k2=".066" k3=".85" k4="-.016"/>
+</filter>
+<radialGradient id="haze"><stop stop-color="#e8e8e8"/><stop offset=".49" stop-color="#999"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<linearGradient id="luna" x2=".11" y2=".76"><stop stop-color="#fff"/><stop offset=".38" stop-color="#cecece"/><stop offset="1" stop-color="#808080"/></linearGradient><symbol id="range" viewBox="0 0 1040 258" preserveAspectRatio="none">
+<g filter="url(#powder)">
+<path d="M0 0H1040V258H0Z" fill="#010101"/>
+<ellipse cx="725" cy="135" rx="563" ry="172" fill="url(#haze)" opacity=".49"/>
+<circle cx="726" cy="119" r="79.5" fill="url(#luna)"/>
+<g filter="url(#crag)">
+<path d="M0 201 324 132 394 136 476 105 498 119 539 123 560 116 617 135 669 123 731 130 846 77 932 119 986 96 1070 135V270H0Z" fill="#666"/>
+<path d="M0 231 239 166 414 108 568 162 616 169 734 135 837 104 856 116 939 70 995 86 1060 121V290H0Z" fill="#363636"/>
+<path d="M0 238 291 156 365 165 427 142 482 154 561 122 632 145 745 168 814 161 982 175 1070 111V300H0Z" fill="#191919"/>
+<path d="M0 249 388 162 554 187 674 177 804 134 873 124 934 96 1004 97 1060 110V300H0Z" fill="#0c0c0c"/>
+</g>
+<ellipse cx="656" cy="137" rx="479" ry="54" fill="url(#haze)" opacity=".58" transform="rotate(4 656 137)"/>
+<ellipse cx="776" cy="135" rx="242" ry="34" fill="url(#haze)" opacity=".43" transform="rotate(-12 776 135)"/>
+<g filter="url(#crag)">
+<path d="M0 251 375 126 461 153 492 151 701 188 879 172 1030 104 1070 128V300H0Z" fill="#090909"/>
+<path d="M100 290 419 215 654 195 856 135 964 126 1060 70V285Z" fill="#030303"/>
+</g></g>
+</symbol></defs><use href="#range"/></svg>

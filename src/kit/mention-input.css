@@ -1,0 +1,271 @@
+.ir-mention-input {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-mention-input-label {
+  justify-self: start;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--iris-body);
+  overflow-wrap: anywhere;
+}
+
+.ir-mention-input[data-disabled] .ir-mention-input-label {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-mention-input-box {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--iris-rim);
+  border-radius: var(--iris-control);
+  background: var(--iris-layer);
+  color: var(--iris-text);
+  cursor: text;
+  transition:
+    border-color var(--iris-fast),
+    box-shadow var(--iris-fast) var(--iris-ease),
+    background-color var(--iris-fast);
+}
+
+.ir-mention-input-box[data-size="small"]:not([data-multiline]) {
+  height: 32px;
+}
+
+.ir-mention-input-box[data-multiline] {
+  height: auto;
+  min-height: 84px;
+}
+
+.ir-mention-input-box:not([data-disabled]):hover {
+  border-color: rgb(var(--iris-mono-rgb) / .32);
+}
+
+.ir-mention-input-box:not([data-disabled]):is(:focus-within, [data-open]) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-mention-input-box[data-error] {
+  border-style: dashed;
+  border-color: var(--iris-muted);
+}
+
+.ir-mention-input-box[data-error]:not([data-disabled]):is(:hover, :focus-within, [data-open]) {
+  border-color: var(--iris-body);
+}
+
+.ir-mention-input-box[data-disabled] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ir-mention-input-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.ir-mention-input-mirror,
+.ir-mention-input-control {
+  font: 440 14px/20px var(--iris-font);
+  letter-spacing: -.012em;
+  tab-size: 2;
+}
+
+.ir-mention-input-box[data-size="small"]:not([data-multiline]) :is(.ir-mention-input-mirror, .ir-mention-input-control) {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ir-mention-input-mirror {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: transparent;
+  overflow: hidden;
+  padding: 9px 11px;
+  white-space: pre;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ir-mention-input-box[data-size="small"]:not([data-multiline]) .ir-mention-input-mirror {
+  padding: 6px 10px;
+}
+
+.ir-mention-input-mirror[data-multiline] {
+  padding: 9px 11px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.ir-mention-input-mark {
+  background: var(--iris-wash);
+  box-shadow: inset 0 0 0 1px var(--iris-line);
+  border-radius: 4px;
+  color: transparent;
+}
+
+.ir-mention-input-control {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--iris-text);
+  caret-color: currentColor;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ir-mention-input-single {
+  height: 100%;
+  padding: 9px 11px;
+}
+
+.ir-mention-input-box[data-size="small"]:not([data-multiline]) .ir-mention-input-single {
+  padding: 6px 10px;
+}
+
+.ir-mention-input-textarea {
+  min-height: 82px;
+  padding: 9px 11px;
+  resize: vertical;
+  overflow: auto;
+}
+
+.ir-mention-input-control::placeholder {
+  color: var(--iris-dim);
+  opacity: 1;
+}
+
+.ir-mention-input-control:disabled {
+  cursor: not-allowed;
+  resize: none;
+}
+
+.ir-mention-input-popover {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  width: min(max(248px, var(--radix-popover-trigger-width)), calc(100vw - 32px));
+  max-height: min(272px, var(--radix-popover-content-available-height));
+}
+
+.ir-mention-input-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--iris-line);
+  color: var(--iris-muted);
+  font: 500 12px/16px var(--iris-font);
+}
+
+.ir-mention-input-pop-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-mention-input-pop-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.ir-mention-input-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 4px;
+}
+
+.ir-mention-input-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--iris-muted);
+}
+
+.ir-mention-input-option {
+  height: auto;
+  min-height: 36px;
+  padding: 6px 8px;
+  gap: 8px;
+}
+
+.ir-mention-input-option-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-mention-input-option-label {
+  font: 480 13.5px/18px var(--iris-font);
+}
+
+.ir-mention-input-option-detail {
+  color: var(--iris-muted);
+  font: 430 12px/16px var(--iris-font);
+}
+
+.ir-mention-input-option-token {
+  flex: none;
+  color: var(--iris-dim);
+  font: 500 11.5px/16px var(--iris-figures);
+  letter-spacing: 0;
+}
+
+.ir-mention-input-option[data-highlighted] .ir-mention-input-option-token {
+  color: var(--iris-muted);
+}
+
+.ir-mention-input-note[data-error] {
+  color: var(--iris-body);
+}
+
+@media (forced-colors: none) {
+  .ir-mention-input-control:is(:focus, :focus-visible) {
+    outline: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ir-mention-input-box:is(:focus-within, [data-open]) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .ir-mention-input-mark {
+    background: transparent;
+    box-shadow: none;
+    outline: 1px solid Highlight;
+  }
+}

@@ -1,0 +1,155 @@
+.stage {
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sample {position: relative; width: 100%; max-width: 312px; min-width: 0}
+.cluster {display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap}
+.stack {display: grid; gap: 12px}
+.check-stack {width: max-content; margin: auto; gap: 6px}
+.check-stack > label:not(:first-child) {margin-left: 24px}
+.sample .ir-crumbs ol {justify-content: center}
+.section-heading, .filters, .page-title {display: flex; align-items: center; gap: 12px}
+.section-heading {justify-content: space-between; margin-bottom: 24px}
+.library {max-width: 1280px; margin-inline: auto}
+.page-title {font-size: clamp(32px, 3vw, 40px); font-weight: 535; letter-spacing: -.045em; line-height: 1.15}
+.page-title span {
+  font: 500 13px/24px var(--iris-mono);
+  color: var(--iris-muted);
+  background: var(--iris-layer);
+  padding-inline: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--iris-line);
+  letter-spacing: -.02em;
+}
+.find-components {width: 252px}
+.find-components .ir-select {display: none}
+.filters {gap: 4px; flex-wrap: wrap; margin-bottom: 24px}
+.filters button, .saved-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  height: 36px;
+  font-weight: 480;
+  font-size: 13px;
+  border-radius: var(--iris-control);
+  color: var(--iris-muted);
+}
+.filters button[aria-pressed=false]:is(:hover,:focus-visible), .saved-link:hover {background: var(--iris-wash); color: var(--iris-body)}
+.filters button[aria-pressed=true] {color: var(--iris-text)}
+.saved-link {margin-left: auto; padding-inline: 8px; transition: color var(--iris-fast), background var(--iris-fast)}
+.empty {
+  min-height: 320px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  border-radius: var(--iris-preview);
+  border: 1px dashed var(--iris-edge);
+  color: var(--iris-muted);
+}
+.empty h2 {font-weight: 500; font-size: 18px}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 16px;
+  container-type: inline-size;
+  container-name: gallery;
+}
+.tile {
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 208px;
+  contain-intrinsic-block-size: auto 208px;
+  border-radius: var(--iris-preview);
+  box-shadow: inset 0 1px 0 #ffffff06;
+  border: 1px solid var(--iris-line);
+  background: radial-gradient(100% 165% at 50% 160%, rgb(var(--iris-mono-rgb) / calc(.037 * var(--iris-sheen))), transparent 80%), var(--iris-panel);
+  transition: border-color var(--iris-fast);
+}
+.tile:is(:hover,:focus-within) {border-color: var(--iris-rim)}
+.tile > header {grid-area: 1/1; height: 42px; padding: 10px 16px 0}
+.tile header :is(h2,h3) {height: 100%; font-size: 14px; letter-spacing: -.014em; font-weight: 500}
+.tile header a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--iris-body);
+  height: 100%;
+}
+.tile header a svg {
+  color: var(--iris-dim);
+  transition: transform var(--iris-move) var(--iris-spring), color var(--iris-fast);
+}
+.tile header a:is(:focus-visible,:hover) svg {transform: translate(2px,-2px); color: var(--iris-text)}
+.tile header a::after {content: ''; position: absolute; inset: 0; border-radius: var(--iris-preview)}
+.tile header a:focus-visible {outline: none}
+.tile header a:focus-visible::after {outline: 1px solid var(--iris-focus-edge); outline-offset: -1px; box-shadow: var(--iris-focus-halo)}
+.tile header a svg {margin-left: auto}
+.new-mark {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--iris-line);
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+  font: 500 11px/18px var(--iris-font);
+  letter-spacing: 0;
+}
+.group-title {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 24px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 540;
+  letter-spacing: -.026em;
+}
+.group-title:first-child {margin-top: 0}
+.group-title span {font: 500 12px/16px var(--iris-mono); color: var(--iris-muted); letter-spacing: 0}
+.demo-error {display: grid; justify-items: center; gap: 8px; color: var(--iris-muted); font-size: 13px}
+.demo-error button {height: 32px; padding-inline: 12px; border-radius: var(--iris-small); color: var(--iris-text); background: var(--iris-raised); border: 1px solid var(--iris-edge)}
+.tile-actions {position: absolute; right: 40px; top: 10px; display: flex; gap: 2px}
+.tile-actions .icon-action {opacity: 0}
+.tile-actions .icon-action[aria-pressed=true], .tile:is(:hover,:focus-within) .icon-action {opacity: 1}
+/* The title, the demo and the tile edge keep the same 16 px between them. */
+.tile .stage {grid-area: 1/1; padding: 52px 16px 16px}
+/* Opening a menu restyles the whole document. Leave previews outside the window
+   out of that work once their real heights are known. */
+.gallery[data-settled] .tile {content-visibility: auto; overflow-clip-margin: 24px}
+/* The tile in use may reach outside its box: a focus halo, a drag shield. */
+.gallery[data-settled] .tile:is(:hover, :focus-within) {content-visibility: visible}
+@media (hover: none) {
+  .tile-actions .icon-action {opacity: 1}
+}
+@container (max-width: 898px) {
+  .library .gallery {grid-template-columns: repeat(2, minmax(0,1fr))}
+}
+@container (max-width: 625px) {
+  .library .section-heading {flex-wrap: wrap; gap: 20px 8px; margin-bottom: 16px}
+  .find-components {width: 100%; display: grid; grid-template-columns: minmax(0,1fr) 128px; gap: 8px}
+  .find-components .ir-select {display: flex; gap: 4px; padding-inline: 10px; font-size: 13px}
+  .find-components .ir-search {padding-inline: 10px; font-size: 13px}
+  .filters {display: none}
+  .library .gallery {grid-template-columns: minmax(0,1fr)}
+  .saved-link {padding-inline: 0}
+}
+@container (max-width: 380px) {
+  .find-components {grid-template-columns: minmax(0,1fr) 116px}
+  .find-components .ir-key {display: none}
+  .find-components .ir-search {gap: 4px; padding-inline: 8px}
+  .page-title {font-size: 29px; gap: 8px}
+}
+@media (max-width: 1068px) {
+  .featured .gallery {grid-template-columns: repeat(2, minmax(0,1fr))}
+}
+@media (max-width: 700px) {
+  .featured .gallery {grid-template-columns: minmax(0,1fr)}
+}

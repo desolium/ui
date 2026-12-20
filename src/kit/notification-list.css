@@ -1,0 +1,355 @@
+.ir-notification-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--iris-edge);
+  border-radius: var(--iris-surface);
+  background: var(--iris-layer);
+  transition: border-color var(--iris-fast) var(--iris-ease), box-shadow var(--iris-fast) var(--iris-ease);
+}
+
+/* Focus on the scrollable container glows along the card's single outer edge. */
+.ir-notification-list:has(> .ir-notification-list-scroll:focus-visible) {
+  border-color: var(--iris-focus-edge);
+  box-shadow: var(--iris-focus-halo);
+}
+
+.ir-notification-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding-block: 4px;
+  padding-inline: 16px 8px;
+  border-bottom: 1px solid var(--iris-line);
+  border-radius: calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px) 0 0;
+  background:
+    radial-gradient(64% 120% at 14% 0%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.022 * var(--iris-sheen))), transparent);
+}
+
+.ir-notification-list-head:dir(rtl) {
+  background:
+    radial-gradient(64% 120% at 86% 0%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
+    linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.022 * var(--iris-sheen))), transparent);
+}
+
+.ir-notification-list-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-notification-list-title {
+  font: 550 13px/18px var(--iris-font);
+  color: var(--iris-text);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ir-notification-list-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 20px;
+  border: 1px solid var(--iris-line);
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+  font: 540 11px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  transition:
+    color var(--iris-fast),
+    border-color var(--iris-fast),
+    background-color var(--iris-fast),
+    box-shadow var(--iris-fast);
+}
+
+.ir-notification-list-count[data-unread='true'] {
+  color: var(--iris-text);
+  border-color: var(--iris-rim);
+  background: var(--iris-raised);
+  box-shadow: 0 0 14px rgb(var(--iris-mono-rgb) / .1);
+}
+
+.ir-notification-list-read-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-height: 28px;
+  padding-inline: 8px;
+  border-radius: var(--iris-small);
+  font: 500 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  white-space: nowrap;
+  transition: color var(--iris-fast), background-color var(--iris-fast);
+}
+
+.ir-notification-list-read-all:enabled:is(:hover, :focus-visible) {
+  color: var(--iris-text);
+  background: var(--iris-wash);
+}
+
+.ir-notification-list-scroll {
+  max-height: 180px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
+}
+
+.iris .ir-notification-list-scroll[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ir-notification-list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ir-notification-list-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--iris-fast) var(--iris-ease),
+    opacity var(--iris-fast) var(--iris-ease);
+}
+
+.ir-notification-list-row[data-closing='true'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ir-notification-list-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.ir-notification-list-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  transition:
+    background-color var(--iris-fast),
+    filter var(--iris-fast) var(--iris-ease),
+    transform var(--iris-fast) var(--iris-ease);
+}
+
+.ir-notification-list-row[data-unread='true'] .ir-notification-list-item {
+  background: radial-gradient(60% 150% at 10% 50%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%);
+}
+
+.ir-notification-list-row[data-unread='true'] .ir-notification-list-item:dir(rtl) {
+  background: radial-gradient(60% 150% at 90% 50%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%);
+}
+
+.ir-notification-list-row[data-closing='true'] .ir-notification-list-item {
+  filter: blur(4px);
+  transform: translateY(-4px) scale(.98);
+}
+
+.ir-notification-list-row + .ir-notification-list-row .ir-notification-list-item {
+  border-top: 1px solid var(--iris-line);
+}
+
+.ir-notification-list-item:hover,
+.ir-notification-list-item:has(.ir-notification-list-trigger:not([data-ir-pointer]):focus-visible) {
+  background:
+    radial-gradient(84% 150% at 22% 50%, rgb(var(--iris-mono-rgb) / calc(.07 * var(--iris-sheen))), transparent 74%),
+    var(--iris-wash);
+}
+
+.ir-notification-list-item:dir(rtl):hover,
+.ir-notification-list-item:dir(rtl):has(.ir-notification-list-trigger:not([data-ir-pointer]):focus-visible) {
+  background:
+    radial-gradient(84% 150% at 78% 50%, rgb(var(--iris-mono-rgb) / calc(.07 * var(--iris-sheen))), transparent 74%),
+    var(--iris-wash);
+}
+
+.ir-notification-list-trigger {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  padding: 8px;
+  border-radius: var(--iris-small);
+}
+
+.ir-notification-list-trigger[data-static='true'] {
+  cursor: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ir-notification-list-trigger:not([data-ir-pointer]):focus-visible {
+  outline: 1px solid var(--iris-focus-edge);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+.ir-notification-list-body {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ir-notification-list-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+.ir-notification-list-row[data-unread='true'] .ir-notification-list-dot {
+  background: var(--iris-text);
+  box-shadow: 0 0 8px 1px rgb(var(--iris-mono-rgb) / .42);
+}
+
+.ir-notification-list-dot[data-dissolving='true'] {
+  animation-name: ir-dot-dissolve;
+  animation-timing-function: var(--iris-ease);
+  animation-fill-mode: both;
+}
+
+@keyframes ir-dot-dissolve {
+  0% {
+    background: var(--iris-text);
+    box-shadow: 0 0 8px 1px rgb(var(--iris-mono-rgb) / .42);
+    transform: scale(1);
+    filter: blur(0px);
+    opacity: 1;
+  }
+  38% {
+    background: var(--iris-text);
+    box-shadow: 0 0 12px 3px rgb(var(--iris-mono-rgb) / .48);
+    transform: scale(1.45);
+    filter: blur(1.5px);
+    opacity: .72;
+  }
+  100% {
+    background: var(--iris-text);
+    box-shadow: 0 0 14px 4px rgb(var(--iris-mono-rgb) / 0);
+    transform: scale(2.1);
+    filter: blur(3.5px);
+    opacity: 0;
+  }
+}
+
+.ir-notification-list-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--iris-small);
+  border: 1px solid var(--iris-line);
+  background: var(--iris-wash);
+  color: var(--iris-muted);
+  transition: color var(--iris-fast), border-color var(--iris-fast), box-shadow var(--iris-fast);
+}
+
+.ir-notification-list-row[data-unread='true'] .ir-notification-list-icon:not([data-tone]) {
+  color: var(--iris-text);
+}
+
+.ir-notification-list-row[data-unread='true'] .ir-notification-list-icon {
+  border-color: var(--iris-edge);
+  box-shadow: 0 0 12px -2px rgb(var(--iris-mono-rgb) / .14);
+}
+
+.ir-notification-list-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-notification-list-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ir-notification-list-name {
+  font: 460 13px/18px var(--iris-font);
+  color: var(--iris-body);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: color var(--iris-fast);
+}
+
+.ir-notification-list-row[data-unread='true'] .ir-notification-list-name {
+  font-weight: 550;
+  color: var(--iris-text);
+}
+
+.ir-notification-list-time {
+  flex: none;
+  font: 500 12px/16px var(--iris-figures);
+  font-variant-numeric: tabular-nums;
+  color: var(--iris-dim);
+  white-space: nowrap;
+}
+
+.ir-notification-list-desc {
+  font: 430 12px/16px var(--iris-font);
+  color: var(--iris-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ir-notification-list-dismiss {
+  flex: none;
+  align-self: center;
+}
+
+.ir-notification-list-empty {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 144px;
+  padding: 24px 16px;
+  font: 430 13px/18px var(--iris-font);
+  color: var(--iris-muted);
+  background: radial-gradient(66% 72% at 50% 44%, rgb(var(--iris-mono-rgb) / calc(.048 * var(--iris-sheen))), transparent 72%);
+}
+
+.ir-notification-list-empty[data-entered='true'] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
+@media (forced-colors: active) {
+  .iris .ir-notification-list-scroll[tabindex]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  .ir-notification-list-row[data-unread='true'] .ir-notification-list-dot {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
