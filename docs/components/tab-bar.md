@@ -24,15 +24,14 @@ export function Example() {
   const current = items.find((item) => item.id === active)
 
   function handleClose(id: string) {
-    setItems((prev) => {
-      const idx = prev.findIndex((item) => item.id === id)
-      const next = prev.filter((item) => item.id !== id)
-      if (id === active && next.length > 0) {
-        const fallback = next[Math.min(idx, next.length - 1)]
-        setActive(fallback.id)
-      }
-      return next
-    })
+    const idx = items.findIndex((item) => item.id === id)
+    if (idx < 0) return
+    const next = items.filter((item) => item.id !== id)
+    setItems(next)
+    if (id === active) {
+      const fallback = next[Math.min(idx, next.length - 1)]
+      setActive(fallback?.id ?? '')
+    }
   }
 
   function handleAdd() {

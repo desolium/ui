@@ -22,6 +22,8 @@
 
 .ir-tour-ring {
   position: fixed;
+  top: 0;
+  left: 0;
   box-sizing: border-box;
   border: 1.5px solid var(--ir-tour-ring);
   box-shadow:
@@ -30,20 +32,17 @@
     inset 0 0 14px var(--ir-tour-inner),
     0 0 0 100vmax var(--ir-tour-dim);
   pointer-events: none;
-  transition: opacity var(--iris-enter) var(--iris-ease), filter var(--iris-enter) var(--iris-ease);
+  transition: opacity var(--iris-enter) var(--iris-ease);
 }
 
 @starting-style {
   .ir-tour-ring {
     opacity: 0;
-    filter: blur(4px);
   }
 }
 
 .ir-tour-ring[data-glide=true] {
-  transition: top var(--iris-move) var(--iris-ease), left var(--iris-move) var(--iris-ease),
-    width var(--iris-move) var(--iris-ease), height var(--iris-move) var(--iris-ease),
-    border-radius var(--iris-move) var(--iris-ease);
+  transition: transform var(--iris-move) var(--iris-ease);
 }
 
 .ir-tour-ring[data-sync=instant] {

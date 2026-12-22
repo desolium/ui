@@ -1,4 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react'
+import { flushSync } from 'react-dom'
 import * as P from 'radix-ui/popover'
 import { Command } from 'cmdk'
 import ChevronsUpDown from 'lucide-react/icons/chevrons-up-down'
@@ -51,7 +62,7 @@ function initialsFor(name: string) {
   )
 }
 
-function PersonAvatar({
+const PersonAvatar = memo(function PersonAvatar({
   name,
   avatar,
   size = 'sm',
@@ -63,6 +74,7 @@ function PersonAvatar({
   const [failed, setFailed] = useState('')
   const imgRef = useRef<HTMLImageElement>(null)
   const showImage = Boolean(avatar && failed !== avatar)
+  const initials = useMemo(() => initialsFor(name), [name])
 
   useEffect(() => {
     const img = imgRef.current
@@ -74,9 +86,152 @@ function PersonAvatar({
       {showImage ? (
         <img ref={imgRef} src={avatar} alt="" onError={() => setFailed(avatar!)} />
       ) : (
-        initialsFor(name)
+        initials
       )}
     </span>
+  )
+})
+
+const PersonRow = memo(function PersonRow({
+  person,
+  checked,
+  disabled,
+  onSelect,
+}: {
+  person: PersonOption
+  checked: boolean
+  disabled: boolean
+  onSelect: (value: string) => void
+}) {
+  const keywords = useMemo(
+    () => (person.detail ? [person.name, person.detail] : [person.name]),
+    [person.name, person.detail]
+  )
+  const handleSelect = useCallback(() => onSelect(person.value), [onSelect, person.value])
+
+  return (
+    <Command.Item
+      {...pressFeedback}
+      className="ir-option ir-person-picker-option"
+      value={person.value}
+      keywords={keywords}
+      data-person={person.value}
+      data-chosen={checked ? 'true' : undefined}
+      disabled={disabled}
+      onSelect={handleSelect}
+    >
+      <PersonAvatar name={person.name} avatar={person.avatar} size="md" />
+      <span className="ir-person-picker-info">
+        <span className="ir-person-picker-name">
+          {person.name}
+          {checked && <span className="ir-sr">, assigned</span>}
+        </span>
+        {person.detail && <span className="ir-person-picker-detail">{person.detail}</span>}
+      </span>
+      {checked && (
+        <span className="ir-person-picker-check" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+            <path
+              pathLength="1"
+              d="M3 7.75 6.1 10.85 12 4.5"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      )}
+    </Command.Item>
+  )
+})
+
+function PersonPickerPanel({
+  label,
+  people,
+  selectedSet,
+  selectedCount,
+  multiple,
+  limit,
+  effectiveLimit,
+  atMax,
+  session,
+  commandRef,
+  inputRef,
+  onSelectPerson,
+  onInputKeyDown,
+  onUnassign,
+}: {
+  label: string
+  people: readonly PersonOption[]
+  selectedSet: ReadonlySet<string>
+  selectedCount: number
+  multiple: boolean
+  limit: number | undefined
+  effectiveLimit: number | undefined
+  atMax: boolean
+  session: number
+  commandRef: RefObject<HTMLDivElement | null>
+  inputRef: RefObject<HTMLInputElement | null>
+  onSelectPerson: (value: string) => void
+  onInputKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
+  onUnassign: () => void
+}) {
+  return (
+    <>
+      <Command key={session} ref={commandRef} className="ir-person-picker-command" label={label} loop>
+        <div
+          className="ir-query ir-person-picker-query"
+          {...pressFeedback}
+          onClick={() => inputRef.current?.focus()}
+        >
+          <Search size={16} aria-hidden="true" />
+          <Command.Input
+            ref={inputRef}
+            placeholder="Search people…"
+            onKeyDown={onInputKeyDown}
+          />
+        </div>
+        <Command.List
+          className="ir-person-picker-list"
+          label={label}
+          aria-multiselectable={multiple || undefined}
+        >
+          <Command.Empty className="ir-person-picker-empty">No matching people</Command.Empty>
+          {people.map((person) => {
+            const checked = selectedSet.has(person.value)
+            const itemDisabled =
+              Boolean(person.disabled) ||
+              (multiple && atMax && !checked) ||
+              (!multiple && effectiveLimit === 0 && !checked)
+            return (
+              <PersonRow
+                key={person.value}
+                person={person}
+                checked={checked}
+                disabled={itemDisabled}
+                onSelect={onSelectPerson}
+              />
+            )
+          })}
+        </Command.List>
+      </Command>
+      {/* Keep Unassign outside Command so Enter on Unassign never activates a list item. */}
+      <div className="ir-person-picker-footer" data-single={!multiple ? '' : undefined}>
+        {multiple && (
+          <span className="ir-value ir-person-picker-count" role="status">
+            {limit != null ? `${selectedCount}/${limit}` : selectedCount} assigned
+          </span>
+        )}
+        <ActionKey
+          className="ir-person-picker-unassign"
+          disabled={selectedCount === 0}
+          onClick={onUnassign}
+        >
+          {!multiple && <UserX size={14} aria-hidden="true" />}
+          Unassign
+        </ActionKey>
+      </div>
+    </>
   )
 }
 
@@ -92,7 +247,7 @@ export function PersonPicker({
 }: PersonPickerProps) {
   const [raw, set] = useValue<string[]>(props, [])
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const [session, setSession] = useState(0)
   const [changed, setChanged] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const commandRef = useRef<HTMLDivElement>(null)
@@ -103,49 +258,63 @@ export function PersonPicker({
   useEffect(() => {
     if (disabled && open) {
       setOpen(false)
-      setQuery('')
     }
   }, [disabled, open])
 
-  const byValue = new Map(people.map((person) => [person.value, person]))
+  const byValue = useMemo(() => {
+    const map = new Map<string, PersonOption>()
+    for (const person of people) map.set(person.value, person)
+    return map
+  }, [people])
+
   const limit = max != null && Number.isFinite(max) ? Math.max(0, Math.floor(max)) : undefined
   const effectiveLimit = multiple ? limit : limit != null ? Math.min(1, limit) : 1
 
-  const selected: string[] = []
-  const chosen: PersonOption[] = []
-  for (const item of raw) {
-    const person = byValue.get(item)
-    if (!person || selected.includes(item)) continue
-    if (effectiveLimit != null && selected.length >= effectiveLimit) break
-    selected.push(item)
-    chosen.push(person)
-  }
+  const { selected, selectedSet, chosen } = useMemo(() => {
+    const values: string[] = []
+    const setIds = new Set<string>()
+    const items: PersonOption[] = []
+    for (const item of raw) {
+      const person = byValue.get(item)
+      if (!person || setIds.has(item)) continue
+      if (effectiveLimit != null && values.length >= effectiveLimit) break
+      setIds.add(item)
+      values.push(item)
+      items.push(person)
+    }
+    return { selected: values, selectedSet: setIds, chosen: items }
+  }, [raw, byValue, effectiveLimit])
 
   const atMax = effectiveLimit != null && selected.length >= effectiveLimit
   const isOpen = open && !disabled
 
   function onOpenChange(next: boolean) {
     if (disabled && next) return
-    if (next) usedPointerRef.current = false
+    if (next) {
+      usedPointerRef.current = false
+      setSession((s) => s + 1)
+    }
     setOpen(next)
-    if (!next) setQuery('')
   }
 
   function closeToTrigger() {
     returnFocusRef.current = true
+    flushSync(() => {
+      onOpenChange(false)
+    })
     if (triggerRef.current) {
       if (usedPointerRef.current) fromPointer(triggerRef.current)
       triggerRef.current.focus()
     }
-    onOpenChange(false)
   }
 
-  function selectPerson(personValue: string) {
+  const selectPersonRef = useRef<(personValue: string) => void>(() => {})
+  selectPersonRef.current = (personValue: string) => {
     const person = byValue.get(personValue)
     if (disabled || !person || person.disabled) return
     setChanged(true)
     if (!multiple) {
-      if (selected.includes(personValue)) {
+      if (selectedSet.has(personValue)) {
         set([])
       } else if (effectiveLimit === undefined || effectiveLimit > 0) {
         set([personValue])
@@ -153,7 +322,7 @@ export function PersonPicker({
       closeToTrigger()
       return
     }
-    if (selected.includes(personValue)) {
+    if (selectedSet.has(personValue)) {
       set(selected.filter((entry) => entry !== personValue))
     } else if (!atMax) {
       set([...selected, personValue])
@@ -161,7 +330,12 @@ export function PersonPicker({
     inputRef.current?.focus({ preventScroll: true })
   }
 
-  function unassign() {
+  const handleSelectPerson = useCallback((personValue: string) => {
+    selectPersonRef.current(personValue)
+  }, [])
+
+  const unassignRef = useRef<() => void>(() => {})
+  unassignRef.current = () => {
     if (disabled || selected.length === 0) return
     setChanged(true)
     set([])
@@ -172,10 +346,16 @@ export function PersonPicker({
     }
   }
 
-  function onInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  const handleUnassign = useCallback(() => {
+    unassignRef.current()
+  }, [])
+
+  const inputKeyDownRef = useRef<(event: KeyboardEvent<HTMLInputElement>) => void>(() => {})
+  inputKeyDownRef.current = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.altKey || event.ctrlKey || event.metaKey) return
-    if (multiple && event.key === ' ' && !query) {
+    const hasQuery = event.currentTarget.value.length > 0
+    if (multiple && event.key === ' ' && !hasQuery) {
       event.preventDefault()
       const active = commandRef.current?.querySelector<HTMLElement>(
         '[cmdk-item][data-selected="true"]:not([aria-disabled="true"])'
@@ -183,14 +363,18 @@ export function PersonPicker({
       const personValue = active?.dataset.person
       if (personValue !== undefined) {
         if (active) pulse(active)
-        selectPerson(personValue)
+        selectPersonRef.current(personValue)
       }
-    } else if (event.key === 'Backspace' && !query && selected.length > 0) {
+    } else if (event.key === 'Backspace' && !hasQuery && selected.length > 0) {
       event.preventDefault()
       setChanged(true)
       set(selected.slice(0, -1))
     }
   }
+
+  const handleInputKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
+    inputKeyDownRef.current(event)
+  }, [])
 
   const visibleAvatars = chosen.slice(0, 3)
   const overflow = chosen.length - visibleAvatars.length
@@ -315,92 +499,22 @@ export function PersonPicker({
               preserveNewFocus(event)
             }}
           >
-            <Command ref={commandRef} className="ir-person-picker-command" label={label} loop>
-              <div
-                className="ir-query ir-person-picker-query"
-                {...pressFeedback}
-                onClick={() => inputRef.current?.focus()}
-              >
-                <Search size={16} aria-hidden="true" />
-                <Command.Input
-                  ref={inputRef}
-                  value={query}
-                  onValueChange={setQuery}
-                  placeholder="Search people…"
-                  onKeyDown={onInputKeyDown}
-                />
-              </div>
-              <Command.List
-                className="ir-person-picker-list"
-                label={label}
-                aria-multiselectable={multiple || undefined}
-              >
-                <Command.Empty className="ir-person-picker-empty">No matching people</Command.Empty>
-                {people.map((person) => {
-                  const checked = selected.includes(person.value)
-                  const itemDisabled =
-                    Boolean(person.disabled) ||
-                    (multiple && atMax && !checked) ||
-                    (!multiple && effectiveLimit === 0 && !checked)
-                  return (
-                    <Command.Item
-                      key={person.value}
-                      {...pressFeedback}
-                      className="ir-option ir-person-picker-option"
-                      value={person.value}
-                      keywords={person.detail ? [person.name, person.detail] : [person.name]}
-                      data-person={person.value}
-                      data-chosen={checked ? 'true' : undefined}
-                      disabled={itemDisabled}
-                      onSelect={() => selectPerson(person.value)}
-                    >
-                      <PersonAvatar name={person.name} avatar={person.avatar} size="md" />
-                      <span className="ir-person-picker-info">
-                        <span className="ir-person-picker-name">
-                          {person.name}
-                          {checked && <span className="ir-sr">, assigned</span>}
-                        </span>
-                        {person.detail && (
-                          <span className="ir-person-picker-detail">{person.detail}</span>
-                        )}
-                      </span>
-                      {checked && (
-                        <span className="ir-person-picker-check" aria-hidden="true">
-                          <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-                            <path
-                              pathLength="1"
-                              d="M3 7.75 6.1 10.85 12 4.5"
-                              stroke="currentColor"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </span>
-                      )}
-                    </Command.Item>
-                  )
-                })}
-              </Command.List>
-            </Command>
-            {/* Keep Unassign outside Command so Enter on Unassign never activates a list item. */}
-            <div className="ir-person-picker-footer" data-single={!multiple ? '' : undefined}>
-              {multiple && (
-                <span
-                  className="ir-value ir-person-picker-count"
-                  role="status"
-                >
-                  {limit != null ? `${selected.length}/${limit}` : selected.length} assigned
-                </span>
-              )}
-              <ActionKey
-                className="ir-person-picker-unassign"
-                disabled={selected.length === 0}
-                onClick={unassign}
-              >
-                {!multiple && <UserX size={14} aria-hidden="true" />}
-                Unassign
-              </ActionKey>
-            </div>
+            <PersonPickerPanel
+              label={label}
+              people={people}
+              selectedSet={selectedSet}
+              selectedCount={selected.length}
+              multiple={multiple}
+              limit={limit}
+              effectiveLimit={effectiveLimit}
+              atMax={atMax}
+              session={session}
+              commandRef={commandRef}
+              inputRef={inputRef}
+              onSelectPerson={handleSelectPerson}
+              onInputKeyDown={handleInputKeyDown}
+              onUnassign={handleUnassign}
+            />
           </P.Content>
         </P.Portal>
       </P.Root>

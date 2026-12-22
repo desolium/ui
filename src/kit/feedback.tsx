@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -14,10 +15,18 @@ import { pressFeedback } from './press'
 import { respond } from './respond'
 import { holdSelection, type ControlSize } from './shared'
 
+let reducedMotionQuery: MediaQueryList | null | undefined
+
 function prefersReducedMotion(element: HTMLElement | null) {
   if (typeof window === 'undefined') return true
   if (element?.closest('[data-motion="reduced"]')) return true
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reducedMotionQuery === undefined) {
+    reducedMotionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null
+  }
+  return reducedMotionQuery?.matches ?? false
 }
 
 function BuildMark({ size }: { size: number }) {
@@ -175,6 +184,7 @@ interface SwipeState {
   lastT: number
   vx: number
   width: number
+  dx: number
   locked: boolean
 }
 
@@ -191,8 +201,6 @@ export function Toast({
   const [hover, setHover] = useState(false)
   const [focus, setFocus] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const [dragX, setDragX] = useState(0)
-  const [dragWidth, setDragWidth] = useState(352)
   const [swipeExit, setSwipeExit] = useState<number | null>(null)
   const [visible, setVisible] = useState(open)
   const [notice, setNotice] = useState({
@@ -240,24 +248,61 @@ export function Toast({
   const remaining = useRef(duration)
   const prevNotice = useRef({ open, title, description })
   const swipe = useRef<SwipeState | null>(null)
+  const dragRaf = useRef(0)
 
   const hasTimer = Number.isFinite(duration) && duration > 0
   const paused = hover || focus || dragging
+
+  function stopDragFrame() {
+    if (dragRaf.current) {
+      window.cancelAnimationFrame(dragRaf.current)
+      dragRaf.current = 0
+    }
+  }
+
+  function paintDrag(dx: number, width: number) {
+    const el = root.current
+    if (!el) return
+    el.style.setProperty('--toast-x', `${dx}px`)
+    el.style.setProperty('--toast-opacity', String(Math.max(0.28, 1 - Math.abs(dx) / (width * 1.15))))
+  }
+
+  function clearDragStyle() {
+    const el = root.current
+    if (!el) return
+    el.style.removeProperty('--toast-x')
+    el.style.removeProperty('--toast-opacity')
+  }
 
   useEffect(() => {
     dismiss.current = onDismiss
   }, [onDismiss])
 
+  useLayoutEffect(() => {
+    if (dragging) return
+    const el = root.current
+    if (!el) return
+    if (!open && swipeExit !== null) {
+      el.style.setProperty('--toast-x', `${swipeExit}px`)
+      el.style.removeProperty('--toast-opacity')
+    } else {
+      clearDragStyle()
+    }
+  }, [dragging, open, swipeExit])
+
+  useEffect(() => () => stopDragFrame(), [])
+
   useEffect(() => {
     if (open) {
+      stopDragFrame()
       setVisible(true)
       setSwipeExit(null)
-      setDragX(0)
       setDragging(false)
       swipe.current = null
+      clearDragStyle()
       return
     }
-    if (!visible) return
+    stopDragFrame()
     setHover(false)
     setFocus(false)
     setDragging(false)
@@ -266,10 +311,10 @@ export function Toast({
     const timer = window.setTimeout(() => {
       setVisible(false)
       setSwipeExit(null)
-      setDragX(0)
+      clearDragStyle()
     }, delay)
     return () => window.clearTimeout(timer)
-  }, [open, visible])
+  }, [open])
 
   // Answer once when a fresh notification replaces one that is already visible.
   useEffect(() => {
@@ -300,7 +345,6 @@ export function Toast({
     if (!open || e.pointerType !== 'touch' || !e.isPrimary) return
     if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select')) return
     const width = root.current?.getBoundingClientRect().width || 352
-    setDragWidth(width)
     swipe.current = {
       id: e.pointerId,
       startX: e.clientX,
@@ -310,6 +354,7 @@ export function Toast({
       lastT: e.timeStamp,
       vx: 0,
       width,
+      dx: 0,
       locked: false,
     }
   }
@@ -341,18 +386,27 @@ export function Toast({
       s.lastX = e.clientX
       s.lastT = e.timeStamp
     }
-    setDragX(dx)
+    s.dx = dx
+    if (!dragRaf.current) {
+      paintDrag(s.dx, s.width)
+      dragRaf.current = window.requestAnimationFrame(() => {
+        dragRaf.current = 0
+        if (swipe.current?.locked) paintDrag(swipe.current.dx, swipe.current.width)
+      })
+    }
   }
 
   function handlePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
     const s = swipe.current
     if (!s || s.id !== e.pointerId) return
     swipe.current = null
+    stopDragFrame()
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId)
     }
     if (!s.locked) return
     const dx = e.clientX - s.startX
+    paintDrag(dx, s.width)
     const pastDistance = Math.abs(dx) >= Math.max(84, s.width * 0.35)
     const freshVelocity = e.timeStamp - s.lastT <= 60 && s.lastT - s.startT >= 8 ? s.vx : 0
     const isFlick =
@@ -360,15 +414,11 @@ export function Toast({
     setDragging(false)
     if (pastDistance || isFlick) {
       if (prefersReducedMotion(root.current)) {
-        setDragX(0)
         setSwipeExit(null)
       } else {
         setSwipeExit(Math.sign(dx || s.vx || 1) * Math.round(s.width * 0.85))
-        setDragX(0)
       }
       dismiss.current()
-    } else {
-      setDragX(0)
     }
   }
 
@@ -376,26 +426,15 @@ export function Toast({
     setHover(false)
     const s = swipe.current
     if (!s) return
+    stopDragFrame()
     if (e.currentTarget.hasPointerCapture(s.id)) {
       e.currentTarget.releasePointerCapture(s.id)
     }
     swipe.current = null
     setDragging(false)
-    setDragX(0)
   }
 
   if (!open && !visible) return null
-
-  const offset = dragging ? dragX : !open && swipeExit !== null ? swipeExit : 0
-  const style =
-    offset !== 0 || dragging
-      ? ({
-          '--toast-x': `${offset}px`,
-          ...(dragging
-            ? { '--toast-opacity': String(Math.max(0.28, 1 - Math.abs(dragX) / (dragWidth * 1.15))) }
-            : {}),
-        } as CSSProperties)
-      : undefined
 
   return (
     <div
@@ -405,7 +444,6 @@ export function Toast({
       data-paused={open && hasTimer && paused ? 'true' : undefined}
       data-dragging={dragging || undefined}
       data-swiped={swipeExit !== null || undefined}
-      style={style}
       inert={!open}
       onPointerDown={handlePointerDown}
       onPointerEnter={(e) => {

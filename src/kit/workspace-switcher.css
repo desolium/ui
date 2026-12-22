@@ -204,6 +204,7 @@
 
 .ir-workspace-switcher-list {
   max-height: 224px;
+  contain: layout style;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -225,6 +226,12 @@
   min-height: 40px;
   padding: 8px;
   gap: 8px;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 44px;
+}
+
+.ir-workspace-switcher-option:is(:hover, :focus-visible, [aria-selected='true'], [data-selected='true']) {
+  content-visibility: visible;
 }
 
 .ir-workspace-switcher-option .ir-workspace-switcher-tile {

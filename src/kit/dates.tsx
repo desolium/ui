@@ -1,11 +1,24 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type RefCallback,
+  type RefObject,
+} from 'react'
 import CalendarDays from 'lucide-react/icons/calendar-days'
 import Clock from 'lucide-react/icons/clock-3'
 import {
   CalendarHead,
   CalendarPeriods,
   clampDate,
-  formatDay,
   makeDate,
   monthOf,
   pageOf,
@@ -14,7 +27,6 @@ import {
   shiftMonth,
   slideResolve,
   stamp,
-  weekdayHeaders,
   type CalendarView,
 } from './calendar'
 import { ActionKey, clamp, useValue, type ValueProps } from './shared'
@@ -22,8 +34,235 @@ import { Popover } from './overlays'
 import { pressFeedback } from './press'
 import { respond } from './respond'
 
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 const pad = (v: number) => String(v).padStart(2, '0')
 const FALLBACK_ISO = '2026-10-01'
+
+interface DateLocaleCache {
+  full: Intl.DateTimeFormat
+  monthYear: Intl.DateTimeFormat
+  shortDay: Intl.DateTimeFormat
+  weekdays: string[]
+}
+
+const dateLocaleCache = new Map<string, DateLocaleCache>()
+function getDateLocale(locale: string): DateLocaleCache {
+  let cached = dateLocaleCache.get(locale)
+  if (!cached) {
+    const weekdayFmt = new Intl.DateTimeFormat(locale, { weekday: 'narrow' })
+    cached = {
+      full: new Intl.DateTimeFormat(locale, { dateStyle: 'full' }),
+      monthYear: new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }),
+      shortDay: new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' }),
+      weekdays: Array.from({ length: 7 }, (_, i) => weekdayFmt.format(makeDate(2024, 0, 1 + i))),
+    }
+    dateLocaleCache.set(locale, cached)
+  }
+  return cached
+}
+
+interface DayCellData {
+  date: Date
+  key: string
+  dayNumber: number
+  col: number
+  outside: boolean
+  blocked: boolean
+  fullLabel: string
+}
+
+const DateDayCell = memo(function DateDayCell({
+  cell,
+  active,
+  selected,
+  isToday,
+  activeRef,
+  onSelect,
+  onNavigate,
+}: {
+  cell: DayCellData
+  active: boolean
+  selected: boolean
+  isToday: boolean
+  activeRef?: RefCallback<HTMLButtonElement>
+  onSelect: (cell: DayCellData, target: HTMLButtonElement) => void
+  onNavigate: (cell: DayCellData, event: KeyboardEvent<HTMLButtonElement>) => void
+}) {
+  const handleClick = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => onSelect(cell, e.currentTarget),
+    [cell, onSelect]
+  )
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLButtonElement>) => onNavigate(cell, e),
+    [cell, onNavigate]
+  )
+  return (
+    <ActionKey
+      ref={active ? activeRef : undefined}
+      tabIndex={active ? 0 : -1}
+      aria-disabled={cell.blocked || undefined}
+      aria-label={cell.fullLabel}
+      data-outside={cell.outside}
+      data-today={isToday ? 'true' : undefined}
+      aria-pressed={selected}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+    >
+      {cell.dayNumber}
+    </ActionKey>
+  )
+})
+
+function DatePickerPanel({
+  locale,
+  open,
+  view,
+  cursor,
+  selectedKey,
+  today,
+  minKey,
+  maxKey,
+  limitNote,
+  calendarRef,
+  headRef,
+  titleRef,
+  gridRef,
+  focusActiveDay,
+  onMove,
+  onTurnTo,
+  onPickPeriod,
+  onRefuse,
+  onPickDay,
+}: {
+  locale: string
+  open: boolean
+  view: CalendarView
+  cursor: Date
+  selectedKey: string
+  today: string
+  minKey: string | null
+  maxKey: string | null
+  limitNote: string
+  calendarRef: RefObject<HTMLDivElement | null>
+  headRef: RefObject<HTMLDivElement | null>
+  titleRef: RefObject<HTMLSpanElement | null>
+  gridRef: RefObject<HTMLDivElement | null>
+  focusActiveDay: RefCallback<HTMLButtonElement>
+  onMove: (to: Date, focusGrid: boolean, isRepeat?: boolean, paged?: boolean) => void
+  onTurnTo: (next: CalendarView) => void
+  onPickPeriod: (to: Date) => void
+  onRefuse: (side: 'min' | 'max', target: Element | null) => void
+  onPickDay: (cell: DayCellData, target: HTMLButtonElement) => void
+}) {
+  const cursorYear = cursor.getFullYear()
+  const cursorMonth = cursor.getMonth()
+  const cursorKey = stamp(cursor)
+  const fmt = getDateLocale(locale)
+  const title = fmt.monthYear.format(cursor)
+
+  const days = useMemo<DayCellData[]>(() => {
+    const first = makeDate(cursorYear, cursorMonth, 1)
+    const start = shift(first, -((first.getDay() + 6) % 7))
+    return Array.from({ length: 42 }, (_, i) => {
+      const date = shift(start, i)
+      const key = stamp(date)
+      const year = date.getFullYear()
+      const blocked =
+        year < 1 || year > 9999 || Boolean(minKey && key < minKey) || Boolean(maxKey && key > maxKey)
+      return {
+        date,
+        key,
+        dayNumber: date.getDate(),
+        col: i % 7,
+        outside: date.getMonth() !== cursorMonth,
+        blocked,
+        fullLabel: fmt.full.format(date),
+      }
+    })
+  }, [cursorYear, cursorMonth, fmt, minKey, maxKey])
+
+  const moveRef = useRef(onMove)
+  moveRef.current = onMove
+
+  const handleNavigate = useCallback((cell: DayCellData, e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    const rtl = e.currentTarget.matches(':dir(rtl)')
+    const delta: Record<string, number> = {
+      ArrowLeft: rtl ? 1 : -1,
+      ArrowRight: rtl ? -1 : 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+      Home: -cell.col,
+      End: 6 - cell.col,
+    }
+    if (!e.shiftKey && e.key in delta) {
+      e.preventDefault()
+      moveRef.current(shift(cell.date, delta[e.key]), true, e.repeat, false)
+    } else if (e.key === 'PageDown' || e.key === 'PageUp') {
+      e.preventDefault()
+      const step = (e.key === 'PageDown' ? 1 : -1) * (e.shiftKey ? 12 : 1)
+      moveRef.current(shiftMonth(cell.date, step), true, e.repeat, true)
+    }
+  }, [])
+
+  const pageProps = {
+    view,
+    cursor,
+    locale,
+    minKey,
+    maxKey,
+    onRefuse,
+  }
+
+  return (
+    <div ref={calendarRef} className="ir-calendar">
+      <CalendarHead
+        {...pageProps}
+        headRef={headRef}
+        titleRef={titleRef}
+        onStep={(months) => onMove(shiftMonth(cursor, months), false, false, true)}
+        onView={onTurnTo}
+      />
+      {view !== 'days' && (
+        <CalendarPeriods
+          {...pageProps}
+          view={view}
+          selected={selectedKey ? [selectedKey] : []}
+          today={today}
+          gridRef={gridRef}
+          activeRef={focusActiveDay}
+          onMove={(to, repeat) => onMove(to, true, repeat, true)}
+          onPick={onPickPeriod}
+        />
+      )}
+      {view === 'days' && (
+        <div className="ir-days" role="group" aria-label={title}>
+          {fmt.weekdays.map((d, i) => (
+            <span key={i} aria-hidden>
+              {d}
+            </span>
+          ))}
+          <div ref={gridRef} className="ir-days-grid">
+            {days.map((cell) => (
+              <DateDayCell
+                key={cell.key}
+                cell={cell}
+                active={cell.key === cursorKey}
+                selected={selectedKey === cell.key}
+                isToday={Boolean(today && cell.key === today)}
+                activeRef={open ? focusActiveDay : undefined}
+                onSelect={onPickDay}
+                onNavigate={handleNavigate}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      {limitNote && <div className="ir-calendar-note">{limitNote}</div>}
+    </div>
+  )
+}
+
 export interface DatePickerProps extends ValueProps<string> {
   label: string
   min?: string
@@ -80,10 +319,6 @@ export function DatePicker({
   }, [])
 
   useEffect(() => {
-    setToday(stamp(new Date()))
-  }, [])
-
-  useEffect(() => {
     if (disabled && open) {
       shouldFocusDay.current = false
       toggle(false)
@@ -105,25 +340,13 @@ export function DatePicker({
   }, [open, page, view])
 
   const cursorKey = stamp(cursor)
-  const first = makeDate(cursor.getFullYear(), cursor.getMonth(), 1)
-  const start = shift(first, -((first.getDay() + 6) % 7))
-  const title = cursor.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
-  const headers = weekdayHeaders(locale)
-
-  function isBlocked(date: Date) {
-    const year = date.getFullYear()
-    if (year < 1 || year > 9999) return true
-    const key = stamp(date)
-    if (minKey && key < minKey) return true
-    if (maxKey && key > maxKey) return true
-    return false
-  }
+  const fmt = getDateLocale(locale)
 
   function limitMessage(side: 'min' | 'max') {
     if (side === 'min') {
-      return minDate ? 'Earliest date is ' + formatDay(minDate, locale) : 'No earlier dates available'
+      return minDate ? 'Earliest date is ' + fmt.shortDay.format(minDate) : 'No earlier dates available'
     }
-    return maxDate ? 'Latest date is ' + formatDay(maxDate, locale) : 'No later dates available'
+    return maxDate ? 'Latest date is ' + fmt.shortDay.format(maxDate) : 'No later dates available'
   }
 
   function clearLimit() {
@@ -184,14 +407,29 @@ export function DatePicker({
     turnTo(view === 'years' ? 'months' : 'days')
   }
 
-  const pageProps = {
-    view,
-    cursor,
-    locale,
-    minKey,
-    maxKey,
-    onRefuse: (side: 'min' | 'max', target: Element | null) => refuseLimit(side, target, false),
+  const pickDayRef = useRef<(cell: DayCellData, target: HTMLButtonElement) => void>(() => {})
+  pickDayRef.current = (cell, target) => {
+    if (cell.blocked) {
+      const side = cell.date.getFullYear() < 1 || (minKey && cell.key < minKey) ? 'min' : 'max'
+      refuseLimit(side, target, false)
+      return
+    }
+    clearLimit()
+    set(cell.key)
+    setAnnouncement(label + ': ' + fmt.shortDay.format(cell.date))
+    toggle(false)
+    respond(triggerRef.current, 'glow')
   }
+
+  const handlePickDay = useCallback((cell: DayCellData, target: HTMLButtonElement) => {
+    pickDayRef.current(cell, target)
+  }, [])
+
+  const refuseRef = useRef(refuseLimit)
+  refuseRef.current = refuseLimit
+  const handleRefuse = useCallback((side: 'min' | 'max', target: Element | null) => {
+    refuseRef.current(side, target, false)
+  }, [])
 
   return (
     <>
@@ -206,7 +444,9 @@ export function DatePicker({
           clearLimit()
           if (v) {
             const now = new Date()
-            const initial = selected ?? parseDay(today) ?? makeDate(now.getFullYear(), now.getMonth(), now.getDate())
+            const nowStamp = stamp(now)
+            if (nowStamp !== today) setToday(nowStamp)
+            const initial = selected ?? makeDate(now.getFullYear(), now.getMonth(), now.getDate())
             shouldFocusDay.current = true
             setView('days')
             go(clampDate(initial, minDate, maxDate))
@@ -230,96 +470,32 @@ export function DatePicker({
               <span className="ir-cut">{label}</span>
             </span>
             <span className={selected ? 'ir-value' : 'ir-value ir-date-placeholder'}>
-              {selected ? formatDay(selected, locale) : placeholder}
+              {selected ? fmt.shortDay.format(selected) : placeholder}
             </span>
           </button>
         }
       >
-        <div ref={calendarRef} className="ir-calendar">
-          <CalendarHead
-            {...pageProps}
-            headRef={headRef}
-            titleRef={titleRef}
-            onStep={(months) => move(shiftMonth(cursor, months), false, false, true)}
-            onView={turnTo}
-          />
-          {view !== 'days' && (
-            <CalendarPeriods
-              {...pageProps}
-              view={view}
-              selected={selectedKey ? [selectedKey] : []}
-              today={today}
-              gridRef={gridRef}
-              activeRef={focusActiveDay}
-              onMove={(to, repeat) => move(to, true, repeat, true)}
-              onPick={pickPeriod}
-            />
-          )}
-          {view === 'days' && (
-            <div className="ir-days" role="group" aria-label={title}>
-              {headers.map((d, i) => (
-                <span key={i} aria-hidden>
-                  {d}
-                </span>
-              ))}
-              <div ref={gridRef} className="ir-days-grid">
-                {Array.from({ length: 42 }, (_, i) => {
-                  const date = shift(start, i)
-                  const key = stamp(date)
-                  const active = key === cursorKey
-                  const blocked = isBlocked(date)
-                  return (
-                    <ActionKey
-                      key={key}
-                      ref={active && open ? focusActiveDay : undefined}
-                      tabIndex={active ? 0 : -1}
-                      aria-disabled={blocked || undefined}
-                      aria-label={date.toLocaleDateString(locale, { dateStyle: 'full' })}
-                      data-outside={date.getMonth() !== cursor.getMonth()}
-                      data-today={today && key === today ? 'true' : undefined}
-                      aria-pressed={selectedKey === key}
-                      onClick={(e) => {
-                        if (blocked) {
-                          const side = date.getFullYear() < 1 || (minKey && key < minKey) ? 'min' : 'max'
-                          refuseLimit(side, e.currentTarget, false)
-                          return
-                        }
-                        clearLimit()
-                        set(key)
-                        setAnnouncement(label + ': ' + formatDay(date, locale))
-                        toggle(false)
-                        respond(triggerRef.current, 'glow')
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.altKey || e.ctrlKey || e.metaKey) return
-                        const rtl = e.currentTarget.matches(':dir(rtl)')
-                        const delta: Record<string, number> = {
-                          ArrowLeft: rtl ? 1 : -1,
-                          ArrowRight: rtl ? -1 : 1,
-                          ArrowUp: -7,
-                          ArrowDown: 7,
-                          Home: -(i % 7),
-                          End: 6 - (i % 7),
-                        }
-                        if (!e.shiftKey && e.key in delta) {
-                          e.preventDefault()
-                          move(shift(date, delta[e.key]), true, e.repeat, false)
-                        } else if (e.key === 'PageDown' || e.key === 'PageUp') {
-                          e.preventDefault()
-                          const step = (e.key === 'PageDown' ? 1 : -1) * (e.shiftKey ? 12 : 1)
-                          move(shiftMonth(date, step), true, e.repeat, true)
-                        }
-                      }}
-                    >
-                      {date.getDate()}
-                    </ActionKey>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-          {limitNote && <div className="ir-calendar-note">{limitNote}</div>}
-        </div>
+        <DatePickerPanel
+          locale={locale}
+          open={open}
+          view={view}
+          cursor={cursor}
+          selectedKey={selectedKey}
+          today={today}
+          minKey={minKey}
+          maxKey={maxKey}
+          limitNote={limitNote}
+          calendarRef={calendarRef}
+          headRef={headRef}
+          titleRef={titleRef}
+          gridRef={gridRef}
+          focusActiveDay={focusActiveDay}
+          onMove={move}
+          onTurnTo={turnTo}
+          onPickPeriod={pickPeriod}
+          onRefuse={handleRefuse}
+          onPickDay={handlePickDay}
+        />
       </Popover>
     </>
   )
@@ -351,6 +527,21 @@ export function TimeField({ label, disabled, name, ...props }: TimeFieldProps) {
   const skipBlur = useRef(false)
   const wallRef = useRef<number | null>(null)
   const repeatingRef = useRef(false)
+  const pendingSelectRef = useRef<number | null>(null)
+
+  useBeforePaint(() => {
+    const index = pendingSelectRef.current
+    if (index === null) return
+    pendingSelectRef.current = null
+    const target = inputsRef.current[index]
+    if (target && target.ownerDocument.activeElement === target) target.select()
+  }, [h, m, draft])
+
+  function selectSegment(index: number) {
+    pendingSelectRef.current = index
+    const target = inputsRef.current[index]
+    if (target && target.ownerDocument.activeElement === target) target.select()
+  }
 
   useEffect(() => {
     if (disabled) {
@@ -470,10 +661,7 @@ export function TimeField({ label, disabled, name, ...props }: TimeFieldProps) {
                   edit(null)
                   set(pad(hh) + ':' + pad(mm))
                   respond(compactRef.current, 'glow')
-                  requestAnimationFrame(() => {
-                    const target = inputsRef.current[i]
-                    if (target && target.ownerDocument.activeElement === target) target.select()
-                  })
+                  selectSegment(i)
                 }}
                 onChange={(e) => {
                   const next = e.target.value
@@ -513,7 +701,6 @@ export function TimeField({ label, disabled, name, ...props }: TimeFieldProps) {
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return
                   if (e.altKey || e.ctrlKey || e.metaKey) return
                   repeatingRef.current = e.repeat
-                  const input = e.currentTarget
                   if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
                     e.preventDefault()
                     clearNote()
@@ -529,9 +716,7 @@ export function TimeField({ label, disabled, name, ...props }: TimeFieldProps) {
                               ? numeric - page
                               : numeric + (e.key === 'ArrowUp' ? 1 : -1)
                     update(i, target)
-                    requestAnimationFrame(() => {
-                      if (input.ownerDocument.activeElement === input) input.select()
-                    })
+                    selectSegment(i)
                     return
                   }
                   if (e.key === 'ArrowRight' && i === 0) {
@@ -564,9 +749,7 @@ export function TimeField({ label, disabled, name, ...props }: TimeFieldProps) {
                     } else {
                       edit(null)
                     }
-                    requestAnimationFrame(() => {
-                      if (input.ownerDocument.activeElement === input) input.select()
-                    })
+                    selectSegment(i)
                     return
                   }
                   if (e.key === 'Escape' && isEditing) {
@@ -574,9 +757,7 @@ export function TimeField({ label, disabled, name, ...props }: TimeFieldProps) {
                     e.stopPropagation()
                     clearNote()
                     edit(null)
-                    requestAnimationFrame(() => {
-                      if (input.ownerDocument.activeElement === input) input.select()
-                    })
+                    selectSegment(i)
                   }
                 }}
               />

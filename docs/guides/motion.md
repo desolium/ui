@@ -18,16 +18,18 @@ Blur identifies the layer that changed. Keep nearby content, editable text and t
 
 | Action | Layer | Transition |
 | --- | --- | --- |
-| Press a button | Surface, label and icon | Compress to 97% and blur by 1.8 px over 40 ms. Hold until release, then sharpen over 120 ms with a short spring. |
+| Press a button | Surface, label and icon | Compress to 97% and blur by 1.8 px over 24 ms. Hold until release, then sharpen over 120 ms with a short fast-attack spring. |
 | Navigate or switch views | Incoming content | Fade from transparent to opaque and sharpen from 10 px of blur in 120 ms. Keep shared navigation steady. |
-| Replace a label or icon | Incoming content | Resolve from 4 px to zero blur over 120 ms with up to 4 px of travel. |
-| Change a segment | Moving selection beneath the labels | Slide to the new position over 200 ms. Resolve 2 px of blur during travel. |
-| Open a menu or popover | Floating surface | Resolve from 6 px to zero blur over 220 ms as the surface expands from its anchor. |
-| Show a toast | Notification | Rise 10 px and resolve 6 px of blur over 220 ms. |
+| Replace a label or icon | Incoming content | Resolve from 3 px to zero blur over 120 ms with up to 3 px of travel. |
+| Change a segment | Moving selection beneath the labels | Slide to the new position over 150 ms. Resolve 1.4 px of blur during travel. |
+| Open a menu or popover | Floating surface | Resolve from 4 px to zero blur over 150 ms as the surface expands from its anchor. |
+| Show a toast | Notification | Rise 6 px and resolve 4 px of blur over 150 ms. |
 | Close a panel | Departing surface | Fade over 120–140 ms. Make the next action available immediately. |
 | Drag, scrub or type | Thumb, value or text | Follow input immediately. Keep these layers sharp in every frame. |
 
-Use `--iris-press-blur` while a button is held. Give even a quick tap 100 ms of feedback. Let the button spring back with `--iris-rebound`. Keep the pointer target and focus edge in place.
+The library gallery is too tall to blur without dropping frames, so a category change only fades it in.
+
+Use `--iris-press-blur` while a button is held. Give even a quick tap 56 ms of feedback. Let the button spring back with `--iris-rebound`. Keep the pointer target and focus edge in place.
 
 Pair press blur with a small scale down on the same layer. Compress the label or icon inside a tab, menu item or field so the target stays in place. For a field or a slider, use `--iris-contact` on the icon or the highlight behind the grip. Let it clear while the user types or drags.
 
@@ -35,7 +37,7 @@ The navigation and category highlights follow a damped spring. A reversal keeps 
 
 Use `--iris-fast` for a replacement, `--iris-move` for selection and `--iris-enter` for entry. Pair them with `--iris-ease` for a smooth stop or `--iris-spring` for a small rebound. Remove the filter at rest. Avoid replaying entry on unrelated renders.
 
-A control should feel as if it was already waiting. Hover and press arrive within 40 ms through `--iris-contact-time`, and the return takes `--iris-fast`. A mark that only reports a position, such as the current page in [Pagination](/components/pagination), changes place in a single frame.
+A control should feel as if it was already waiting. Hover and press arrive within 24 ms through `--iris-contact-time`, and the return takes `--iris-fast`. A mark that only reports a position, such as the current page in [Pagination](/components/pagination), changes place in a single frame.
 
 ## Answers
 
@@ -43,10 +45,10 @@ A control answers when it refuses, reaches an end or accepts something. Type pas
 
 | Moment | Answer |
 | --- | --- |
-| A value is refused | The whole field shifts by up to 3 px for 280 ms. The text stays sharp. |
-| A value or a drag reaches its end | The track or the field leans 3 px toward the wall and settles in 240 ms. The thumb stays under the pointer. |
-| A small part changes | The counter, check or star grows by 16% and settles in 260 ms. |
-| A surface accepts something | Mist gathers around it and clears in 420 ms. |
+| A value is refused | The whole field shifts by up to 3 px for 220 ms. The text stays sharp. |
+| A value or a drag reaches its end | The track or the field leans 3 px toward the wall and settles in 180 ms. The thumb stays under the pointer. |
+| A small part changes | The counter, check or star grows by 16% and settles in 200 ms. |
+| A surface accepts something | Mist gathers around it and clears in 320 ms. |
 
 Apply the input first and answer afterwards. Pushing against the same end again stays quiet until the value has moved away. State the same fact without motion: a hint, a stronger counter or a single announcement. Avoid an answer on mount or when the application sets the value.
 

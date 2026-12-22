@@ -18,6 +18,7 @@
   position: absolute;
   z-index: -1;
   inset: 0 auto auto 0;
+  contain: layout style;
   pointer-events: none;
   border-radius: var(--iris-control);
   background: var(--iris-raised);

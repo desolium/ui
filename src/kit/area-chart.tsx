@@ -1,6 +1,18 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import {
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react'
 import { ActionKey, clamp, holdSelection, useValue, type ValueProps } from './shared'
 import { respond } from './respond'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export interface AreaPoint {
   label: string
@@ -45,11 +57,11 @@ function niceStep(raw: number) {
   return clean(mult * base)
 }
 
-function computeScale(values: readonly number[], minProp?: number, maxProp?: number) {
+function computeScale(rawMin: number, rawMax: number, hasValues: boolean, minProp?: number, maxProp?: number) {
   const hasMin = minProp !== undefined && Number.isFinite(minProp)
   const hasMax = maxProp !== undefined && Number.isFinite(maxProp)
-  const rawMin = values.length ? Math.min(...values) : 0
-  const rawMax = values.length ? Math.max(...values) : 0
+  const loVal = hasValues ? rawMin : 0
+  const hiVal = hasValues ? rawMax : 0
 
   if (hasMin && hasMax) {
     let lo = clean(Math.min(minProp!, maxProp!))
@@ -64,7 +76,7 @@ function computeScale(values: readonly number[], minProp?: number, maxProp?: num
 
   if (hasMin) {
     const lo = clean(minProp!)
-    const top = Math.max(lo, rawMax)
+    const top = Math.max(lo, hiVal)
     if (top === lo) {
       const hi = clean(lo + 1)
       return { min: lo, max: hi, ticks: [lo, hi] }
@@ -76,7 +88,7 @@ function computeScale(values: readonly number[], minProp?: number, maxProp?: num
 
   if (hasMax) {
     const hi = clean(maxProp!)
-    const bot = Math.min(hi, rawMin)
+    const bot = Math.min(hi, loVal)
     if (bot === hi) {
       const lo = clean(hi - 1)
       return { min: lo, max: hi, ticks: [lo, hi] }
@@ -86,8 +98,8 @@ function computeScale(values: readonly number[], minProp?: number, maxProp?: num
     return { min: lo, max: hi, ticks: [lo, clean(hi - step), hi] }
   }
 
-  const dataMin = Math.min(0, rawMin)
-  const dataMax = Math.max(0, rawMax)
+  const dataMin = Math.min(0, loVal)
+  const dataMax = Math.max(0, hiVal)
 
   if (dataMin === 0 && dataMax === 0) {
     return { min: 0, max: 1, ticks: [0, 1] }
@@ -179,6 +191,135 @@ function placeReadout(
   return { left, top }
 }
 
+const AreaChartStaticSvg = memo(function AreaChartStaticSvg({
+  gradId,
+  plotWidth,
+  plotHeight,
+  scaleMin,
+  scaleMax,
+  yZero,
+  gridLines,
+  primaryPaths,
+  secondaryPaths,
+}: {
+  gradId: string
+  plotWidth: number
+  plotHeight: number
+  scaleMin: number
+  scaleMax: number
+  yZero: number
+  gridLines: readonly { y: number; zero: boolean }[]
+  primaryPaths: readonly { line: string; area: string }[]
+  secondaryPaths: readonly string[]
+}) {
+  return (
+    <>
+      <defs>
+        {scaleMin < 0 && scaleMax > 0 ? (
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="currentColor" stopOpacity=".18" />
+            <stop
+              offset={Math.round((yZero / plotHeight) * 100) + '%'}
+              stopColor="currentColor"
+              stopOpacity=".01"
+            />
+            <stop offset="100%" stopColor="currentColor" stopOpacity=".18" />
+          </linearGradient>
+        ) : (
+          <linearGradient
+            id={gradId}
+            x1="0"
+            y1={scaleMax <= 0 ? '1' : '0'}
+            x2="0"
+            y2={scaleMax <= 0 ? '0' : '1'}
+          >
+            <stop offset="0%" stopColor="currentColor" stopOpacity=".2" />
+            <stop offset="58%" stopColor="currentColor" stopOpacity=".06" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        )}
+      </defs>
+
+      {gridLines.map((line, i) => (
+        <line
+          key={i}
+          x1={0}
+          y1={line.y}
+          x2={plotWidth}
+          y2={line.y}
+          className={line.zero ? 'ir-area-chart-grid ir-area-chart-zero' : 'ir-area-chart-grid'}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+
+      {primaryPaths.map((p, i) => (
+        <g key={'p' + i}>
+          <path d={p.area} fill={`url(#${gradId})`} />
+          <path
+            d={p.line}
+            fill="none"
+            className="ir-area-chart-line-primary"
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
+      ))}
+
+      {secondaryPaths.map((d, i) => (
+        <path
+          key={'s' + i}
+          d={d}
+          fill="none"
+          className="ir-area-chart-line-secondary"
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+    </>
+  )
+})
+
+const AreaChartTable = memo(function AreaChartTable({
+  label,
+  summary,
+  names,
+  data,
+  format,
+}: {
+  label: string
+  summary?: string
+  names: readonly string[]
+  data: readonly AreaPoint[]
+  format: (value: number) => string
+}) {
+  return (
+    <div className="ir-sr">
+      <table>
+        <caption>{summary ? `${label}. ${summary}` : label}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Point</th>
+            {names.map((name, i) => (
+              <th key={i + '-' + name} scope="col">
+                {name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((point, i) => (
+            <tr key={i + '-' + point.label}>
+              <th scope="row">{point.label}</th>
+              {names.map((_, s) => {
+                const v = point.values[s]
+                return <td key={s}>{typeof v === 'number' && Number.isFinite(v) ? format(v) : '—'}</td>
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+})
+
 export function AreaChart({
   label,
   data,
@@ -195,11 +336,16 @@ export function AreaChart({
 }: AreaChartProps) {
   const gradId = useId()
   const summaryId = useId()
-  const names = series.length
-    ? series.slice(0, 2)
-    : data.some((point) => point.values.length > 0)
-      ? [label]
-      : []
+
+  const names = useMemo(
+    () =>
+      series.length
+        ? series.slice(0, 2)
+        : data.some((point) => point.values.length > 0)
+          ? [label]
+          : [],
+    [series, data, label]
+  )
 
   const [hiddenNames, setHidden] = useValue<readonly string[]>(
     {
@@ -209,7 +355,10 @@ export function AreaChart({
     },
     NONE
   )
-  const shown = names.map((name) => !hiddenNames.includes(name))
+  const shown = useMemo(
+    () => names.map((name) => !hiddenNames.includes(name)),
+    [names, hiddenNames]
+  )
 
   const last = data.length - 1
   const [picked, set] = useValue(valueProps, Math.max(0, last))
@@ -222,6 +371,7 @@ export function AreaChart({
   const [tipSize, setTipSize] = useState({ width: 96, height: 42 })
 
   const plotRef = useRef<HTMLDivElement>(null)
+  const plotRectRef = useRef<DOMRect | null>(null)
   const tipRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const pointerFocus = useRef(false)
@@ -235,13 +385,17 @@ export function AreaChart({
   useEffect(() => {
     const node = plotRef.current
     if (!node) return
-    const measure = () => {
+    if (typeof ResizeObserver === 'undefined') {
       const next = Math.round(node.getBoundingClientRect().width)
       if (next > 0) setPlotWidth(next)
+      return
     }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver((entries) => {
+      plotRectRef.current = null
+      const width = entries[0]?.contentRect.width ?? 0
+      const next = Math.round(width)
+      if (next > 0) setPlotWidth((prev) => (prev === next ? prev : next))
+    })
     observer.observe(node)
     return () => observer.disconnect()
   }, [data.length])
@@ -255,29 +409,89 @@ export function AreaChart({
     return () => document.removeEventListener('pointerdown', release)
   }, [pinned])
 
-  const finiteValues: number[] = []
-  for (const point of data) {
-    for (let s = 0; s < names.length; s++) {
-      if (!shown[s]) continue
-      const v = point.values[s]
-      if (typeof v === 'number' && Number.isFinite(v)) finiteValues.push(v)
+  const geom = useMemo(() => {
+    let rawMin = Infinity
+    let rawMax = -Infinity
+    let hasValues = false
+    for (let i = 0; i < data.length; i++) {
+      const values = data[i].values
+      for (let s = 0; s < names.length; s++) {
+        if (!shown[s]) continue
+        const v = values[s]
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          hasValues = true
+          if (v < rawMin) rawMin = v
+          if (v > rawMax) rawMax = v
+        }
+      }
     }
-  }
 
-  const scale = computeScale(finiteValues, min, max)
-  const span = scale.max - scale.min || 1
-  const innerW = Math.max(1, plotWidth - PAD_X * 2)
-  const innerH = Math.max(1, plotHeight - PAD_Y * 2)
+    const scale = computeScale(rawMin, rawMax, hasValues, min, max)
+    const span = scale.max - scale.min || 1
+    const innerW = Math.max(1, plotWidth - PAD_X * 2)
+    const innerH = Math.max(1, plotHeight - PAD_Y * 2)
 
-  const xAt = (i: number) => (last > 0 ? PAD_X + (i / last) * innerW : PAD_X + innerW / 2)
-  const yAt = (v: number) => PAD_Y + (1 - (v - scale.min) / span) * innerH
-  const yZero = clamp(yAt(0), PAD_Y, plotHeight - PAD_Y)
+    const xAt = (i: number) => (last > 0 ? PAD_X + (i / last) * innerW : PAD_X + innerW / 2)
+    const yAt = (v: number) => PAD_Y + (1 - (v - scale.min) / span) * innerH
+    const yZero = clamp(yAt(0), PAD_Y, plotHeight - PAD_Y)
 
-  const primaryRuns = shown[0] ? buildRuns(data, 0, xAt, yAt) : []
-  const secondaryRuns = shown[1] ? buildRuns(data, 1, xAt, yAt) : []
+    const primaryRuns = shown[0] ? buildRuns(data, 0, xAt, yAt) : []
+    const secondaryRuns = shown[1] ? buildRuns(data, 1, xAt, yAt) : []
+
+    const primaryPaths: { line: string; area: string }[] = []
+    const primarySoloDots: { xPct: string; yPct: string }[] = []
+    for (const run of primaryRuns) {
+      if (run.length === 1) {
+        primarySoloDots.push({
+          xPct: (run[0].x / plotWidth) * 100 + '%',
+          yPct: (clamp(run[0].y, PAD_Y, plotHeight - PAD_Y) / plotHeight) * 100 + '%',
+        })
+      } else if (run.length >= 2) {
+        const line = linePath(run)
+        const area = `${line} L${run[run.length - 1].x.toFixed(2)} ${yZero.toFixed(2)} L${run[0].x.toFixed(2)} ${yZero.toFixed(2)} Z`
+        primaryPaths.push({ line, area })
+      }
+    }
+
+    const secondaryPaths: string[] = []
+    const secondarySoloDots: { xPct: string; yPct: string }[] = []
+    for (const run of secondaryRuns) {
+      if (run.length === 1) {
+        secondarySoloDots.push({
+          xPct: (run[0].x / plotWidth) * 100 + '%',
+          yPct: (clamp(run[0].y, PAD_Y, plotHeight - PAD_Y) / plotHeight) * 100 + '%',
+        })
+      } else if (run.length >= 2) {
+        secondaryPaths.push(linePath(run))
+      }
+    }
+
+    const gridLines = scale.ticks.map((tick) => ({ y: yAt(tick), zero: tick === 0 }))
+    const xLabels =
+      data.length === 0
+        ? []
+        : data.length === 1
+          ? [data[0].label]
+          : data.length === 2
+            ? [data[0].label, data[1].label]
+            : [data[0].label, data[Math.floor(last / 2)].label, data[last].label]
+
+    return {
+      scale,
+      xAt,
+      yAt,
+      yZero,
+      gridLines,
+      primaryPaths,
+      primarySoloDots,
+      secondaryPaths,
+      secondarySoloDots,
+      xLabels,
+    }
+  }, [data, names, shown, min, max, plotWidth, plotHeight, last])
 
   const activePoint = data[activeIndex]
-  const activeX = data.length ? xAt(activeIndex) : PAD_X
+  const activeX = data.length ? geom.xAt(activeIndex) : PAD_X
   const activeDots = activePoint
     ? names
         .map((name, s) => {
@@ -287,13 +501,14 @@ export function AreaChart({
             name,
             value: v,
             seriesIndex: s,
-            y: clamp(yAt(v), PAD_Y, plotHeight - PAD_Y),
+            y: clamp(geom.yAt(v), PAD_Y, plotHeight - PAD_Y),
           }
         })
         .filter((dot): dot is NonNullable<typeof dot> => dot !== null)
     : []
 
-  useEffect(() => {
+  useBeforePaint(() => {
+    if (!inspecting) return
     const node = tipRef.current
     if (!node) return
     const width = Math.ceil(node.offsetWidth)
@@ -358,9 +573,12 @@ export function AreaChart({
     }
   }
 
-  function indexFromEvent(event: PointerEvent<HTMLDivElement>) {
+  function indexFromEvent(event: PointerEvent<HTMLDivElement>, refreshRect = false) {
     if (last <= 0) return 0
-    const rect = event.currentTarget.getBoundingClientRect()
+    const rect =
+      refreshRect || !plotRectRef.current
+        ? (plotRectRef.current = event.currentTarget.getBoundingClientRect())
+        : plotRectRef.current
     const usable = Math.max(1, rect.width - PAD_X * 2)
     const ratio = clamp((event.clientX - (rect.left + PAD_X)) / usable, 0, 1)
     return Math.round(ratio * last)
@@ -375,7 +593,7 @@ export function AreaChart({
     pointerFocus.current = true
     setFocused(false)
     clearEdge()
-    const next = indexFromEvent(event)
+    const next = indexFromEvent(event, true)
     set(next)
     if (event.pointerType === 'mouse') {
       setHover(next)
@@ -389,10 +607,10 @@ export function AreaChart({
     if (!data.length || !event.isPrimary) return
     const next = indexFromEvent(event)
     if (dragging.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
-      set(next)
-      if (event.pointerType === 'mouse') setHover(next)
+      if (next !== safeCurrent) set(next)
+      if (event.pointerType === 'mouse' && next !== hover) setHover(next)
     } else if (event.pointerType === 'mouse' && !event.buttons) {
-      setHover(next)
+      if (next !== hover) setHover(next)
     }
   }
 
@@ -400,6 +618,7 @@ export function AreaChart({
     if (!event.isPrimary) return
     dragging.current = false
     pointerFocus.current = false
+    plotRectRef.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
@@ -408,6 +627,7 @@ export function AreaChart({
   function handlePointerCancel(event: PointerEvent<HTMLDivElement>) {
     dragging.current = false
     pointerFocus.current = false
+    plotRectRef.current = null
     setHover(null)
     setPinned(false)
     clearEdge()
@@ -417,6 +637,7 @@ export function AreaChart({
   }
 
   function handlePointerLeave(event: PointerEvent<HTMLDivElement>) {
+    plotRectRef.current = null
     if (dragging.current) return
     if (event.pointerType === 'mouse') setHover(null)
   }
@@ -456,15 +677,6 @@ export function AreaChart({
     set(next)
   }
 
-  const xLabels =
-    data.length === 0
-      ? []
-      : data.length === 1
-        ? [data[0].label]
-        : data.length === 2
-          ? [data[0].label, data[1].label]
-          : [data[0].label, data[Math.floor(last / 2)].label, data[last].label]
-
   const hasLegend = names.length > 1
 
   return (
@@ -501,16 +713,16 @@ export function AreaChart({
       {data.length > 0 ? (
         <div className="ir-area-chart-frame">
           <div className="ir-area-chart-yaxis" style={{ height: plotHeight }} aria-hidden>
-            {scale.ticks.map((tick, i) => (
+            {geom.scale.ticks.map((tick, i) => (
               <span key={'s' + i} className="ir-area-chart-ytick-sizer">
                 {format(tick)}
               </span>
             ))}
-            {scale.ticks.map((tick, i) => (
+            {geom.scale.ticks.map((tick, i) => (
               <span
                 key={i}
                 className="ir-area-chart-ytick"
-                style={{ top: (yAt(tick) / plotHeight) * 100 + '%' }}
+                style={{ top: (geom.yAt(tick) / plotHeight) * 100 + '%' }}
               >
                 {format(tick)}
               </span>
@@ -530,6 +742,9 @@ export function AreaChart({
             aria-valuemax={Math.max(0, last)}
             aria-valuenow={safeCurrent}
             aria-valuetext={describePoint(safeCurrent)}
+            onPointerEnter={(e) => {
+              plotRectRef.current = e.currentTarget.getBoundingClientRect()
+            }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -537,6 +752,7 @@ export function AreaChart({
             onLostPointerCapture={() => {
               dragging.current = false
               pointerFocus.current = false
+              plotRectRef.current = null
             }}
             onPointerLeave={handlePointerLeave}
             onFocus={() => {
@@ -561,76 +777,17 @@ export function AreaChart({
               className="ir-area-chart-svg"
               aria-hidden
             >
-              <defs>
-                {scale.min < 0 && scale.max > 0 ? (
-                  <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="currentColor" stopOpacity=".18" />
-                    <stop
-                      offset={Math.round((yZero / plotHeight) * 100) + '%'}
-                      stopColor="currentColor"
-                      stopOpacity=".01"
-                    />
-                    <stop offset="100%" stopColor="currentColor" stopOpacity=".18" />
-                  </linearGradient>
-                ) : (
-                  <linearGradient
-                    id={gradId}
-                    x1="0"
-                    y1={scale.max <= 0 ? '1' : '0'}
-                    x2="0"
-                    y2={scale.max <= 0 ? '0' : '1'}
-                  >
-                    <stop offset="0%" stopColor="currentColor" stopOpacity=".2" />
-                    <stop offset="58%" stopColor="currentColor" stopOpacity=".06" />
-                    <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-                  </linearGradient>
-                )}
-              </defs>
-
-              {scale.ticks.map((tick, i) => {
-                const y = yAt(tick)
-                return (
-                  <line
-                    key={i}
-                    x1={0}
-                    y1={y}
-                    x2={plotWidth}
-                    y2={y}
-                    className={tick === 0 ? 'ir-area-chart-grid ir-area-chart-zero' : 'ir-area-chart-grid'}
-                    vectorEffect="non-scaling-stroke"
-                  />
-                )
-              })}
-
-              {primaryRuns.map((run, i) => {
-                if (run.length < 2) return null
-                const line = linePath(run)
-                const area = `${line} L${run[run.length - 1].x.toFixed(2)} ${yZero.toFixed(2)} L${run[0].x.toFixed(2)} ${yZero.toFixed(2)} Z`
-                return (
-                  <g key={'p' + i}>
-                    <path d={area} fill={`url(#${gradId})`} />
-                    <path
-                      d={line}
-                      fill="none"
-                      className="ir-area-chart-line-primary"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </g>
-                )
-              })}
-
-              {secondaryRuns.map((run, i) => {
-                if (run.length < 2) return null
-                return (
-                  <path
-                    key={'s' + i}
-                    d={linePath(run)}
-                    fill="none"
-                    className="ir-area-chart-line-secondary"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                )
-              })}
+              <AreaChartStaticSvg
+                gradId={gradId}
+                plotWidth={plotWidth}
+                plotHeight={plotHeight}
+                scaleMin={geom.scale.min}
+                scaleMax={geom.scale.max}
+                yZero={geom.yZero}
+                gridLines={geom.gridLines}
+                primaryPaths={geom.primaryPaths}
+                secondaryPaths={geom.secondaryPaths}
+              />
 
               {inspecting && (
                 <line
@@ -644,35 +801,23 @@ export function AreaChart({
               )}
             </svg>
 
-            {primaryRuns.map(
-              (run, i) =>
-                run.length === 1 && (
-                  <i
-                    key={'pdot' + i}
-                    className="ir-area-chart-dot ir-area-chart-dot-primary"
-                    style={{
-                      left: (run[0].x / plotWidth) * 100 + '%',
-                      top: (clamp(run[0].y, PAD_Y, plotHeight - PAD_Y) / plotHeight) * 100 + '%',
-                    }}
-                    aria-hidden
-                  />
-                )
-            )}
+            {geom.primarySoloDots.map((dot, i) => (
+              <i
+                key={'pdot' + i}
+                className="ir-area-chart-dot ir-area-chart-dot-primary"
+                style={{ left: dot.xPct, top: dot.yPct }}
+                aria-hidden
+              />
+            ))}
 
-            {secondaryRuns.map(
-              (run, i) =>
-                run.length === 1 && (
-                  <i
-                    key={'sdot' + i}
-                    className="ir-area-chart-dot ir-area-chart-dot-secondary"
-                    style={{
-                      left: (run[0].x / plotWidth) * 100 + '%',
-                      top: (clamp(run[0].y, PAD_Y, plotHeight - PAD_Y) / plotHeight) * 100 + '%',
-                    }}
-                    aria-hidden
-                  />
-                )
-            )}
+            {geom.secondarySoloDots.map((dot, i) => (
+              <i
+                key={'sdot' + i}
+                className="ir-area-chart-dot ir-area-chart-dot-secondary"
+                style={{ left: dot.xPct, top: dot.yPct }}
+                aria-hidden
+              />
+            ))}
 
             {inspecting &&
               activeDots.map((dot) => (
@@ -695,7 +840,7 @@ export function AreaChart({
               <div
                 ref={tipRef}
                 className="ir-area-chart-readout"
-                style={{ left: tipPos.left, top: tipPos.top }}
+                style={{ transform: `translate3d(${tipPos.left}px, ${tipPos.top}px, 0)` }}
                 aria-hidden
               >
                 <span className="ir-area-chart-readout-label">{activePoint.label}</span>
@@ -721,8 +866,8 @@ export function AreaChart({
             )}
           </div>
 
-          <div className="ir-area-chart-xaxis" data-count={xLabels.length} aria-hidden>
-            {xLabels.map((text, i) => (
+          <div className="ir-area-chart-xaxis" data-count={geom.xLabels.length} aria-hidden>
+            {geom.xLabels.map((text, i) => (
               <span key={i}>{text}</span>
             ))}
           </div>
@@ -734,32 +879,7 @@ export function AreaChart({
       )}
 
       {data.length > 0 && (
-        <div className="ir-sr">
-          <table>
-            <caption>{summary ? `${label}. ${summary}` : label}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Point</th>
-                {names.map((name, i) => (
-                  <th key={i + '-' + name} scope="col">
-                    {name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((point, i) => (
-                <tr key={i + '-' + point.label}>
-                  <th scope="row">{point.label}</th>
-                  {names.map((_, s) => {
-                    const v = point.values[s]
-                    return <td key={s}>{typeof v === 'number' && Number.isFinite(v) ? format(v) : '—'}</td>
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <AreaChartTable label={label} summary={summary} names={names} data={data} format={format} />
       )}
     </figure>
   )

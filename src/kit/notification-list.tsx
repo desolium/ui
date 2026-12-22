@@ -1,4 +1,13 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import X from 'lucide-react/icons/x'
 import { pressFeedback } from './press'
 import { respond } from './respond'
@@ -36,6 +45,105 @@ function prefersReducedMotion(element: HTMLElement | null) {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+const NotificationRow = memo(function NotificationRow({
+  item,
+  isClosing,
+  dissolve,
+  hasRead,
+  hasDismiss,
+  registerRow,
+  onSelect,
+  onDismiss,
+  onFinishDissolve,
+}: {
+  item: NotificationItem
+  isClosing: boolean
+  dissolve?: DotDissolve
+  hasRead: boolean
+  hasDismiss: boolean
+  registerRow: (id: string, node: HTMLLIElement | null) => void
+  onSelect: (item: NotificationItem) => void
+  onDismiss: (id: string) => void
+  onFinishDissolve: (id: string, key: number) => void
+}) {
+  const interactive = hasRead || Boolean(item.onSelect)
+  const dotStyle = dissolve
+    ? ({
+        animationDelay: `${dissolve.delay}ms`,
+        animationDuration: `${dissolve.duration}ms`,
+      } as CSSProperties)
+    : undefined
+
+  const content = (
+    <span className="ir-contact ir-notification-list-body">
+      <span
+        key={dissolve ? `dot-${dissolve.key}` : 'dot'}
+        className="ir-notification-list-dot"
+        data-dissolving={dissolve ? 'true' : undefined}
+        style={dotStyle}
+        onAnimationEnd={dissolve ? () => onFinishDissolve(item.id, dissolve.key) : undefined}
+        aria-hidden="true"
+      />
+      {item.icon && (
+        <span className="ir-notification-list-icon ir-tone" data-tone={item.tone} aria-hidden="true">
+          {item.icon}
+        </span>
+      )}
+      <span className="ir-notification-list-copy">
+        <span className="ir-notification-list-top">
+          <span className="ir-notification-list-name">
+            {item.unread && <span className="ir-sr">Unread: </span>}
+            {item.title}
+          </span>
+          <span className="ir-notification-list-time">{item.time}</span>
+        </span>
+        {item.description && <span className="ir-notification-list-desc">{item.description}</span>}
+      </span>
+    </span>
+  )
+
+  return (
+    <li
+      ref={(node) => registerRow(item.id, node)}
+      className="ir-notification-list-row"
+      data-unread={item.unread || undefined}
+      data-closing={isClosing || undefined}
+      inert={isClosing || undefined}
+    >
+      <div className="ir-notification-list-clip">
+        <div className="ir-notification-list-item">
+          {interactive ? (
+            <button
+              type="button"
+              {...pressFeedback}
+              className="ir-notification-list-trigger"
+              onClick={() => onSelect(item)}
+            >
+              {content}
+            </button>
+          ) : (
+            <div className="ir-notification-list-trigger" data-static="true">
+              {content}
+            </div>
+          )}
+          {hasDismiss && (
+            <button
+              type="button"
+              {...pressFeedback}
+              className="ir-close ir-notification-list-dismiss"
+              aria-label={`Dismiss ${item.title}`}
+              onClick={() => onDismiss(item.id)}
+              disabled={isClosing}
+            >
+              <X size={14} aria-hidden />
+            </button>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+})
+
 export function NotificationList({
   label,
   items,
@@ -51,15 +159,32 @@ export function NotificationList({
   const rowRefs = useRef(new Map<string, HTMLLIElement>())
   const timersRef = useRef(new Map<string, number>())
   const itemsRef = useRef(items)
+  const closingRef = useRef<ReadonlySet<string>>(new Set())
+  const onReadRef = useRef(onRead)
   const onDismissRef = useRef(onDismiss)
   const [closing, setClosing] = useState<ReadonlySet<string>>(() => new Set())
   const [hasHadItems, setHasHadItems] = useState(() => items.length > 0)
+
+  itemsRef.current = items
+  closingRef.current = closing
+  onReadRef.current = onRead
+  onDismissRef.current = onDismiss
 
   if (!hasHadItems && items.length > 0) {
     setHasHadItems(true)
   }
 
-  const unreadCount = items.filter((item) => item.unread && !closing.has(item.id)).length
+  // Compute unread list and non-closing unread count in a single pass.
+  const currentUnread: string[] = []
+  let unreadCount = 0
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (item.unread) {
+      currentUnread.push(item.id)
+      if (!closing.has(item.id)) unreadCount++
+    }
+  }
+
   const prevUnreadCount = useRef(unreadCount)
   const [countState, setCountState] = useState({ count: unreadCount, changes: 0 })
 
@@ -67,13 +192,10 @@ export function NotificationList({
     setCountState({ count: unreadCount, changes: countState.changes + 1 })
   }
 
-  const [prevUnread, setPrevUnread] = useState<readonly string[]>(() =>
-    items.filter((item) => item.unread).map((item) => item.id)
-  )
+  const [prevUnread, setPrevUnread] = useState<readonly string[]>(() => currentUnread)
   const [dissolving, setDissolving] = useState<ReadonlyMap<string, DotDissolve>>(() => new Map())
   const [dissolveGen, setDissolveGen] = useState(0)
 
-  const currentUnread = items.filter((item) => item.unread).map((item) => item.id)
   const unreadChanged =
     currentUnread.length !== prevUnread.length ||
     currentUnread.some((id, index) => id !== prevUnread[index])
@@ -114,14 +236,6 @@ export function NotificationList({
   }
 
   useEffect(() => {
-    itemsRef.current = items
-  }, [items])
-
-  useEffect(() => {
-    onDismissRef.current = onDismiss
-  }, [onDismiss])
-
-  useEffect(() => {
     const timers = timersRef.current
     return () => {
       for (const timer of timers.values()) window.clearTimeout(timer)
@@ -147,7 +261,7 @@ export function NotificationList({
     return () => window.clearTimeout(timer)
   }, [dissolving])
 
-  function finishDissolve(id: string, key: number) {
+  const finishDissolve = useCallback((id: string, key: number) => {
     setDissolving((prev) => {
       const entry = prev.get(id)
       if (!entry || entry.key !== key) return prev
@@ -155,7 +269,12 @@ export function NotificationList({
       next.delete(id)
       return next
     })
-  }
+  }, [])
+
+  const registerRow = useCallback((id: string, node: HTMLLIElement | null) => {
+    if (node) rowRefs.current.set(id, node)
+    else rowRefs.current.delete(id)
+  }, [])
 
   function focusTarget(targetId: string | null) {
     if (targetId) {
@@ -169,9 +288,9 @@ export function NotificationList({
     scrollRef.current?.focus({ preventScroll: true })
   }
 
-  function startDismiss(id: string) {
-    if (closing.has(id)) return
-    const active = items.filter((item) => !closing.has(item.id))
+  const startDismiss = useCallback((id: string) => {
+    if (closingRef.current.has(id)) return
+    const active = itemsRef.current.filter((item) => !closingRef.current.has(item.id))
     const index = active.findIndex((item) => item.id === id)
     const nextId = index >= 0 ? (active[index + 1]?.id ?? active[index - 1]?.id ?? null) : null
 
@@ -201,12 +320,15 @@ export function NotificationList({
       }
     }, 120)
     timersRef.current.set(id, timer)
-  }
+  }, [])
 
-  function handleSelect(item: NotificationItem) {
-    if (item.unread) onRead?.(item.id)
+  const handleSelect = useCallback((item: NotificationItem) => {
+    if (item.unread) onReadRef.current?.(item.id)
     item.onSelect?.()
-  }
+  }, [])
+
+  const hasRead = Boolean(onRead)
+  const hasDismiss = Boolean(onDismiss)
 
   return (
     <div ref={rootRef} className="iris ir-notification-list">
@@ -222,10 +344,7 @@ export function NotificationList({
             aria-live="polite"
             aria-atomic="true"
           >
-            <span
-              key={countState.changes}
-              className={countState.changes > 0 ? 'ir-change' : undefined}
-            >
+            <span key={countState.changes} className={countState.changes > 0 ? 'ir-change' : undefined}>
               {unreadCount}
             </span>
             <span className="ir-sr"> unread</span>
@@ -252,101 +371,23 @@ export function NotificationList({
       >
         {items.length > 0 ? (
           <ul className="ir-notification-list-items" aria-labelledby={titleId}>
-            {items.map((item) => {
-              const isClosing = closing.has(item.id)
-              const dissolve = !item.unread ? dissolving.get(item.id) : undefined
-              const interactive = Boolean(onRead || item.onSelect)
-              const dotStyle = dissolve
-                ? ({
-                    animationDelay: `${dissolve.delay}ms`,
-                    animationDuration: `${dissolve.duration}ms`,
-                  } as CSSProperties)
-                : undefined
-              const content = (
-                <span className="ir-contact ir-notification-list-body">
-                  <span
-                    key={dissolve ? `dot-${dissolve.key}` : 'dot'}
-                    className="ir-notification-list-dot"
-                    data-dissolving={dissolve ? 'true' : undefined}
-                    style={dotStyle}
-                    onAnimationEnd={dissolve ? () => finishDissolve(item.id, dissolve.key) : undefined}
-                    aria-hidden="true"
-                  />
-                  {item.icon && (
-                    <span
-                      className="ir-notification-list-icon ir-tone"
-                      data-tone={item.tone}
-                      aria-hidden="true"
-                    >
-                      {item.icon}
-                    </span>
-                  )}
-                  <span className="ir-notification-list-copy">
-                    <span className="ir-notification-list-top">
-                      <span className="ir-notification-list-name">
-                        {item.unread && <span className="ir-sr">Unread: </span>}
-                        {item.title}
-                      </span>
-                      <span className="ir-notification-list-time">{item.time}</span>
-                    </span>
-                    {item.description && (
-                      <span className="ir-notification-list-desc">{item.description}</span>
-                    )}
-                  </span>
-                </span>
-              )
-              return (
-                <li
-                  key={item.id}
-                  ref={(node) => {
-                    if (node) rowRefs.current.set(item.id, node)
-                    else rowRefs.current.delete(item.id)
-                  }}
-                  className="ir-notification-list-row"
-                  data-unread={item.unread || undefined}
-                  data-closing={isClosing || undefined}
-                  inert={isClosing || undefined}
-                >
-                  <div className="ir-notification-list-clip">
-                    <div className="ir-notification-list-item">
-                      {interactive ? (
-                        <button
-                          type="button"
-                          {...pressFeedback}
-                          className="ir-notification-list-trigger"
-                          onClick={() => handleSelect(item)}
-                        >
-                          {content}
-                        </button>
-                      ) : (
-                        <div className="ir-notification-list-trigger" data-static="true">
-                          {content}
-                        </div>
-                      )}
-                      {onDismiss && (
-                        <button
-                          type="button"
-                          {...pressFeedback}
-                          className="ir-close ir-notification-list-dismiss"
-                          aria-label={`Dismiss ${item.title}`}
-                          onClick={() => startDismiss(item.id)}
-                          disabled={isClosing}
-                        >
-                          <X size={14} aria-hidden />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              )
-            })}
+            {items.map((item) => (
+              <NotificationRow
+                key={item.id}
+                item={item}
+                isClosing={closing.has(item.id)}
+                dissolve={!item.unread ? dissolving.get(item.id) : undefined}
+                hasRead={hasRead}
+                hasDismiss={hasDismiss}
+                registerRow={registerRow}
+                onSelect={handleSelect}
+                onDismiss={startDismiss}
+                onFinishDissolve={finishDissolve}
+              />
+            ))}
           </ul>
         ) : (
-          <div
-            className="ir-notification-list-empty"
-            data-entered={hasHadItems || undefined}
-            role="status"
-          >
+          <div className="ir-notification-list-empty" data-entered={hasHadItems || undefined} role="status">
             {empty ?? 'No notifications'}
           </div>
         )}

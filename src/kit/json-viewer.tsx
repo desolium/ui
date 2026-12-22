@@ -1,7 +1,10 @@
 import {
+  memo,
+  useCallback,
   useDeferredValue,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,7 +20,7 @@ import Copy from 'lucide-react/icons/copy'
 import Link2 from 'lucide-react/icons/link-2'
 import Search from 'lucide-react/icons/search'
 import X from 'lucide-react/icons/x'
-import { pressFeedback } from './press'
+import { fromPointer, pressFeedback } from './press'
 import { ActionKey } from './shared'
 
 export type JsonValue = unknown
@@ -58,6 +61,8 @@ interface TreeEntry {
   raw: unknown
   display: string
   searchValue: string
+  searchKeyLower: string
+  searchValLower: string
   children: TreeEntry[]
 }
 
@@ -71,11 +76,83 @@ interface VisibleRow {
 
 const MAX_DEPTH = 64
 const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+const VIRTUAL_THRESHOLD = 120
+const ROW_HEIGHT = 28
+const OVERSCAN = 14
+const EMPTY_OVERRIDES: ReadonlyMap<string, boolean> = new Map()
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+function safeToString(value: unknown): string {
+  try {
+    return String(value)
+  } catch {
+    return '[Object]'
+  }
+}
 
 function joinPath(parent: string, key: string | number) {
   if (typeof key === 'number') return `${parent}[${key}]`
   if (IDENTIFIER_RE.test(key)) return `${parent}.${key}`
   return `${parent}[${JSON.stringify(key)}]`
+}
+
+function toSerializable(value: unknown, ancestors: WeakSet<object>, depth: number): unknown {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return value
+  if (value === undefined) return 'undefined'
+  if (typeof value === 'number') return Number.isFinite(value) ? value : String(value)
+  if (typeof value === 'bigint') return `${value}n`
+  if (typeof value === 'symbol') return String(value)
+  if (typeof value === 'function') return `[Function${value.name ? `: ${value.name}` : ''}]`
+  if (typeof value !== 'object') return safeToString(value)
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString()
+  }
+  if (value instanceof RegExp) return String(value)
+  if (ancestors.has(value)) return '[Circular]'
+  if (depth >= MAX_DEPTH) return '[Max depth]'
+
+  ancestors.add(value)
+  try {
+    if (Array.isArray(value)) {
+      const arr = new Array<unknown>(value.length)
+      for (let i = 0; i < value.length; i++) {
+        arr[i] = toSerializable(value[i], ancestors, depth + 1)
+      }
+      return arr
+    }
+    if (value instanceof Set) {
+      const arr: unknown[] = []
+      for (const item of value.values()) {
+        arr.push(toSerializable(item, ancestors, depth + 1))
+      }
+      return arr
+    }
+    if (value instanceof Map) {
+      const obj: Record<string, unknown> = {}
+      for (const [k, v] of value.entries()) {
+        obj[safeToString(k)] = toSerializable(v, ancestors, depth + 1)
+      }
+      return obj
+    }
+    const obj: Record<string, unknown> = {}
+    const keys = Object.keys(value as Record<string, unknown>)
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]
+      let val: unknown
+      try {
+        val = (value as Record<string, unknown>)[k]
+      } catch {
+        val = '[Unreadable]'
+      }
+      if (val !== undefined) {
+        obj[k] = toSerializable(val, ancestors, depth + 1)
+      }
+    }
+    return obj
+  } finally {
+    ancestors.delete(value)
+  }
 }
 
 function safeStringify(value: unknown): string {
@@ -88,27 +165,35 @@ function safeStringify(value: unknown): string {
   if (typeof value === 'symbol') return String(value)
   if (typeof value === 'function') return `[Function${value.name ? `: ${value.name}` : ''}]`
 
-  const seen = new WeakSet<object>()
   try {
-    return JSON.stringify(
-      value,
-      (_key, val: unknown) => {
-        if (typeof val === 'bigint') return `${val}n`
-        if (typeof val === 'symbol') return String(val)
-        if (typeof val === 'function') return `[Function${val.name ? `: ${val.name}` : ''}]`
-        if (val instanceof Map) return Object.fromEntries(val.entries())
-        if (val instanceof Set) return Array.from(val.values())
-        if (val instanceof RegExp) return String(val)
-        if (typeof val === 'object' && val !== null) {
-          if (seen.has(val)) return '[Circular]'
-          seen.add(val)
-        }
-        return val
-      },
-      2
-    )
+    return JSON.stringify(toSerializable(value, new WeakSet<object>(), 0), null, 2)
   } catch {
-    return String(value)
+    return safeToString(value)
+  }
+}
+
+function makeEntry(
+  path: string,
+  kind: NodeKind,
+  depth: number,
+  raw: unknown,
+  display: string,
+  searchValue: string,
+  children: TreeEntry[],
+  keyLabel?: string
+): TreeEntry {
+  return {
+    id: path,
+    path,
+    keyLabel,
+    kind,
+    depth,
+    raw,
+    display,
+    searchValue,
+    searchKeyLower: keyLabel ? keyLabel.toLowerCase() : '',
+    searchValLower: searchValue ? searchValue.toLowerCase() : '',
+    children,
   }
 }
 
@@ -119,166 +204,57 @@ function buildNode(
   ancestors: Map<object, string>,
   keyLabel?: string
 ): TreeEntry {
-  const id = path
-
   if (raw === null) {
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'null',
-      depth,
-      raw,
-      display: 'null',
-      searchValue: 'null',
-      children: [],
-    }
+    return makeEntry(path, 'null', depth, raw, 'null', 'null', [], keyLabel)
   }
 
   if (raw === undefined) {
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'undefined',
-      depth,
-      raw,
-      display: 'undefined',
-      searchValue: 'undefined',
-      children: [],
-    }
+    return makeEntry(path, 'undefined', depth, raw, 'undefined', 'undefined', [], keyLabel)
   }
 
   const t = typeof raw
   if (t === 'string') {
     const str = raw as string
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'string',
-      depth,
-      raw,
-      display: JSON.stringify(str),
-      searchValue: str,
-      children: [],
-    }
+    return makeEntry(path, 'string', depth, raw, JSON.stringify(str), str, [], keyLabel)
   }
   if (t === 'number') {
     const num = String(raw)
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'number',
-      depth,
-      raw,
-      display: num,
-      searchValue: num,
-      children: [],
-    }
+    return makeEntry(path, 'number', depth, raw, num, num, [], keyLabel)
   }
   if (t === 'boolean') {
     const bool = String(raw)
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'boolean',
-      depth,
-      raw,
-      display: bool,
-      searchValue: bool,
-      children: [],
-    }
+    return makeEntry(path, 'boolean', depth, raw, bool, bool, [], keyLabel)
   }
   if (t === 'bigint') {
     const text = `${raw}n`
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'number',
-      depth,
-      raw,
-      display: text,
-      searchValue: text,
-      children: [],
-    }
+    return makeEntry(path, 'number', depth, raw, text, text, [], keyLabel)
   }
   if (t !== 'object') {
-    const text = t === 'function' ? `[Function${(raw as { name?: string }).name ? `: ${(raw as { name?: string }).name}` : ''}]` : String(raw)
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'other',
-      depth,
-      raw,
-      display: text,
-      searchValue: text,
-      children: [],
-    }
+    const text =
+      t === 'function'
+        ? `[Function${(raw as { name?: string }).name ? `: ${(raw as { name?: string }).name}` : ''}]`
+        : safeToString(raw)
+    return makeEntry(path, 'other', depth, raw, text, text, [], keyLabel)
   }
 
   const obj = raw as object
   if (obj instanceof Date) {
     const iso = Number.isNaN(obj.getTime()) ? 'Invalid Date' : obj.toISOString()
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'string',
-      depth,
-      raw,
-      display: JSON.stringify(iso),
-      searchValue: iso,
-      children: [],
-    }
+    return makeEntry(path, 'string', depth, raw, JSON.stringify(iso), iso, [], keyLabel)
   }
   if (obj instanceof RegExp) {
     const text = String(obj)
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'other',
-      depth,
-      raw,
-      display: text,
-      searchValue: text,
-      children: [],
-    }
+    return makeEntry(path, 'other', depth, raw, text, text, [], keyLabel)
   }
 
   const existingPath = ancestors.get(obj)
   if (existingPath !== undefined) {
     const text = `[Circular -> ${existingPath}]`
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'circular',
-      depth,
-      raw,
-      display: text,
-      searchValue: text,
-      children: [],
-    }
+    return makeEntry(path, 'circular', depth, raw, text, text, [], keyLabel)
   }
 
   if (depth >= MAX_DEPTH) {
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'other',
-      depth,
-      raw,
-      display: '[Max depth]',
-      searchValue: 'max depth',
-      children: [],
-    }
+    return makeEntry(path, 'other', depth, raw, '[Max depth]', 'max depth', [], keyLabel)
   }
 
   ancestors.set(obj, path)
@@ -289,17 +265,9 @@ function buildNode(
       children.push(buildNode(obj[i], joinPath(path, i), depth + 1, ancestors, String(i)))
     }
     ancestors.delete(obj)
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'array',
-      depth,
-      raw,
-      display: children.length === 0 ? '[]' : `[ ${children.length} ${children.length === 1 ? 'item' : 'items'} ]`,
-      searchValue: '',
-      children,
-    }
+    const display =
+      children.length === 0 ? '[]' : `[ ${children.length} ${children.length === 1 ? 'item' : 'items'} ]`
+    return makeEntry(path, 'array', depth, raw, display, '', children, keyLabel)
   }
 
   if (obj instanceof Set) {
@@ -309,44 +277,39 @@ function buildNode(
       i++
     }
     ancestors.delete(obj)
-    return {
-      id,
-      path,
-      keyLabel,
-      kind: 'array',
-      depth,
-      raw,
-      display: children.length === 0 ? '[]' : `[ ${children.length} ${children.length === 1 ? 'item' : 'items'} ]`,
-      searchValue: '',
-      children,
-    }
+    const display =
+      children.length === 0 ? '[]' : `[ ${children.length} ${children.length === 1 ? 'item' : 'items'} ]`
+    return makeEntry(path, 'array', depth, raw, display, '', children, keyLabel)
   }
 
-  const entries: [string, unknown][] =
-    obj instanceof Map
-      ? Array.from(obj.entries()).map(([k, v]) => [String(k), v])
-      : Object.entries(obj as Record<string, unknown>)
-
-  const seenKeys = new Map<string, number>()
-  for (const [k, v] of entries) {
-    const count = seenKeys.get(k) ?? 0
-    seenKeys.set(k, count + 1)
-    const childPath = count === 0 ? joinPath(path, k) : `${joinPath(path, k)}#${count}`
-    children.push(buildNode(v, childPath, depth + 1, ancestors, k))
+  if (obj instanceof Map) {
+    const seenKeys = new Map<string, number>()
+    for (const [rawKey, v] of obj.entries()) {
+      const k = safeToString(rawKey)
+      const count = seenKeys.get(k) ?? 0
+      seenKeys.set(k, count + 1)
+      const childPath = count === 0 ? joinPath(path, k) : `${joinPath(path, k)}#${count}`
+      children.push(buildNode(v, childPath, depth + 1, ancestors, k))
+    }
+  } else {
+    const record = obj as Record<string, unknown>
+    const keys = Object.keys(record)
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]
+      let v: unknown
+      try {
+        v = record[k]
+      } catch {
+        v = '[Unreadable]'
+      }
+      children.push(buildNode(v, joinPath(path, k), depth + 1, ancestors, k))
+    }
   }
   ancestors.delete(obj)
 
-  return {
-    id,
-    path,
-    keyLabel,
-    kind: 'object',
-    depth,
-    raw,
-    display: children.length === 0 ? '{}' : `{ ${children.length} ${children.length === 1 ? 'key' : 'keys'} }`,
-    searchValue: '',
-    children,
-  }
+  const display =
+    children.length === 0 ? '{}' : `{ ${children.length} ${children.length === 1 ? 'key' : 'keys'} }`
+  return makeEntry(path, 'object', depth, raw, display, '', children, keyLabel)
 }
 
 function buildRoots(data: unknown, rootName?: string): TreeEntry[] {
@@ -383,14 +346,13 @@ function collectBranchIds(nodes: readonly TreeEntry[], maxDepth = Infinity) {
   return ids
 }
 
-function renderMarked(text: string, needle: string): ReactNode {
-  if (!needle) return text
+function renderMarked(text: string, needleLower: string): ReactNode {
+  if (!needleLower) return text
   const lower = text.toLowerCase()
-  const query = needle.toLowerCase()
-  const len = query.length
+  const len = needleLower.length
   const parts: ReactNode[] = []
   let start = 0
-  let index = lower.indexOf(query, start)
+  let index = lower.indexOf(needleLower, start)
   let key = 0
 
   while (index !== -1) {
@@ -401,13 +363,173 @@ function renderMarked(text: string, needle: string): ReactNode {
       </mark>
     )
     start = index + len
-    index = lower.indexOf(query, start)
+    index = lower.indexOf(needleLower, start)
   }
 
   if (start === 0) return text
   if (start < text.length) parts.push(text.slice(start))
   return parts
 }
+
+interface JsonViewerRowProps {
+  row: VisibleRow
+  index: number
+  open: boolean
+  isActive: boolean
+  isTabTarget: boolean
+  copiedKind: 'path' | 'value' | null
+  copiedSeq: number
+  highlightLower: string
+  registerCell: (id: string, el: HTMLDivElement | null) => void
+  onCellFocus: (id: string) => void
+  onCellClick: (id: string, branch: boolean, el: HTMLDivElement) => void
+  onCellKeyDown: (event: KeyboardEvent<HTMLDivElement>, index: number, row: VisibleRow) => void
+  onCopy: (node: TreeEntry, kind: 'path' | 'value') => void
+  onActionKeyDown: (event: KeyboardEvent<HTMLButtonElement>, index: number) => void
+}
+
+const JsonViewerRow = memo(function JsonViewerRow({
+  row,
+  index,
+  open,
+  isActive,
+  isTabTarget,
+  copiedKind,
+  copiedSeq,
+  highlightLower,
+  registerCell,
+  onCellFocus,
+  onCellClick,
+  onCellKeyDown,
+  onCopy,
+  onActionKeyDown,
+}: JsonViewerRowProps) {
+  const { node } = row
+  const branch = node.children.length > 0
+  const copiedPath = copiedKind === 'path'
+  const copiedVal = copiedKind === 'value'
+
+  return (
+    <div
+      role="row"
+      aria-rowindex={index + 1}
+      aria-level={node.depth}
+      aria-posinset={row.pos}
+      aria-setsize={row.size}
+      aria-expanded={branch ? open : undefined}
+      aria-selected={isActive}
+      className="ir-json-viewer-row"
+      data-active={isActive || undefined}
+      data-match={row.isDirectMatch || undefined}
+    >
+      <div
+        ref={(el) => registerCell(node.id, el)}
+        role="gridcell"
+        className="ir-json-viewer-cell"
+        tabIndex={isTabTarget ? 0 : -1}
+        style={{ '--ir-jv-depth': Math.max(0, node.depth - 1) } as CSSProperties}
+        onFocus={() => onCellFocus(node.id)}
+        onPointerDown={(event) => {
+          if (event.button === 0 && event.isPrimary) fromPointer(event.currentTarget)
+        }}
+        onClick={(event) => {
+          const selection = typeof window !== 'undefined' ? window.getSelection() : null
+          if (selection && !selection.isCollapsed) return
+          onCellClick(node.id, branch, event.currentTarget)
+        }}
+        onKeyDown={(event) => onCellKeyDown(event, index, row)}
+      >
+        {branch ? (
+          <span
+            className="ir-json-viewer-caret"
+            data-open={open || undefined}
+            aria-hidden="true"
+          >
+            <ChevronRight size={12} />
+          </span>
+        ) : (
+          <span className="ir-json-viewer-spacer" aria-hidden="true" />
+        )}
+
+        <span className="ir-json-viewer-entry">
+          {node.keyLabel !== undefined && (
+            <>
+              <span className="ir-json-viewer-key">
+                {renderMarked(node.keyLabel, highlightLower)}
+              </span>
+              <span className="ir-json-viewer-punct">:</span>
+            </>
+          )}
+
+          {branch ? (
+            open ? (
+              <span className="ir-json-viewer-branch-open">
+                <span className="ir-json-viewer-punct">
+                  {node.kind === 'array' ? '[' : '{'}
+                </span>
+                <span className="ir-json-viewer-hint">
+                  {node.children.length}{' '}
+                  {node.kind === 'array'
+                    ? node.children.length === 1
+                      ? 'item'
+                      : 'items'
+                    : node.children.length === 1
+                      ? 'key'
+                      : 'keys'}
+                </span>
+              </span>
+            ) : (
+              <span className="ir-json-viewer-summary">{node.display}</span>
+            )
+          ) : (
+            <span className="ir-json-viewer-val" data-kind={node.kind}>
+              {renderMarked(node.display, highlightLower)}
+            </span>
+          )}
+        </span>
+      </div>
+
+      <div role="gridcell" className="ir-json-viewer-actions">
+        <button
+          type="button"
+          {...pressFeedback}
+          className="ir-json-viewer-act"
+          tabIndex={isTabTarget ? 0 : -1}
+          aria-label={`Copy path ${node.path}`}
+          title={`Copy path (${node.path})`}
+          onClick={() => onCopy(node, 'path')}
+          onKeyDown={(event) => onActionKeyDown(event, index)}
+        >
+          <span className="ir-contact">
+            {copiedPath ? (
+              <Check key={`p-${copiedSeq}`} className="ir-change" size={12} aria-hidden="true" />
+            ) : (
+              <Link2 size={12} aria-hidden="true" />
+            )}
+          </span>
+        </button>
+        <button
+          type="button"
+          {...pressFeedback}
+          className="ir-json-viewer-act"
+          tabIndex={isTabTarget ? 0 : -1}
+          aria-label={`Copy value at ${node.path}`}
+          title="Copy value"
+          onClick={() => onCopy(node, 'value')}
+          onKeyDown={(event) => onActionKeyDown(event, index)}
+        >
+          <span className="ir-contact">
+            {copiedVal ? (
+              <Check key={`v-${copiedSeq}`} className="ir-change" size={12} aria-hidden="true" />
+            ) : (
+              <Copy size={12} aria-hidden="true" />
+            )}
+          </span>
+        </button>
+      </div>
+    </div>
+  )
+})
 
 export function JsonViewer({
   data,
@@ -420,7 +542,12 @@ export function JsonViewer({
 }: JsonViewerProps) {
   const titleId = useId()
   const searchRef = useRef<HTMLInputElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const treeRef = useRef<HTMLDivElement>(null)
+  const cellRefs = useRef(new Map<string, HTMLDivElement>())
+  const pendingFocusIdRef = useRef<string | null>(null)
+  const scrollRafRef = useRef(0)
+  const announceRafRef = useRef(0)
   const onCopyRef = useRef(onCopy)
   const copySeq = useRef(0)
 
@@ -439,14 +566,29 @@ export function JsonViewer({
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const trimmedQuery = deferredQuery.trim()
-  const [searchOverrides, setSearchOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map())
+  const queryLower = trimmedQuery.toLowerCase()
+  const [searchOverrideState, setSearchOverrideState] = useState<{
+    query: string
+    map: ReadonlyMap<string, boolean>
+  }>(() => ({ query: '', map: EMPTY_OVERRIDES }))
+  const activeOverrides =
+    searchOverrideState.query === trimmedQuery ? searchOverrideState.map : EMPTY_OVERRIDES
   const [focusId, setFocusId] = useState<string>(() => roots[0]?.id ?? '')
   const [copied, setCopied] = useState<{ id: string; kind: 'path' | 'value'; seq: number } | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  const [scrollTop, setScrollTop] = useState(0)
+  const [viewportHeight, setViewportHeight] = useState(320)
 
   useEffect(() => {
     onCopyRef.current = onCopy
   }, [onCopy])
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current) window.cancelAnimationFrame(scrollRafRef.current)
+      if (announceRafRef.current) window.cancelAnimationFrame(announceRafRef.current)
+    }
+  }, [])
 
   // Keep expansion state synced cleanly if root data reference changes.
   const prevDataRef = useRef({ data, rootName, safeDepth })
@@ -459,12 +601,10 @@ export function JsonViewer({
     ) {
       prevDataRef.current = { data, rootName, safeDepth }
       setExpanded(collectBranchIds(roots, safeDepth))
+      setScrollTop(0)
+      if (bodyRef.current) bodyRef.current.scrollTop = 0
     }
   }, [data, rootName, safeDepth, roots])
-
-  useEffect(() => {
-    setSearchOverrides(new Map())
-  }, [trimmedQuery])
 
   useEffect(() => {
     if (!copied) return
@@ -475,25 +615,28 @@ export function JsonViewer({
   function announce(message: string) {
     setAnnouncement('')
     if (typeof window === 'undefined') return
-    window.requestAnimationFrame(() => setAnnouncement(message))
+    if (announceRafRef.current) window.cancelAnimationFrame(announceRafRef.current)
+    announceRafRef.current = window.requestAnimationFrame(() => {
+      announceRafRef.current = 0
+      setAnnouncement(message)
+    })
   }
 
   const searchAnalysis = useMemo(() => {
-    if (!trimmedQuery) return null
-    const needle = trimmedQuery.toLowerCase()
+    if (!queryLower) return null
     const directMatches = new Set<string>()
     const visibleIds = new Set<string>()
     const autoExpand = new Set<string>()
 
     function walk(node: TreeEntry, includeSubtree: boolean): boolean {
-      const keyHit = Boolean(node.keyLabel && node.keyLabel.toLowerCase().includes(needle))
-      const valHit = Boolean(node.searchValue && node.searchValue.toLowerCase().includes(needle))
+      const keyHit = Boolean(node.searchKeyLower && node.searchKeyLower.includes(queryLower))
+      const valHit = Boolean(node.searchValLower && node.searchValLower.includes(queryLower))
       const selfMatch = keyHit || valHit
       if (selfMatch) directMatches.add(node.id)
 
       let childMatch = false
-      for (const child of node.children) {
-        if (walk(child, includeSubtree || selfMatch)) {
+      for (let i = 0; i < node.children.length; i++) {
+        if (walk(node.children[i], includeSubtree || selfMatch)) {
           childMatch = true
         }
       }
@@ -506,13 +649,13 @@ export function JsonViewer({
       return false
     }
 
-    for (const root of roots) walk(root, false)
+    for (let i = 0; i < roots.length; i++) walk(roots[i], false)
     return { directMatches, visibleIds, autoExpand }
-  }, [roots, trimmedQuery])
+  }, [roots, queryLower])
 
   function isBranchExpanded(id: string) {
     if (searchAnalysis) {
-      const override = searchOverrides.get(id)
+      const override = activeOverrides.get(id)
       if (override !== undefined) return override
       return searchAnalysis.autoExpand.has(id) || expanded.has(id)
     }
@@ -521,11 +664,20 @@ export function JsonViewer({
 
   const visibleRows = useMemo(() => {
     const list: VisibleRow[] = []
+    const isOpen = (id: string) => {
+      if (searchAnalysis) {
+        const override = activeOverrides.get(id)
+        if (override !== undefined) return override
+        return searchAnalysis.autoExpand.has(id) || expanded.has(id)
+      }
+      return expanded.has(id)
+    }
     function visit(nodes: readonly TreeEntry[], parentId?: string) {
       const filtered = searchAnalysis
         ? nodes.filter((node) => searchAnalysis.visibleIds.has(node.id))
         : nodes
-      filtered.forEach((node, idx) => {
+      for (let idx = 0; idx < filtered.length; idx++) {
+        const node = filtered[idx]
         list.push({
           node,
           parentId,
@@ -533,39 +685,104 @@ export function JsonViewer({
           size: filtered.length,
           isDirectMatch: Boolean(searchAnalysis?.directMatches.has(node.id)),
         })
-        if (node.children.length > 0 && isBranchExpanded(node.id)) {
+        if (node.children.length > 0 && isOpen(node.id)) {
           visit(node.children, node.id)
         }
-      })
+      }
     }
     visit(roots)
     return list
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roots, expanded, searchAnalysis, searchOverrides])
+  }, [roots, expanded, searchAnalysis, activeOverrides])
+
+  const resolvedMaxHeight =
+    typeof maxHeight === 'number'
+      ? Number.isFinite(maxHeight) && maxHeight > 0
+        ? `${maxHeight}px`
+        : undefined
+      : maxHeight
+
+  const shouldVirtualize = Boolean(resolvedMaxHeight) && visibleRows.length > VIRTUAL_THRESHOLD
+  const isLargeUnbounded = !resolvedMaxHeight && visibleRows.length > VIRTUAL_THRESHOLD
+
+  useEffect(() => {
+    if (!shouldVirtualize) return
+    const body = bodyRef.current
+    if (!body) return
+    const measure = () => {
+      const h = body.clientHeight
+      if (h > 0) setViewportHeight((prev) => (prev === h ? prev : h))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [shouldVirtualize])
+
+  useIsomorphicLayoutEffect(() => {
+    const pendingId = pendingFocusIdRef.current
+    if (!pendingId) return
+    const el = cellRefs.current.get(pendingId)
+    if (el) {
+      pendingFocusIdRef.current = null
+      el.focus()
+    }
+  })
 
   const tabIndexRow = Math.max(
     0,
     visibleRows.findIndex((row) => row.node.id === focusId)
   )
 
+  const { startIndex, endIndex, topPad, bottomPad } = useMemo(() => {
+    if (!shouldVirtualize) {
+      return { startIndex: 0, endIndex: visibleRows.length, topPad: 0, bottomPad: 0 }
+    }
+    const maxScroll = Math.max(0, visibleRows.length * ROW_HEIGHT - viewportHeight)
+    const clampedScroll = Math.min(scrollTop, maxScroll)
+    const rawStart = Math.floor(clampedScroll / ROW_HEIGHT)
+    const visibleCount = Math.max(1, Math.ceil(viewportHeight / ROW_HEIGHT))
+    const start = Math.max(0, rawStart - OVERSCAN)
+    const end = Math.min(visibleRows.length, rawStart + visibleCount + OVERSCAN)
+    return {
+      startIndex: start,
+      endIndex: end,
+      topPad: start * ROW_HEIGHT,
+      bottomPad: (visibleRows.length - end) * ROW_HEIGHT,
+    }
+  }, [shouldVirtualize, visibleRows.length, viewportHeight, scrollTop])
+
+  const effectiveTabIndexRow =
+    tabIndexRow >= startIndex && tabIndexRow < endIndex ? tabIndexRow : startIndex
+
   const hasBranches = allBranchIds.size > 0
-  let expandedBranchCount = 0
-  for (const id of allBranchIds) {
-    if (isBranchExpanded(id)) expandedBranchCount++
-  }
-  const allExpanded = hasBranches && expandedBranchCount === allBranchIds.size
-  const allCollapsed = !hasBranches || expandedBranchCount === 0
+  const { allExpanded, allCollapsed } = useMemo(() => {
+    if (!hasBranches) return { allExpanded: false, allCollapsed: true }
+    let count = 0
+    for (const id of allBranchIds) {
+      const open = searchAnalysis
+        ? (activeOverrides.get(id) ?? (searchAnalysis.autoExpand.has(id) || expanded.has(id)))
+        : expanded.has(id)
+      if (open) count++
+    }
+    return {
+      allExpanded: count === allBranchIds.size,
+      allCollapsed: count === 0,
+    }
+  }, [hasBranches, allBranchIds, expanded, searchAnalysis, activeOverrides])
 
   function setNodeExpanded(id: string, open: boolean) {
     if (searchAnalysis) {
-      setSearchOverrides((prev) => {
-        const next = new Map(prev)
+      setSearchOverrideState((prev) => {
+        const base = prev.query === trimmedQuery ? prev.map : EMPTY_OVERRIDES
+        const next = new Map(base)
         next.set(id, open)
-        return next
+        return { query: trimmedQuery, map: next }
       })
       return
     }
     setExpanded((prev) => {
+      if (open === prev.has(id)) return prev
       const next = new Set(prev)
       if (open) next.add(id)
       else next.delete(id)
@@ -581,7 +798,7 @@ export function JsonViewer({
     if (searchAnalysis) {
       const map = new Map<string, boolean>()
       for (const id of allBranchIds) map.set(id, true)
-      setSearchOverrides(map)
+      setSearchOverrideState({ query: trimmedQuery, map })
     } else {
       setExpanded(new Set(allBranchIds))
     }
@@ -592,7 +809,7 @@ export function JsonViewer({
     if (searchAnalysis) {
       const map = new Map<string, boolean>()
       for (const id of allBranchIds) map.set(id, false)
-      setSearchOverrides(map)
+      setSearchOverrideState({ query: trimmedQuery, map })
     } else {
       setExpanded(new Set())
     }
@@ -603,16 +820,52 @@ export function JsonViewer({
     if (index < 0 || index >= visibleRows.length) return
     const target = visibleRows[index]
     setFocusId(target.node.id)
-    const cells = treeRef.current?.querySelectorAll<HTMLElement>('.ir-json-viewer-cell')
-    cells?.[index]?.focus()
+    const existing = cellRefs.current.get(target.node.id)
+    if (existing) {
+      existing.focus()
+      return
+    }
+    pendingFocusIdRef.current = target.node.id
+    const body = bodyRef.current
+    if (body) {
+      const rowTop = index * ROW_HEIGHT
+      const rowBottom = rowTop + ROW_HEIGHT
+      const viewTop = body.scrollTop
+      const viewBottom = viewTop + body.clientHeight
+      let nextScroll = viewTop
+      if (rowTop < viewTop) {
+        nextScroll = rowTop
+      } else if (rowBottom > viewBottom) {
+        nextScroll = Math.max(0, rowBottom - body.clientHeight)
+      }
+      body.scrollTop = nextScroll
+      setScrollTop(nextScroll)
+    }
   }
 
   function expandSiblings(parentId?: string) {
-    const siblings = visibleRows.filter(
-      (row) => row.parentId === parentId && row.node.children.length > 0
-    )
-    if (!siblings.length) return
-    for (const sibling of siblings) setNodeExpanded(sibling.node.id, true)
+    const ids: string[] = []
+    for (let i = 0; i < visibleRows.length; i++) {
+      const row = visibleRows[i]
+      if (row.parentId === parentId && row.node.children.length > 0) {
+        ids.push(row.node.id)
+      }
+    }
+    if (!ids.length) return
+    if (searchAnalysis) {
+      setSearchOverrideState((prev) => {
+        const base = prev.query === trimmedQuery ? prev.map : EMPTY_OVERRIDES
+        const next = new Map(base)
+        for (let i = 0; i < ids.length; i++) next.set(ids[i], true)
+        return { query: trimmedQuery, map: next }
+      })
+      return
+    }
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      for (let i = 0; i < ids.length; i++) next.add(ids[i])
+      return next
+    })
   }
 
   async function copyItem(node: TreeEntry, kind: 'path' | 'value') {
@@ -685,13 +938,68 @@ export function JsonViewer({
     }
   }
 
-  const resolvedMaxHeight =
-    typeof maxHeight === 'number'
-      ? Number.isFinite(maxHeight) && maxHeight > 0
-        ? `${maxHeight}px`
-        : undefined
-      : maxHeight
+  const handlersRef = useRef({
+    onCellClick: (id: string, branch: boolean, el: HTMLDivElement) => {
+      fromPointer(el)
+      setFocusId(id)
+      el.focus({ preventScroll: true })
+      if (branch) toggleNode(id)
+    },
+    onCellKeyDown: handleCellKeyDown,
+    onCopy: copyItem,
+    onActionKeyDown: handleActionKeyDown,
+  })
+  handlersRef.current = {
+    onCellClick: (id: string, branch: boolean, el: HTMLDivElement) => {
+      fromPointer(el)
+      setFocusId(id)
+      el.focus({ preventScroll: true })
+      if (branch) toggleNode(id)
+    },
+    onCellKeyDown: handleCellKeyDown,
+    onCopy: copyItem,
+    onActionKeyDown: handleActionKeyDown,
+  }
+
+  const registerCell = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) cellRefs.current.set(id, el)
+    else cellRefs.current.delete(id)
+  }, [])
+  const stableCellFocus = useCallback((id: string) => setFocusId(id), [])
+  const stableCellClick = useCallback(
+    (id: string, branch: boolean, el: HTMLDivElement) => handlersRef.current.onCellClick(id, branch, el),
+    []
+  )
+  const stableCellKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>, index: number, row: VisibleRow) =>
+      handlersRef.current.onCellKeyDown(event, index, row),
+    []
+  )
+  const stableCopy = useCallback(
+    (node: TreeEntry, kind: 'path' | 'value') => void handlersRef.current.onCopy(node, kind),
+    []
+  )
+  const stableActionKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>, index: number) =>
+      handlersRef.current.onActionKeyDown(event, index),
+    []
+  )
+
+  function handleBodyScroll() {
+    if (!shouldVirtualize || scrollRafRef.current) return
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = 0
+      const top = bodyRef.current?.scrollTop ?? 0
+      setScrollTop((prev) => (prev === top ? prev : top))
+    })
+  }
+
   const bodyStyle = resolvedMaxHeight ? { maxHeight: resolvedMaxHeight } : undefined
+  const rowGroupStyle =
+    shouldVirtualize && (topPad > 0 || bottomPad > 0)
+      ? { paddingTop: topPad, paddingBottom: bottomPad }
+      : undefined
+  const renderedRows = shouldVirtualize ? visibleRows.slice(startIndex, endIndex) : visibleRows
 
   const matchCount = searchAnalysis ? searchAnalysis.directMatches.size : null
   const regionName = label ?? 'JSON inspector'
@@ -787,141 +1095,49 @@ export function JsonViewer({
       </div>
       )}
 
-      <div className="ir-json-viewer-body" style={bodyStyle}>
+      <div
+        ref={bodyRef}
+        className="ir-json-viewer-body"
+        style={bodyStyle}
+        onScroll={shouldVirtualize ? handleBodyScroll : undefined}
+      >
         {visibleRows.length > 0 ? (
           <div
             ref={treeRef}
             className="ir-json-viewer-tree"
+            data-large={isLargeUnbounded || undefined}
             role="treegrid"
             aria-label={regionName}
+            aria-rowcount={visibleRows.length}
           >
-            <div role="rowgroup">
-              {visibleRows.map((row, index) => {
+            <div role="rowgroup" style={rowGroupStyle}>
+              {renderedRows.map((row, offset) => {
+                const index = startIndex + offset
                 const { node } = row
                 const branch = node.children.length > 0
                 const open = branch && isBranchExpanded(node.id)
                 const isActive = index === tabIndexRow
-                const copiedPath = copied?.id === node.id && copied.kind === 'path'
-                const copiedVal = copied?.id === node.id && copied.kind === 'value'
+                const isTabTarget = index === effectiveTabIndexRow
+                const isCopied = copied?.id === node.id
 
                 return (
-                  <div
+                  <JsonViewerRow
                     key={node.id}
-                    role="row"
-                    aria-level={node.depth}
-                    aria-posinset={row.pos}
-                    aria-setsize={row.size}
-                    aria-expanded={branch ? open : undefined}
-                    aria-selected={isActive}
-                    className="ir-json-viewer-row"
-                    data-active={isActive || undefined}
-                    data-match={row.isDirectMatch || undefined}
-                  >
-                    <div
-                      role="gridcell"
-                      className="ir-json-viewer-cell"
-                      tabIndex={isActive ? 0 : -1}
-                      style={{ '--ir-jv-depth': Math.max(0, node.depth - 1) } as CSSProperties}
-                      onFocus={() => setFocusId(node.id)}
-                      onClick={(event) => {
-                        const selection =
-                          typeof window !== 'undefined' ? window.getSelection() : null
-                        if (selection && !selection.isCollapsed) return
-                        setFocusId(node.id)
-                        event.currentTarget.focus()
-                        if (branch) toggleNode(node.id)
-                      }}
-                      onKeyDown={(event) => handleCellKeyDown(event, index, row)}
-                    >
-                      {branch ? (
-                        <span
-                          className="ir-json-viewer-caret"
-                          data-open={open || undefined}
-                          aria-hidden="true"
-                        >
-                          <ChevronRight size={12} />
-                        </span>
-                      ) : (
-                        <span className="ir-json-viewer-spacer" aria-hidden="true" />
-                      )}
-
-                      <span className="ir-json-viewer-entry">
-                        {node.keyLabel !== undefined && (
-                          <>
-                            <span className="ir-json-viewer-key">
-                              {renderMarked(node.keyLabel, trimmedQuery)}
-                            </span>
-                            <span className="ir-json-viewer-punct">:</span>
-                          </>
-                        )}
-
-                        {branch ? (
-                          open ? (
-                            <span className="ir-json-viewer-branch-open">
-                              <span className="ir-json-viewer-punct">
-                                {node.kind === 'array' ? '[' : '{'}
-                              </span>
-                              <span className="ir-json-viewer-hint">
-                                {node.children.length}{' '}
-                                {node.kind === 'array'
-                                  ? node.children.length === 1
-                                    ? 'item'
-                                    : 'items'
-                                  : node.children.length === 1
-                                    ? 'key'
-                                    : 'keys'}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="ir-json-viewer-summary">{node.display}</span>
-                          )
-                        ) : (
-                          <span className="ir-json-viewer-val" data-kind={node.kind}>
-                            {renderMarked(node.display, trimmedQuery)}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-
-                    <div role="gridcell" className="ir-json-viewer-actions">
-                      <button
-                        type="button"
-                        {...pressFeedback}
-                        className="ir-json-viewer-act"
-                        tabIndex={isActive ? 0 : -1}
-                        aria-label={`Copy path ${node.path}`}
-                        title={`Copy path (${node.path})`}
-                        onClick={() => copyItem(node, 'path')}
-                        onKeyDown={(event) => handleActionKeyDown(event, index)}
-                      >
-                        <span className="ir-contact">
-                          {copiedPath ? (
-                            <Check key={`p-${copied.seq}`} className="ir-change" size={12} aria-hidden="true" />
-                          ) : (
-                            <Link2 size={12} aria-hidden="true" />
-                          )}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        {...pressFeedback}
-                        className="ir-json-viewer-act"
-                        tabIndex={isActive ? 0 : -1}
-                        aria-label={`Copy value at ${node.path}`}
-                        title="Copy value"
-                        onClick={() => copyItem(node, 'value')}
-                        onKeyDown={(event) => handleActionKeyDown(event, index)}
-                      >
-                        <span className="ir-contact">
-                          {copiedVal ? (
-                            <Check key={`v-${copied.seq}`} className="ir-change" size={12} aria-hidden="true" />
-                          ) : (
-                            <Copy size={12} aria-hidden="true" />
-                          )}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
+                    row={row}
+                    index={index}
+                    open={open}
+                    isActive={isActive}
+                    isTabTarget={isTabTarget}
+                    copiedKind={isCopied ? copied!.kind : null}
+                    copiedSeq={isCopied ? copied!.seq : 0}
+                    highlightLower={row.isDirectMatch ? queryLower : ''}
+                    registerCell={registerCell}
+                    onCellFocus={stableCellFocus}
+                    onCellClick={stableCellClick}
+                    onCellKeyDown={stableCellKeyDown}
+                    onCopy={stableCopy}
+                    onActionKeyDown={stableActionKeyDown}
+                  />
                 )
               })}
             </div>

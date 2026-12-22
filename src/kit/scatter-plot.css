@@ -155,7 +155,7 @@
   touch-action: none;
   cursor: crosshair;
   color: var(--iris-text);
-  transition: box-shadow var(--iris-fast) var(--iris-ease), border-color var(--iris-fast) var(--iris-ease);
+  transition: border-color var(--iris-fast) var(--iris-ease);
 }
 
 .ir-scatter-plot-canvas[data-edge]::after {
@@ -177,7 +177,7 @@
   right: 0;
 }
 
-.iris .ir-scatter-plot-canvas[tabindex]:focus-visible {
+.iris .ir-scatter-plot-canvas[tabindex]:not([data-ir-pointer]):focus-visible {
   outline: none;
   border-color: var(--iris-focus-edge);
   box-shadow: var(--iris-focus-halo);
@@ -206,17 +206,20 @@
   stroke-dasharray: 2 3;
 }
 
+.ir-scatter-plot-points {
+  transition: opacity var(--iris-fast) var(--iris-ease);
+}
+
+.ir-scatter-plot-points[data-dim='true'] {
+  opacity: .42;
+}
+
 .ir-scatter-plot-point {
   color: var(--iris-text);
-  transition: opacity var(--iris-fast) var(--iris-ease);
 }
 
 .ir-scatter-plot-point[data-tone] {
   color: rgb(var(--ir-tone));
-}
-
-.ir-scatter-plot-point[data-dim='true'] {
-  opacity: .42;
 }
 
 .ir-scatter-plot-mark[data-shape='circle'],
@@ -236,7 +239,9 @@
 }
 
 .ir-scatter-plot-point-active .ir-scatter-plot-mark[data-shape='circle'],
-.ir-scatter-plot-point-active .ir-scatter-plot-mark[data-shape='diamond'] {
+.ir-scatter-plot-point-active .ir-scatter-plot-mark[data-shape='diamond'],
+.ir-scatter-plot-point-active .ir-scatter-plot-mark[data-shape='ring'],
+.ir-scatter-plot-point-active .ir-scatter-plot-mark[data-shape='square'] {
   fill-opacity: 1;
 }
 
@@ -371,7 +376,7 @@
 }
 
 @media (forced-colors: active) {
-  .iris .ir-scatter-plot-canvas[tabindex]:focus-visible {
+  .iris .ir-scatter-plot-canvas[tabindex]:not([data-ir-pointer]):focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
     box-shadow: none;

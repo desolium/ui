@@ -2,6 +2,7 @@ import {
   isValidElement,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -11,8 +12,10 @@ import CircleCheck from 'lucide-react/icons/circle-check'
 import Info from 'lucide-react/icons/info'
 import TriangleAlert from 'lucide-react/icons/triangle-alert'
 import X from 'lucide-react/icons/x'
-import { pressFeedback } from './press'
+import { fromPointer, pressFeedback } from './press'
 import type { Tone } from './shared'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export interface BannerAction {
   label: string
@@ -50,20 +53,51 @@ function prefersReducedMotion(element: HTMLElement | null) {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+function isVisibleFocusable(el: HTMLElement) {
+  if (el.closest('[inert], [hidden], [aria-hidden="true"]')) return false
+  if (el.getAttribute('aria-disabled') === 'true') return false
+  if (el.getClientRects().length === 0) return false
+  return window.getComputedStyle(el).visibility !== 'hidden'
+}
+
+function isTextEntry(el: HTMLElement) {
+  if (el.isContentEditable) return true
+  if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true
+  if (el instanceof HTMLInputElement) {
+    return !['button', 'submit', 'reset', 'checkbox', 'radio'].includes(el.type)
+  }
+  return false
+}
+
 function findFallbackFocus(banner: HTMLElement | null): HTMLElement | null {
-  let host = banner?.parentElement ?? null
+  if (!banner) return null
+  let host = banner.parentElement
   for (let depth = 0; depth < 3 && host; depth++) {
     const candidates = host.querySelectorAll<HTMLElement>(
       'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
     )
+    let before: HTMLElement | null = null
     for (const candidate of candidates) {
-      if (banner && banner.contains(candidate)) continue
-      if (candidate.closest('[inert]')) continue
-      return candidate
+      if (banner.contains(candidate)) continue
+      if (!isVisibleFocusable(candidate)) continue
+      if (banner.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        return candidate
+      }
+      before = candidate
     }
+    if (before) return before
     host = host.parentElement
   }
   return null
+}
+
+function moveFocusSafely(target: HTMLElement | null, wasPointer: boolean) {
+  if (!target || !target.isConnected) return
+  if (wasPointer) {
+    if (isTextEntry(target)) return
+    fromPointer(target)
+  }
+  target.focus({ preventScroll: true })
 }
 
 function defaultIcon(tone?: Tone) {
@@ -92,8 +126,11 @@ export function Banner({
 }: BannerProps) {
   const titleId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
+  const actionBtnRef = useRef<HTMLButtonElement>(null)
+  const dismissBtnRef = useRef<HTMLButtonElement>(null)
   const onDismissRef = useRef(onDismiss)
   const exitTimerRef = useRef(0)
+  const actionActivatedRef = useRef<{ wasPointer: boolean } | null>(null)
 
   const [closing, setClosing] = useState(false)
   const [dismissed, setDismissed] = useState(false)
@@ -109,30 +146,63 @@ export function Banner({
 
   useEffect(() => () => window.clearTimeout(exitTimerRef.current), [])
 
-  if (dismissed) return null
-
   const canDismiss = dismissible !== undefined ? dismissible : Boolean(onDismiss)
   const resolvedIcon = icon === undefined ? defaultIcon(tone) : icon
-  const hasChildren = children !== undefined && children !== null && children !== false
+  const hasChildren =
+    children !== undefined && children !== null && children !== false && children !== ''
   const hasAction = action !== undefined && action !== null && action !== false
+
+  // If the built-in action button disappears after activation, keep focus inside the banner or nearby.
+  useBeforePaint(() => {
+    const activated = actionActivatedRef.current
+    if (!activated) return
+    actionActivatedRef.current = null
+    if (hasAction || dismissed || closing) return
+    const doc = rootRef.current?.ownerDocument
+    if (doc && doc.activeElement !== doc.body) return
+    const target = dismissBtnRef.current ?? findFallbackFocus(rootRef.current)
+    moveFocusSafely(target, activated.wasPointer)
+  }, [hasAction, dismissed, closing])
+
+  if (dismissed) return null
+
+  function handleActionClick(onClick: () => void) {
+    const btn = actionBtnRef.current
+    const doc = btn?.ownerDocument
+    if (btn && doc?.activeElement === btn) {
+      actionActivatedRef.current = { wasPointer: btn.hasAttribute('data-ir-pointer') }
+    } else {
+      actionActivatedRef.current = null
+    }
+    onClick()
+  }
 
   function handleDismiss() {
     if (closing) return
     const banner = rootRef.current
     const doc = banner?.ownerDocument
-    const hadFocus = Boolean(banner && doc?.activeElement && banner.contains(doc.activeElement))
+    const activeEl = doc?.activeElement instanceof HTMLElement ? doc.activeElement : null
+    const hadFocus = Boolean(banner && activeEl && banner.contains(activeEl))
+    const wasPointer = Boolean(activeEl?.hasAttribute('data-ir-pointer'))
+    const fallback = hadFocus ? findFallbackFocus(banner) : null
 
-    if (prefersReducedMotion(banner)) {
-      if (hadFocus) {
-        findFallbackFocus(banner)?.focus({ preventScroll: true })
-      }
-      setDismissed(true)
-      onDismissRef.current?.()
-      return
-    }
+    onDismissRef.current?.()
 
     if (hadFocus) {
-      findFallbackFocus(banner)?.focus({ preventScroll: true })
+      const currentActive = doc?.activeElement
+      const focusMoved = Boolean(
+        currentActive &&
+          currentActive !== doc?.body &&
+          (!banner || !banner.contains(currentActive))
+      )
+      if (!focusMoved) {
+        moveFocusSafely(fallback, wasPointer)
+      }
+    }
+
+    if (prefersReducedMotion(banner)) {
+      setDismissed(true)
+      return
     }
 
     setClosing(true)
@@ -140,7 +210,6 @@ export function Banner({
       exitTimerRef.current = 0
       setClosing(false)
       setDismissed(true)
-      onDismissRef.current?.()
     }, 120)
   }
 
@@ -155,61 +224,62 @@ export function Banner({
       data-closing={closing || undefined}
       inert={closing || undefined}
     >
-      <div className="ir-banner-clip">
-        <div className="ir-banner" data-tone={tone}>
-          {resolvedIcon && (
-            <span className="ir-banner-icon ir-tone" data-tone={tone} aria-hidden="true">
-              {resolvedIcon}
-            </span>
-          )}
+      <div className="ir-banner" data-tone={tone}>
+        {resolvedIcon && (
+          <span className="ir-banner-icon ir-tone" data-tone={tone} aria-hidden="true">
+            {resolvedIcon}
+          </span>
+        )}
 
-          <div
-            className="ir-banner-copy"
-            role={liveRole}
-            aria-live={live === 'off' ? undefined : live}
-            aria-atomic={live === 'off' ? undefined : 'true'}
+        <div
+          className="ir-banner-copy"
+          role={liveRole}
+          aria-live={live === 'off' ? undefined : live}
+          aria-atomic={live === 'off' ? undefined : 'true'}
+        >
+          <strong
+            id={titleId}
+            key={titleState.changes}
+            className="ir-banner-title"
+            data-changed={titleState.changes > 0 || undefined}
           >
-            <strong
-              id={titleId}
-              key={titleState.changes}
-              className={titleState.changes > 0 ? 'ir-banner-title ir-change' : 'ir-banner-title'}
-            >
-              {title}
-            </strong>
-            {hasChildren && <span className="ir-banner-body">{children}</span>}
-          </div>
+            {title}
+          </strong>
+          {hasChildren && <span className="ir-banner-body">{children}</span>}
+        </div>
 
-          {(hasAction || canDismiss) && (
-            <div className="ir-banner-actions">
-              {hasAction &&
-                (isBannerAction(action) ? (
-                  <button
-                    type="button"
-                    {...pressFeedback}
-                    className="ir-banner-action"
-                    disabled={action.disabled}
-                    onClick={action.onClick}
-                  >
-                    <span className="ir-contact">{action.label}</span>
-                  </button>
-                ) : (
-                  <span className="ir-banner-slot">{action}</span>
-                ))}
-              {canDismiss && (
+        {(hasAction || canDismiss) && (
+          <div className="ir-banner-actions">
+            {hasAction &&
+              (isBannerAction(action) ? (
                 <button
+                  ref={actionBtnRef}
                   type="button"
                   {...pressFeedback}
-                  className="ir-close ir-banner-dismiss"
-                  aria-label={dismissLabel ?? `Dismiss ${title}`}
-                  disabled={closing}
-                  onClick={handleDismiss}
+                  className="ir-banner-action"
+                  disabled={action.disabled}
+                  onClick={() => handleActionClick(action.onClick)}
                 >
-                  <X size={15} aria-hidden="true" />
+                  <span className="ir-contact">{action.label}</span>
                 </button>
-              )}
-            </div>
-          )}
-        </div>
+              ) : (
+                <span className="ir-banner-slot">{action}</span>
+              ))}
+            {canDismiss && (
+              <button
+                ref={dismissBtnRef}
+                type="button"
+                {...pressFeedback}
+                className="ir-close ir-banner-dismiss"
+                aria-label={dismissLabel ?? `Dismiss ${title}`}
+                disabled={closing}
+                onClick={handleDismiss}
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

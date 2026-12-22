@@ -29,6 +29,9 @@
   top: 0;
   inset-inline-start: -0.5px;
   width: 2px;
+  height: 20px;
+  transform-origin: top;
+  transform: translateY(var(--ir-toc-y, 0px)) scaleY(var(--ir-toc-scale, 1));
   pointer-events: none;
   opacity: 0;
 }
@@ -38,8 +41,7 @@
 }
 
 .ir-table-of-contents-marker[data-animate=true] {
-  transition: transform var(--iris-move) var(--iris-ease), height var(--iris-move) var(--iris-ease),
-    opacity var(--iris-fast) var(--iris-ease);
+  transition: transform var(--iris-move) var(--iris-ease), opacity var(--iris-fast) var(--iris-ease);
 }
 
 .ir-table-of-contents-marker > span {
@@ -98,6 +100,10 @@
 
 .ir-table-of-contents-link:is(:hover, :focus-visible) {
   color: var(--iris-text);
+}
+
+.ir-table-of-contents-link:hover {
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-table-of-contents-link[aria-current=location] {

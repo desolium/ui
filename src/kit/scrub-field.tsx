@@ -69,6 +69,8 @@ export function ScrubField({
   const inputRef = useRef<HTMLInputElement>(null)
   const dragRef = useRef<DragState | null>(null)
   const escapeRef = useRef<AbortController | null>(null)
+  const rafRef = useRef(0)
+  const pendingDragRef = useRef<{ value: number; hit: 'min' | 'max' | null } | null>(null)
   const selectOnMouseUpRef = useRef(false)
   const wallRef = useRef<'min' | 'max' | null>(null)
   const limitTimerRef = useRef(0)
@@ -88,11 +90,13 @@ export function ScrubField({
   }
 
   function clearLimit() {
-    window.clearTimeout(limitTimerRef.current)
-    limitTimerRef.current = 0
+    if (limitTimerRef.current) {
+      window.clearTimeout(limitTimerRef.current)
+      limitTimerRef.current = 0
+    }
     wallRef.current = null
-    setLimit(null)
-    setNotice('')
+    setLimit((prev) => (prev === null ? prev : null))
+    setNotice((prev) => (prev === '' ? prev : ''))
   }
 
   function hitLimit(side: 'min' | 'max') {
@@ -157,7 +161,50 @@ export function ScrubField({
     return current
   }
 
-  function endDrag() {
+  const applyLimitRef = useRef<(next: number, hit: 'min' | 'max' | null) => void>(() => {})
+  applyLimitRef.current = (next, hit) => {
+    if (hit) {
+      if (wallRef.current !== hit) {
+        wallRef.current = hit
+        hitLimit(hit)
+      }
+    } else if (next > low && next < upper) {
+      if (wallRef.current !== null || limit !== null || notice !== '') clearLimit()
+    }
+  }
+
+  function flushDragFrame() {
+    rafRef.current = 0
+    const pending = pendingDragRef.current
+    if (!pending) return
+    pendingDragRef.current = null
+    setValueRef.current(pending.value)
+    applyLimitRef.current(pending.value, pending.hit)
+    rafRef.current = window.requestAnimationFrame(flushDragFrame)
+  }
+
+  function emitDrag(next: number, hit: 'min' | 'max' | null) {
+    if (rafRef.current === 0) {
+      pendingDragRef.current = null
+      setValueRef.current(next)
+      applyLimitRef.current(next, hit)
+      rafRef.current = window.requestAnimationFrame(flushDragFrame)
+    } else {
+      pendingDragRef.current = { value: next, hit }
+    }
+  }
+
+  function endDrag(flush = false) {
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+    const pending = pendingDragRef.current
+    pendingDragRef.current = null
+    if (flush && pending) {
+      setValueRef.current(pending.value)
+      applyLimitRef.current(pending.value, pending.hit)
+    }
     escapeRef.current?.abort()
     escapeRef.current = null
     dragRef.current = null
@@ -166,17 +213,20 @@ export function ScrubField({
 
   useEffect(() => {
     if (!disabled) return
-    endDrag()
+    endDrag(false)
     setDraft(null)
-    clearLimit()
+    if (wallRef.current !== null || limit !== null || notice !== '') clearLimit()
   }, [disabled])
 
   useEffect(() => {
-    if (current > low && current < upper) clearLimit()
+    if (current > low && current < upper && (wallRef.current !== null || limit !== null || notice !== '')) {
+      clearLimit()
+    }
   }, [current, low, upper])
 
   useEffect(
     () => () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current)
       escapeRef.current?.abort()
       window.clearTimeout(limitTimerRef.current)
     },
@@ -211,16 +261,16 @@ export function ScrubField({
     const controller = new AbortController()
     escapeRef.current = controller
     const handle = event.currentTarget
-    window.addEventListener('blur', endDrag, { signal: controller.signal })
+    window.addEventListener('blur', () => endDrag(false), { signal: controller.signal })
     window.addEventListener(
       'keydown',
       (keyEvent) => {
         if (keyEvent.key !== 'Escape' || !dragRef.current) return
         keyEvent.preventDefault()
         const { pointerId, startValue } = dragRef.current
+        endDrag(false)
         setValueRef.current(startValue)
         clearLimit()
-        endDrag()
         if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
       },
       { capture: true, signal: controller.signal }
@@ -252,21 +302,20 @@ export function ScrubField({
         : steps > 0 && Number.isFinite(upper) && (rawNext > upper || (drag.value >= upper && next === upper))
           ? 'max'
           : null
-    if (next !== drag.value) {
+    const changed = next !== drag.value
+    if (changed) {
       drag.value = next
-      setValue(next)
     } else {
       drag.accum = 0
     }
+    const newHit = hit && drag.hitWall !== hit ? hit : null
     if (hit) {
-      if (drag.hitWall !== hit) {
-        drag.hitWall = hit
-        wallRef.current = hit
-        hitLimit(hit)
-      }
+      drag.hitWall = hit
     } else if (next > low && next < upper) {
       drag.hitWall = null
-      clearLimit()
+    }
+    if (changed || newHit) {
+      emitDrag(next, hit)
     }
   }
 
@@ -274,7 +323,7 @@ export function ScrubField({
     const drag = dragRef.current
     if (!drag || event.pointerId !== drag.pointerId) return
     const moved = drag.moved
-    endDrag()
+    endDrag(true)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
@@ -290,9 +339,9 @@ export function ScrubField({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
+    endDrag(false)
     setValue(drag.startValue)
     clearLimit()
-    endDrag()
   }
 
   function stepBy(direction: number, multiplier: number) {
@@ -405,7 +454,7 @@ export function ScrubField({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
-        onLostPointerCapture={endDrag}
+        onLostPointerCapture={() => endDrag(true)}
       >
         <span className="ir-scrub-field-glyph">{icon ?? label}</span>
       </span>

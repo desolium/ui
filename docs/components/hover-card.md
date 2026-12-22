@@ -40,7 +40,7 @@ Use hover cards only for supplementary previews. Keep essential labels and actio
 | --- | --- | --- | --- |
 | `trigger` | `ReactElement` | Required | Link or control that forwards its ref and event handlers. |
 | `children` | `ReactNode` | Required | Preview content rendered inside the floating surface. |
-| `delay` | `number` | 220 | Hover delay in milliseconds before opening. |
+| `delay` | `number` | 160 | Hover delay in milliseconds before opening. |
 | `side` | `'top' \| 'right' \| 'bottom' \| 'left'` | bottom | Preferred placement relative to the trigger. Flips if space is tight. |
 | `align` | `'start' \| 'center' \| 'end'` | center | Alignment along the anchor edge. |
 | `open` | `boolean` | — | Controlled visibility. |
@@ -53,7 +53,7 @@ Focusing the trigger link opens the preview after the configured delay, and movi
 
 ## Motion
 
-A 220 ms open delay avoids accidental flashes as the pointer crosses links, paired with a 120 ms close delay while moving onto the preview. The surface expands from the trigger side and sharpens from 6 px of blur over 220 ms, then fades over 140 ms when closing. Reduced motion removes travel and blur.
+A 160 ms open delay avoids accidental flashes as the pointer crosses links, paired with a 100 ms close delay while moving onto the preview. The surface expands from the trigger side and sharpens from 6 px of blur over 220 ms (resolving immediately on direct input), then fades over 140 ms when closing. Reduced motion removes travel and blur.
 
 ## Related
 

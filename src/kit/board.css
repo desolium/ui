@@ -141,8 +141,7 @@
   box-shadow: 0 1px 2px rgb(var(--iris-mono-rgb) / .03);
   transition:
     border-color var(--iris-fast),
-    background-color var(--iris-fast),
-    box-shadow var(--iris-fast);
+    background-color var(--iris-fast);
 }
 
 .ir-board-card-body {

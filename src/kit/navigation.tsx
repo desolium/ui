@@ -84,30 +84,49 @@ export function Tabs({
   const itemsKey = items.map((item) => item.value).join('\0')
 
   // Labels of different widths need a measured line. Equal columns do not.
+  // Keep all geometry reads before style writes, and reuse the ResizeObserver across tab changes.
   useBeforePaint(() => {
     const list = listRef.current
     if (!fit || !list) return
-    const place = () => {
-      const tab = list.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
-      if (!tab) return
-      list.style.setProperty('--ir-tab-x', `${tab.offsetLeft}px`)
-      list.style.setProperty('--ir-tab-w', `${tab.offsetWidth}`)
-    }
-    place()
     const tab = list.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
-    if (tab && list.scrollWidth > list.clientWidth) {
+    if (!tab) return
+    const x = tab.offsetLeft
+    const w = tab.offsetWidth
+    let scrollLeft: number | null = null
+    if (list.scrollWidth > list.clientWidth) {
       const listRect = list.getBoundingClientRect()
       const tabRect = tab.getBoundingClientRect()
-      list.scrollTo({
-        left: list.scrollLeft + (tabRect.left - listRect.left) - (list.clientWidth - tabRect.width) / 2,
-      })
+      scrollLeft = list.scrollLeft + (tabRect.left - listRect.left) - (list.clientWidth - tabRect.width) / 2
     }
-    if (typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(place)
+    list.style.setProperty('--ir-tab-x', `${x}px`)
+    list.style.setProperty('--ir-tab-w', `${w}`)
+    if (scrollLeft !== null) list.scrollTo({ left: scrollLeft })
+  }, [fit, index, itemsKey])
+
+  useBeforePaint(() => {
+    const list = listRef.current
+    if (!fit || !list || typeof ResizeObserver === 'undefined') return
+    let rafId = 0
+    const place = () => {
+      rafId = 0
+      const tab = list.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+      if (!tab) return
+      const x = tab.offsetLeft
+      const w = tab.offsetWidth
+      list.style.setProperty('--ir-tab-x', `${x}px`)
+      list.style.setProperty('--ir-tab-w', `${w}`)
+    }
+    const schedule = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(place)
+    }
+    const watch = new ResizeObserver(schedule)
     watch.observe(list)
     list.querySelectorAll('[role=tab]').forEach((node) => watch.observe(node))
-    return () => watch.disconnect()
-  }, [fit, index, itemsKey])
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      watch.disconnect()
+    }
+  }, [fit, itemsKey])
 
   if (!items.length) return null
   const list = (

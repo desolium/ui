@@ -7,10 +7,18 @@ import { pressFeedback } from './press'
 import { respond } from './respond'
 import { ActionKey, type Tone } from './shared'
 
+let reducedMotionQuery: MediaQueryList | null | undefined
+
 function prefersReducedMotion(element: HTMLElement | null) {
   if (typeof window === 'undefined') return true
   if (element?.closest('[data-motion="reduced"]')) return true
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reducedMotionQuery === undefined) {
+    reducedMotionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null
+  }
+  return reducedMotionQuery?.matches ?? false
 }
 
 export interface CalloutProps {
@@ -77,7 +85,7 @@ export function Skeleton({ loading, children, lines = 2, avatar = false, label =
       setHandingOver(false)
       return
     }
-    const timer = window.setTimeout(() => setHandingOver(false), 340)
+    const timer = window.setTimeout(() => setHandingOver(false), 200)
     return () => window.clearTimeout(timer)
   }, [handingOver])
 
@@ -167,7 +175,7 @@ export function CopyField({ value, label, onCopy, disabled = false }: CopyFieldP
 
   useEffect(() => {
     if (!sweep) return
-    const timer = window.setTimeout(() => setSweep(0), 560)
+    const timer = window.setTimeout(() => setSweep(0), 440)
     return () => window.clearTimeout(timer)
   }, [sweep])
 

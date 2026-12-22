@@ -54,8 +54,7 @@
   cursor: text;
   transition:
     border-color var(--iris-fast),
-    box-shadow var(--iris-fast) var(--iris-ease),
-    background-color var(--iris-fast);
+    box-shadow var(--iris-fast) var(--iris-ease);
 }
 
 .ir-find-replace[data-size="medium"] .ir-find-replace-field {
@@ -120,7 +119,7 @@
 .ir-find-replace-readout {
   flex: none;
   color: var(--iris-muted);
-  font: 500 11.5px/16px var(--iris-figures);
+  font: 500 12px/16px var(--iris-figures);
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -180,6 +179,10 @@
   color: var(--iris-text);
   background: var(--iris-selected);
   box-shadow: inset 0 0 0 1px var(--iris-edge), 0 1px 2px #0001;
+}
+
+.ir-find-replace-btn:enabled[aria-pressed="true"]:not([data-ir-pointer]):focus-visible {
+  box-shadow: inset 0 0 0 1px var(--iris-edge), var(--iris-focus-halo);
 }
 
 .ir-find-replace-chevron {
@@ -266,7 +269,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .ir-find-replace-expand {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .ir-find-replace-query {
+    grid-row: 1;
+  }
+
+  .ir-find-replace-close {
+    grid-row: 1;
+    grid-column: -2 / -1;
+  }
+
   .ir-find-replace-controls {
+    grid-row: 2;
     grid-column: 1 / -1;
     justify-content: space-between;
     width: 100%;

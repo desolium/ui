@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import UnfoldVertical from 'lucide-react/icons/unfold-vertical'
 import { pressFeedback } from './press'
 
@@ -517,6 +517,131 @@ function renderLineContent(line: DiffLine) {
   })
 }
 
+const DiffBlockView = memo(function DiffBlockView({
+  block,
+  isOpen,
+  splitActive,
+  onExpand,
+  registerRow,
+}: {
+  block: DiffBlock
+  isOpen: boolean
+  splitActive: boolean
+  onExpand: (id: string, count: number) => void
+  registerRow: (id: string, node: HTMLDivElement | null) => void
+}) {
+  const isFold = block.kind === 'fold'
+
+  if (!isOpen) {
+    const count = block.lines.length
+    const noun = count === 1 ? 'line' : 'lines'
+    return (
+      <button
+        type="button"
+        {...pressFeedback}
+        className="ir-diff-view-fold"
+        onClick={() => onExpand(block.id, count)}
+      >
+        <span className="ir-contact ir-diff-view-fold-label">
+          <UnfoldVertical size={13} aria-hidden="true" />
+          Show {count} unchanged {noun}
+        </span>
+      </button>
+    )
+  }
+
+  if (splitActive) {
+    return (
+      <>
+        {block.splitRows.map((row, idx) => (
+          <div
+            key={`${block.id}-s-${idx}`}
+            ref={isFold && idx === 0 ? (node) => registerRow(block.id, node) : undefined}
+            tabIndex={isFold && idx === 0 ? -1 : undefined}
+            className="ir-diff-view-split-row"
+            data-revealed={isFold || undefined}
+          >
+            {row.left ? (
+              <div className="ir-diff-view-cell" data-kind={row.left.type}>
+                <span
+                  className="ir-diff-view-num"
+                  data-line={row.left.oldLine ?? ''}
+                  aria-hidden="true"
+                />
+                <span className="ir-diff-view-sign">
+                  {row.left.type === 'remove' && (
+                    <>
+                      <span aria-hidden="true">{'\u2212'}</span>
+                      <span className="ir-sr">removed </span>
+                    </>
+                  )}
+                </span>
+                <span className="ir-diff-view-code">{renderLineContent(row.left)}</span>
+              </div>
+            ) : (
+              <div className="ir-diff-view-cell" data-empty="true" aria-hidden="true" />
+            )}
+            {row.right ? (
+              <div className="ir-diff-view-cell" data-kind={row.right.type}>
+                <span
+                  className="ir-diff-view-num"
+                  data-line={row.right.newLine ?? ''}
+                  aria-hidden="true"
+                />
+                <span className="ir-diff-view-sign">
+                  {row.right.type === 'add' && (
+                    <>
+                      <span aria-hidden="true">+</span>
+                      <span className="ir-sr">added </span>
+                    </>
+                  )}
+                </span>
+                <span className="ir-diff-view-code">{renderLineContent(row.right)}</span>
+              </div>
+            ) : (
+              <div className="ir-diff-view-cell" data-empty="true" aria-hidden="true" />
+            )}
+          </div>
+        ))}
+      </>
+    )
+  }
+
+  return (
+    <>
+      {block.lines.map((line, idx) => (
+        <div
+          key={`${block.id}-u-${idx}`}
+          ref={isFold && idx === 0 ? (node) => registerRow(block.id, node) : undefined}
+          tabIndex={isFold && idx === 0 ? -1 : undefined}
+          className="ir-diff-view-row"
+          data-kind={line.type}
+          data-revealed={isFold || undefined}
+        >
+          <span className="ir-diff-view-gutter">
+            <span className="ir-diff-view-num" data-line={line.oldLine ?? ''} aria-hidden="true" />
+            <span className="ir-diff-view-num" data-line={line.newLine ?? ''} aria-hidden="true" />
+            <span className="ir-diff-view-sign">
+              {line.type === 'add' ? (
+                <>
+                  <span aria-hidden="true">+</span>
+                  <span className="ir-sr">added </span>
+                </>
+              ) : line.type === 'remove' ? (
+                <>
+                  <span aria-hidden="true">{'\u2212'}</span>
+                  <span className="ir-sr">removed </span>
+                </>
+              ) : null}
+            </span>
+          </span>
+          <span className="ir-diff-view-code">{renderLineContent(line)}</span>
+        </div>
+      ))}
+    </>
+  )
+})
+
 export function DiffView({
   before,
   after,
@@ -553,18 +678,25 @@ export function DiffView({
   }, [safeBefore, safeAfter, safeContext])
 
   useEffect(() => {
+    if (view !== 'split') {
+      setWide(false)
+      return
+    }
     const root = rootRef.current
     if (!root) return
-    const updateWidth = () => {
+    if (typeof ResizeObserver === 'undefined') {
       const next = root.clientWidth >= SPLIT_MIN_WIDTH
       setWide((prev) => (prev === next ? prev : next))
+      return
     }
-    updateWidth()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(updateWidth)
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? root.clientWidth
+      const next = width >= SPLIT_MIN_WIDTH
+      setWide((prev) => (prev === next ? prev : next))
+    })
     observer.observe(root)
     return () => observer.disconnect()
-  }, [])
+  }, [view])
 
   const splitActive = view === 'split' && wide
 
@@ -581,8 +713,10 @@ export function DiffView({
         scroller.scrollHeight - scroller.clientHeight > 1
       setScrollable((prev) => (prev === next ? prev : next))
     }
-    checkOverflow()
-    if (typeof ResizeObserver === 'undefined') return
+    if (typeof ResizeObserver === 'undefined') {
+      checkOverflow()
+      return
+    }
     const observer = new ResizeObserver(checkOverflow)
     observer.observe(scroller)
     if (body) observer.observe(body)
@@ -596,7 +730,7 @@ export function DiffView({
     setFocusBlock(null)
   }, [focusBlock, expanded])
 
-  function expandBlock(id: string, count: number) {
+  const expandBlock = useCallback((id: string, count: number) => {
     setExpanded((prev) => {
       const next = new Set(prev)
       next.add(id)
@@ -605,7 +739,12 @@ export function DiffView({
     setFocusBlock(id)
     const noun = count === 1 ? 'line' : 'lines'
     setAnnouncement(`Shown ${count} unchanged ${noun}`)
-  }
+  }, [])
+
+  const registerRow = useCallback((id: string, node: HTMLDivElement | null) => {
+    if (node) rowRefs.current.set(id, node)
+    else rowRefs.current.delete(id)
+  }, [])
 
   const digits = Math.max(2, String(diff.maxLine).length)
   const numStyle = { '--ir-dv-num': `calc(${digits}ch + 12px)` } as CSSProperties
@@ -683,134 +822,16 @@ export function DiffView({
               data-view={splitActive ? 'split' : 'unified'}
               style={numStyle}
             >
-              {diff.blocks.map((block) => {
-                const isFold = block.kind === 'fold'
-                const isOpen = !isFold || expanded.has(block.id)
-
-                if (!isOpen) {
-                  const count = block.lines.length
-                  const noun = count === 1 ? 'line' : 'lines'
-                  return (
-                    <button
-                      key={block.id}
-                      type="button"
-                      {...pressFeedback}
-                      className="ir-diff-view-fold"
-                      onClick={() => expandBlock(block.id, count)}
-                    >
-                      <span className="ir-contact ir-diff-view-fold-label">
-                        <UnfoldVertical size={13} aria-hidden="true" />
-                        Show {count} unchanged {noun}
-                      </span>
-                    </button>
-                  )
-                }
-
-                if (splitActive) {
-                  return block.splitRows.map((row, idx) => (
-                    <div
-                      key={`${block.id}-s-${idx}`}
-                      ref={
-                        isFold && idx === 0
-                          ? (node) => {
-                              if (node) rowRefs.current.set(block.id, node)
-                              else rowRefs.current.delete(block.id)
-                            }
-                          : undefined
-                      }
-                      tabIndex={isFold && idx === 0 ? -1 : undefined}
-                      className="ir-diff-view-split-row"
-                      data-revealed={isFold || undefined}
-                    >
-                      {row.left ? (
-                        <div className="ir-diff-view-cell" data-kind={row.left.type}>
-                          <span
-                            className="ir-diff-view-num"
-                            data-line={row.left.oldLine ?? ''}
-                            aria-hidden="true"
-                          />
-                          <span className="ir-diff-view-sign">
-                            {row.left.type === 'remove' && (
-                              <>
-                                <span aria-hidden="true">{'\u2212'}</span>
-                                <span className="ir-sr">removed </span>
-                              </>
-                            )}
-                          </span>
-                          <span className="ir-diff-view-code">{renderLineContent(row.left)}</span>
-                        </div>
-                      ) : (
-                        <div className="ir-diff-view-cell" data-empty="true" aria-hidden="true" />
-                      )}
-                      {row.right ? (
-                        <div className="ir-diff-view-cell" data-kind={row.right.type}>
-                          <span
-                            className="ir-diff-view-num"
-                            data-line={row.right.newLine ?? ''}
-                            aria-hidden="true"
-                          />
-                          <span className="ir-diff-view-sign">
-                            {row.right.type === 'add' && (
-                              <>
-                                <span aria-hidden="true">+</span>
-                                <span className="ir-sr">added </span>
-                              </>
-                            )}
-                          </span>
-                          <span className="ir-diff-view-code">{renderLineContent(row.right)}</span>
-                        </div>
-                      ) : (
-                        <div className="ir-diff-view-cell" data-empty="true" aria-hidden="true" />
-                      )}
-                    </div>
-                  ))
-                }
-
-                return block.lines.map((line, idx) => (
-                  <div
-                    key={`${block.id}-u-${idx}`}
-                    ref={
-                      isFold && idx === 0
-                        ? (node) => {
-                            if (node) rowRefs.current.set(block.id, node)
-                            else rowRefs.current.delete(block.id)
-                          }
-                        : undefined
-                    }
-                    tabIndex={isFold && idx === 0 ? -1 : undefined}
-                    className="ir-diff-view-row"
-                    data-kind={line.type}
-                    data-revealed={isFold || undefined}
-                  >
-                    <span className="ir-diff-view-gutter">
-                      <span
-                        className="ir-diff-view-num"
-                        data-line={line.oldLine ?? ''}
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="ir-diff-view-num"
-                        data-line={line.newLine ?? ''}
-                        aria-hidden="true"
-                      />
-                      <span className="ir-diff-view-sign">
-                        {line.type === 'add' ? (
-                          <>
-                            <span aria-hidden="true">+</span>
-                            <span className="ir-sr">added </span>
-                          </>
-                        ) : line.type === 'remove' ? (
-                          <>
-                            <span aria-hidden="true">{'\u2212'}</span>
-                            <span className="ir-sr">removed </span>
-                          </>
-                        ) : null}
-                      </span>
-                    </span>
-                    <span className="ir-diff-view-code">{renderLineContent(line)}</span>
-                  </div>
-                ))
-              })}
+              {diff.blocks.map((block) => (
+                <DiffBlockView
+                  key={block.id}
+                  block={block}
+                  isOpen={block.kind !== 'fold' || expanded.has(block.id)}
+                  splitActive={splitActive}
+                  onExpand={expandBlock}
+                  registerRow={registerRow}
+                />
+              ))}
             </div>
           </div>
           <span role="status" className="ir-sr">

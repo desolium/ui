@@ -36,6 +36,7 @@
 .ir-key-value-editor-meta {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
@@ -44,13 +45,13 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 20px;
+  height: 22px;
   padding-inline: 6px;
   border-radius: var(--iris-small);
   border: 1px dashed var(--iris-muted);
   background: var(--iris-wash);
   color: var(--iris-body);
-  font: 500 11px/16px var(--iris-font);
+  font: 500 12px/16px var(--iris-font);
   white-space: nowrap;
   animation: ir-resolve var(--iris-fast) var(--iris-ease);
 }
@@ -68,7 +69,7 @@
   background:
     radial-gradient(85% 65% at 50% 0%, rgb(var(--iris-mono-rgb) / calc(.024 * var(--iris-sheen))), transparent 72%),
     var(--iris-panel);
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: border-color var(--iris-fast);
 }
 
 .ir-key-value-editor[data-error] .ir-key-value-editor-surface {
@@ -84,7 +85,7 @@
   padding: 8px 12px 6px;
   border-bottom: 1px solid var(--iris-line);
   color: var(--iris-dim);
-  font: 500 11px/16px var(--iris-font);
+  font: 500 12px/16px var(--iris-font);
   letter-spacing: .01em;
 }
 
@@ -112,7 +113,6 @@
   gap: 8px;
   padding: 8px 12px;
   min-width: 0;
-  transition: opacity var(--iris-fast), background-color var(--iris-fast);
 }
 
 .ir-key-value-editor[data-toggleable] .ir-key-value-editor-row {
@@ -192,7 +192,7 @@
   transition:
     border-color var(--iris-fast),
     box-shadow var(--iris-fast) var(--iris-ease),
-    background-color var(--iris-fast);
+    opacity var(--iris-fast);
 }
 
 .ir-key-value-editor-field:not(:has(button)):not(:has(.ir-key-value-editor-dup-icon)) {
@@ -345,23 +345,44 @@
     display: none;
   }
 
-  .ir-key-value-editor-row,
-  .ir-key-value-editor[data-toggleable] .ir-key-value-editor-row,
-  .ir-key-value-editor[data-readonly] .ir-key-value-editor-row,
-  .ir-key-value-editor[data-toggleable][data-readonly] .ir-key-value-editor-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .ir-key-value-editor-row {
+    grid-template-columns: minmax(0, 1fr) 32px;
     gap: 8px;
   }
 
   .ir-key-value-editor[data-toggleable] .ir-key-value-editor-row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: 28px minmax(0, 1fr) 32px;
   }
 
-  .ir-key-value-editor[data-readonly]:not([data-toggleable]) .ir-key-value-editor-row {
+  .ir-key-value-editor[data-readonly] .ir-key-value-editor-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .ir-key-value-editor[data-toggleable][data-readonly] .ir-key-value-editor-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .ir-key-value-editor-toggle {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .ir-key-value-editor-key {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .ir-key-value-editor[data-toggleable] .ir-key-value-editor-key {
+    grid-column: 2;
+  }
+
+  .ir-key-value-editor-remove {
+    grid-row: 1;
+    grid-column: -2 / -1;
+  }
+
   .ir-key-value-editor-value {
+    grid-row: 2;
     grid-column: 1 / -1;
   }
 

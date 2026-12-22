@@ -52,7 +52,7 @@
     transparent 72%
   );
   opacity: .82;
-  transition: opacity var(--iris-enter) var(--iris-ease), transform var(--iris-enter) var(--iris-ease);
+  transition: opacity var(--iris-move) var(--iris-ease), transform var(--iris-move) var(--iris-ease);
 }
 
 .ir-empty-state-plate::before,
@@ -98,8 +98,7 @@
   color: var(--iris-muted);
   transition:
     color var(--iris-fast) var(--iris-ease),
-    border-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-enter) var(--iris-ease);
+    border-color var(--iris-fast) var(--iris-ease);
 }
 
 /* Gently illuminate the mist pool when the user engages an action. */
@@ -118,7 +117,8 @@
 
 .ir-empty-state:has(.ir-empty-state-actions :is(:hover, :focus-visible)) .ir-empty-state-mark {
   color: var(--iris-text);
-  box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .12), 0 0 26px -2px rgb(var(--iris-mono-rgb) / .14);
+  border-color: color-mix(in srgb, var(--iris-text) 28%, var(--iris-rim));
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-empty-state-slot {

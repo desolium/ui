@@ -83,7 +83,7 @@ Use a short explanation. Keep required instructions visible on touch screens. Us
 | `trigger` | `ReactElement` | Required | One button that forwards its ref and event handlers. |
 | `children` | `ReactNode` | Required | Content rendered inside the surface. |
 | `side` | `'top' \| 'right' \| 'bottom' \| 'left'` | top | Preferred placement. Flips when space is tight. |
-| `delay` | `number` | 300 | Hover delay in milliseconds before showing. |
+| `delay` | `number` | 180 | Hover delay in milliseconds before showing. |
 | `open` | `boolean` | — | Controlled visibility. |
 | `defaultOpen` | `boolean` | false | Initial visibility in uncontrolled mode. |
 | `onOpenChange` | `(open: boolean) => void` | — | Called when visibility changes. |
@@ -94,7 +94,7 @@ Focus on the trigger reveals the tooltip immediately. Escape closes it. The trig
 
 ## Motion
 
-A 300 ms hover delay avoids flashes when crossing controls. The tip moves 4 px away from the trigger and sharpens from 6 px of blur over 120 ms. Keyboard focus skips the hover delay. Reduced motion skips travel and blur.
+A 180 ms hover delay avoids flashes when crossing controls, and moving directly to another tooltip skips the delay. The tip moves 4 px away from the trigger and sharpens from 6 px of blur over 120 ms. Keyboard focus skips the hover delay. Reduced motion skips travel and blur.
 
 ## Related
 

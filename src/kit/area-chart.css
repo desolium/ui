@@ -116,6 +116,7 @@
 
 .ir-area-chart-plot {
   position: relative;
+  contain: layout style;
   min-width: 0;
   border-radius: var(--iris-control);
   touch-action: none;
@@ -294,6 +295,8 @@
 
 .ir-area-chart-readout {
   position: absolute;
+  left: 0;
+  top: 0;
   z-index: 2;
   display: grid;
   gap: 2px;

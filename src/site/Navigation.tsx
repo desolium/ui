@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import Accessibility from 'lucide-react/icons/accessibility'
 import Blend from 'lucide-react/icons/blend'
 import Bookmark from 'lucide-react/icons/bookmark'
@@ -13,6 +13,7 @@ import { componentGroups, guidePages } from '../catalog'
 import { Popover } from '../kit'
 import { pressFeedback } from '../kit/press'
 import { useSaved } from './Bookmarks'
+import { prefetchPage } from './pages'
 import { SelectionMarker } from './SelectionMarker'
 import './navigation.css'
 
@@ -41,7 +42,13 @@ function IndexLinks({ path }: { path: string }) {
       {guidePages.map((page) => {
         const Icon = guideIcons[page.slug]
         return (
-          <a key={page.route} href={page.route} aria-current={selected(page.route)}>
+          <a
+            key={page.route}
+            href={page.route}
+            aria-current={selected(page.route)}
+            onPointerEnter={() => prefetchPage(page.route)}
+            onFocus={() => prefetchPage(page.route)}
+          >
             <Icon size={16} />
             {page.name}
           </a>
@@ -51,7 +58,13 @@ function IndexLinks({ path }: { path: string }) {
   )
 }
 
-function ComponentLinks({ path, compact = false }: { path: string; compact?: boolean }) {
+const ComponentLinks = memo(function ComponentLinks({
+  path,
+  compact = false,
+}: {
+  path: string
+  compact?: boolean
+}) {
   return componentGroups.map((group) => (
     <details key={group.name} open={!compact || group.items.some((item) => item.route === path)}>
       <summary>
@@ -59,15 +72,21 @@ function ComponentLinks({ path, compact = false }: { path: string; compact?: boo
         <ChevronDown size={14} />
       </summary>
       {group.items.map((item) => (
-        <a key={item.route} href={item.route} aria-current={item.route === path ? 'page' : undefined}>
+        <a
+          key={item.route}
+          href={item.route}
+          aria-current={item.route === path ? 'page' : undefined}
+          onPointerEnter={() => prefetchPage(item.route)}
+          onFocus={() => prefetchPage(item.route)}
+        >
           {item.name}
         </a>
       ))}
     </details>
   ))
-}
+})
 
-export function Sidebar({ path }: { path: string }) {
+export const Sidebar = memo(function Sidebar({ path }: { path: string }) {
   const panel = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const nav = panel.current
@@ -85,7 +104,14 @@ export function Sidebar({ path }: { path: string }) {
       }
     }
     reveal()
-    const observer = new ResizeObserver(reveal)
+    let initialized = false
+    const observer = new ResizeObserver(() => {
+      if (!initialized) {
+        initialized = true
+        return
+      }
+      reveal()
+    })
     observer.observe(nav)
     return () => observer.disconnect()
   }, [path])
@@ -95,7 +121,7 @@ export function Sidebar({ path }: { path: string }) {
       <ComponentLinks path={path} />
     </nav>
   )
-}
+})
 
 export function Navigation({ path }: { path: string }) {
   const [open, setOpen] = useState(false)

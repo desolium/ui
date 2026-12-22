@@ -1,9 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react'
 import { flushSync } from 'react-dom'
 import * as Bar from 'radix-ui/menubar'
 import Check from 'lucide-react/icons/check'
 import ChevronRight from 'lucide-react/icons/chevron-right'
 import { pressFeedback } from './press'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export type MenubarItem =
   | {
@@ -54,14 +64,23 @@ function readScopedAttr(el: Element | null | undefined, attr: string) {
   return host.getAttribute(attr)
 }
 
+const scopedNodes = new WeakMap<HTMLElement, Element | null>()
+
+function setAttrIfChanged(target: HTMLElement, attr: string, value: string | null) {
+  if (value) {
+    if (target.getAttribute(attr) !== value) target.setAttribute(attr, value)
+  } else if (target.hasAttribute(attr)) {
+    target.removeAttribute(attr)
+  }
+}
+
 function applyScopedContext(target: HTMLElement | null, source: Element | null | undefined) {
   if (!target) return
-  const theme = readScopedAttr(source, 'data-theme')
-  const motion = readScopedAttr(source, 'data-motion')
-  if (theme) target.setAttribute('data-theme', theme)
-  else target.removeAttribute('data-theme')
-  if (motion) target.setAttribute('data-motion', motion)
-  else target.removeAttribute('data-motion')
+  const key = source ?? null
+  if (scopedNodes.has(target) && scopedNodes.get(target) === key) return
+  scopedNodes.set(target, key)
+  setAttrIfChanged(target, 'data-theme', readScopedAttr(source, 'data-theme'))
+  setAttrIfChanged(target, 'data-motion', readScopedAttr(source, 'data-motion'))
 }
 
 function readDir(el: HTMLElement | null): 'ltr' | 'rtl' {
@@ -172,12 +191,13 @@ function MenuEntries({
 
 export function Menubar({ label, menus = [] }: MenubarProps) {
   const root = useRef<HTMLDivElement>(null)
+  const triggerRefs = useRef<(HTMLButtonElement | null)[]>([])
   const [dir, setDir] = useState<'ltr' | 'rtl'>('ltr')
   const syncDir = () => {
     const next = readDir(root.current)
     setDir((prev) => (prev === next ? prev : next))
   }
-  useEffect(syncDir, [])
+  useBeforePaint(syncDir, [])
   if (!menus.length) return null
 
   return (
@@ -197,6 +217,9 @@ export function Menubar({ label, menus = [] }: MenubarProps) {
       {menus.map((menu, i) => (
         <Bar.Menu key={menu.label + '-' + i} value={menu.label + '-' + i}>
           <Bar.Trigger
+            ref={(node) => {
+              triggerRefs.current[i] = node
+            }}
             {...pressFeedback}
             className="ir-menubar-trigger"
             disabled={menu.disabled || !menu.items.length}
@@ -215,6 +238,13 @@ export function Menubar({ label, menus = [] }: MenubarProps) {
               sideOffset={8}
               alignOffset={-4}
               collisionPadding={16}
+              onEscapeKeyDown={(event) => {
+                if (event.defaultPrevented) return
+                const trigger = triggerRefs.current[i]
+                if (trigger && trigger.isConnected && !trigger.disabled) {
+                  trigger.focus({ preventScroll: true })
+                }
+              }}
               onCloseAutoFocus={preserveNewFocus}
             >
               <MenuEntries items={menu.items} rootRef={root} />

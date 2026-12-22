@@ -8,57 +8,60 @@ Track a multi-step background job or export pipeline with overall progress, step
 import { useEffect, useRef, useState } from 'react'
 import { Button, TaskProgress, type TaskStep } from '@desolium/iris'
 
-function buildSteps(phase: 'running' | 'failed' | 'done'): TaskStep[] {
-  if (phase === 'failed') {
-    return [
-      { id: 'validate', label: 'Validate scene graph', status: 'ready', duration: '0.4 s' },
-      { id: 'compile', label: 'Compile shaders', status: 'ready', duration: '1.8 s' },
-      {
-        id: 'encode',
-        label: 'Encode 4K master',
-        status: 'failed',
-        detail: 'Hardware encoder disconnected before final pass.',
-        duration: '3.1 s',
-      },
-      { id: 'upload', label: 'Upload package', status: 'queued' },
-    ]
-  }
-  if (phase === 'done') {
-    return [
-      { id: 'validate', label: 'Validate scene graph', status: 'ready', duration: '0.4 s' },
-      { id: 'compile', label: 'Compile shaders', status: 'ready', duration: '1.8 s' },
-      { id: 'encode', label: 'Encode 4K master', status: 'ready', duration: '4.2 s' },
-      { id: 'upload', label: 'Upload package', status: 'ready', duration: '1.1 s' },
-    ]
-  }
-  return [
+type ExportPhase = 'queued' | 'running' | 'failed' | 'done'
+
+const STEPS: Record<ExportPhase, readonly TaskStep[]> = {
+  queued: [
+    { id: 'validate', label: 'Validate scene graph', status: 'ready', duration: '0.4 s' },
+    { id: 'compile', label: 'Compile shaders', status: 'ready', duration: '1.8 s' },
+    { id: 'encode', label: 'Encode 4K master', status: 'queued' },
+    { id: 'upload', label: 'Upload package', status: 'queued' },
+  ],
+  running: [
     { id: 'validate', label: 'Validate scene graph', status: 'ready', duration: '0.4 s' },
     { id: 'compile', label: 'Compile shaders', status: 'ready', duration: '1.8 s' },
     { id: 'encode', label: 'Encode 4K master', status: 'building', detail: 'Pass 2 of 2 · 64 fps' },
     { id: 'upload', label: 'Upload package', status: 'queued' },
-  ]
+  ],
+  failed: [
+    { id: 'validate', label: 'Validate scene graph', status: 'ready', duration: '0.4 s' },
+    { id: 'compile', label: 'Compile shaders', status: 'ready', duration: '1.8 s' },
+    {
+      id: 'encode',
+      label: 'Encode 4K master',
+      status: 'failed',
+      detail: 'Hardware encoder disconnected before final pass.',
+      duration: '3.1 s',
+    },
+    { id: 'upload', label: 'Upload package', status: 'queued' },
+  ],
+  done: [
+    { id: 'validate', label: 'Validate scene graph', status: 'ready', duration: '0.4 s' },
+    { id: 'compile', label: 'Compile shaders', status: 'ready', duration: '1.8 s' },
+    { id: 'encode', label: 'Encode 4K master', status: 'ready', duration: '4.2 s' },
+    { id: 'upload', label: 'Upload package', status: 'ready', duration: '1.1 s' },
+  ],
 }
 
 export function Example() {
-  const [phase, setPhase] = useState<'running' | 'failed' | 'done'>('running')
-  const [pct, setPct] = useState(64)
+  const [phase, setPhase] = useState<ExportPhase>('queued')
+  const [pct, setPct] = useState(50)
   const timerRef = useRef<number | undefined>(undefined)
 
   useEffect(() => () => window.clearInterval(timerRef.current), [])
 
   function runToCompletion() {
     window.clearInterval(timerRef.current)
+    let next = 50
     setPhase('running')
-    setPct(50)
+    setPct(next)
     timerRef.current = window.setInterval(() => {
-      setPct((prev) => {
-        if (prev >= 100) {
-          window.clearInterval(timerRef.current)
-          setPhase('done')
-          return 100
-        }
-        return Math.min(100, prev + 10)
-      })
+      next = Math.min(100, next + 10)
+      setPct(next)
+      if (next >= 100) {
+        window.clearInterval(timerRef.current)
+        setPhase('done')
+      }
     }, 240)
   }
 
@@ -68,7 +71,7 @@ export function Example() {
         title="Exporting Orbit reel"
         detail="orbit-master.mov · 3840 × 2160"
         value={phase === 'done' ? 100 : pct}
-        steps={buildSteps(phase)}
+        steps={STEPS[phase]}
         onCancel={() => {
           window.clearInterval(timerRef.current)
           setPhase('failed')
@@ -116,11 +119,11 @@ Pass measured overall progress via `value`, or omit `value` to derive the percen
 
 ## Keyboard and accessibility
 
-The card renders a `<section>` named by its visible title, containing a `role="progressbar"` with `aria-valuenow` and human-readable `aria-valuetext` reporting both percentage and completed step ratio. Each step pairs a distinct symbol with its visible status word (`Ready`, `Building`, `Failed`, `Queued`) so meaning never relies on color alone, and color stays strictly on the status icons. Tab reaches the collapse toggle (`aria-expanded`, `aria-controls`) and any visible Cancel or Retry button; collapsed step lists become `inert` so focus never enters hidden rows. A single polite live region announces once when the job completes or fails, staying quiet on mount and during percentage ticks.
+The card renders a `<section>` named by its visible title, containing a `role="progressbar"` with `aria-valuenow` and human-readable `aria-valuetext` reporting both percentage and completed step ratio. Each step pairs a distinct symbol with its visible status word (`Ready`, `Building`, `Failed`, `Queued`) so meaning never relies on color alone, and color stays strictly on the status icons. Tab reaches the collapse toggle (`aria-expanded`, `aria-controls`) and any visible Cancel or Retry button; collapsed step lists become `inert` so focus never enters hidden rows. When Cancel swaps to Retry (or the footer closes after activation), focus hands off cleanly to the replacement action or collapse toggle. A single polite live region announces once when the job completes or fails, staying quiet on mount and during percentage ticks.
 
 ## Motion
 
-Initial render stays completely still with no fill sweep or entrance blur. Subsequent updates transition the monochrome progress fill smoothly over `--iris-move`, while the active building ring rotates only while a step is running. Collapsing or expanding the step list animates smoothly on a persistent grid row, and reaching completion pops the tabular percentage readout once. Reduced motion stops the active ring rotation and snaps bar updates, collapse states and press feedback in a single frame.
+Initial render stays completely still with no fill sweep or entrance blur. Subsequent updates transition the monochrome progress fill smoothly over `--iris-move`, while the active building ring rotates only while a step is running and visible onscreen (pausing when collapsed, scrolled out of view or in a hidden tab). Collapsing or expanding the step list animates smoothly on a persistent grid row, and reaching completion pops the tabular percentage readout once. Reduced motion stops the active ring rotation and snaps bar updates, collapse states and press feedback in a single frame.
 
 ## Related
 

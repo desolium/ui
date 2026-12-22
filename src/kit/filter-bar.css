@@ -30,7 +30,6 @@
   color: var(--iris-body);
   transition:
     border-color var(--iris-fast),
-    box-shadow var(--iris-fast) var(--iris-ease),
     background-color var(--iris-fast);
 }
 

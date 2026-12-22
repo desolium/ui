@@ -2,7 +2,7 @@
   display:inline-grid; place-items:center; min-width:32px; min-height:32px;
   border-radius:var(--iris-small); color:var(--iris-muted);
   font: 500 13px/1.35 var(--iris-font);
-  transition:color var(--iris-fast), background-color var(--iris-fast),box-shadow var(--iris-fast);
+  transition:color var(--iris-fast), background-color var(--iris-fast);
 }
 .ir-action > span, .ir-contact {
   display:inline-flex; gap:6px; align-items:center; justify-content:center;min-width:0;

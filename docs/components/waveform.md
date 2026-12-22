@@ -7,18 +7,13 @@ Scrub through a recording using its amplitude envelope.
 ```tsx
 import { Waveform } from '@desolium/iris'
 
+const samples = Array.from(
+  { length: 56 },
+  (_, i) => 0.1 + 0.86 * Math.abs(Math.sin(i * 1.8) * Math.cos(i / 7)),
+)
+
 export function Example() {
-  return (
-    <Waveform
-      label="Take 03"
-      duration={96}
-      defaultValue={35}
-      samples={Array.from(
-        { length: 56 },
-        (_, i) => 0.1 + 0.86 * Math.abs(Math.sin(i * 1.8) * Math.cos(i / 7)),
-      )}
-    />
-  )
+  return <Waveform label="Take 03" duration={96} defaultValue={35} samples={samples} />
 }
 ```
 

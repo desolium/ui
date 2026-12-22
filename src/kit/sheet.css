@@ -2,7 +2,7 @@
   transition: none !important;
 }
 
-.ir-sheet {
+.ir-sheet-panel {
   --ir-sheet-pad: clamp(16px, 4.5vw, 24px);
   position: fixed;
   inset-inline: 0;
@@ -26,27 +26,29 @@
   border-radius: var(--iris-preview) var(--iris-preview) 0 0;
   box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .07), var(--iris-shadow);
   overflow-wrap: anywhere;
-  transition:
-    height var(--iris-move) var(--iris-ease),
-    transform var(--iris-move) var(--iris-ease);
 }
 
-.ir-sheet[data-state='open']:not([data-interacting]):not([data-dragging='true']) {
+.ir-sheet-panel[data-state='open']:not([data-interacting]):not([data-dragging='true']) {
   animation: ir-sheet-in var(--iris-enter) var(--iris-ease);
 }
 
-.ir-sheet[data-state='closed'] {
+.ir-sheet-panel[data-state='closed'] {
   pointer-events: none !important;
   interactivity: inert;
 }
 
-.ir-sheet[data-dragging='true'] {
+.ir-sheet-panel[data-dragging='true'] {
+  will-change: transform;
   transition: none !important;
   animation: none !important;
   filter: none !important;
   cursor: grabbing;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.ir-sheet-panel[data-dragging='true'] .ir-sheet-footer {
+  will-change: transform;
 }
 
 @keyframes ir-sheet-in {
@@ -73,9 +75,9 @@
   user-select: none;
 }
 
-.ir-sheet[data-dragging='true'] .ir-sheet-handle-bar,
-.ir-sheet[data-dragging='true'] .ir-sheet-handle,
-.ir-sheet[data-dragging='true'] .ir-sheet-header {
+.ir-sheet-panel[data-dragging='true'] .ir-sheet-handle-bar,
+.ir-sheet-panel[data-dragging='true'] .ir-sheet-handle,
+.ir-sheet-panel[data-dragging='true'] .ir-sheet-header {
   cursor: grabbing;
 }
 
@@ -102,7 +104,7 @@
   height: 4px;
   border-radius: 999px;
   background: var(--iris-rim);
-  transition: background-color var(--iris-fast), width var(--iris-fast) var(--iris-ease);
+  transition: background-color var(--iris-fast), transform var(--iris-fast) var(--iris-ease);
 }
 
 .ir-sheet-handle-bar:hover .ir-sheet-pill,
@@ -110,8 +112,8 @@
   background: var(--iris-muted);
 }
 
-.ir-sheet[data-dragging='true'] .ir-sheet-pill {
-  width: 44px;
+.ir-sheet-panel[data-dragging='true'] .ir-sheet-pill {
+  transform: scaleX(1.222);
   background: var(--iris-text);
 }
 
@@ -159,6 +161,8 @@
 }
 
 .ir-sheet-footer {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -171,13 +175,13 @@
 }
 
 @media (max-width: 640px) {
-  .ir-sheet {
+  .ir-sheet-panel {
     border-inline: 0;
   }
 }
 
 @media (forced-colors: active) {
-  .ir-sheet {
+  .ir-sheet-panel {
     border-color: CanvasText;
   }
   .ir-sheet-pill {

@@ -77,8 +77,12 @@ function compile(markdown: string): Page {
 }
 
 const moduleId = 'virtual:iris-pages'
+const loadersId = 'virtual:iris-page-loaders'
+const pagePrefix = 'virtual:iris-page/'
+const summariesId = 'virtual:iris-summaries'
 const cardsId = 'virtual:iris-cards'
 const docs = docList.map((entry) => ({ ...entry, markdown: '/docs/' + entry.file + '.md' }))
+const docByFile = new Map(docs.map((doc) => [doc.file, doc]))
 function readPages() {
   return Object.fromEntries(docs.map((doc) => [doc.route, compile(readFileSync('.' + doc.markdown, 'utf8'))]))
 }
@@ -125,7 +129,10 @@ export function documentation(): Plugin {
   let pages = readPages()
   return {
     name: 'iris-documentation',
-    resolveId: (id) => (id === moduleId || id === cardsId ? '\0' + id : null),
+    resolveId: (id) =>
+      id === moduleId || id === loadersId || id === summariesId || id === cardsId || id.startsWith(pagePrefix)
+        ? '\0' + id
+        : null,
     load(id) {
       if (id.endsWith('.md?example.tsx')) {
         const file = id.split('?')[0]
@@ -133,6 +140,32 @@ export function documentation(): Plugin {
         const example = compile(readFileSync(file, 'utf8')).sections[0]?.blocks[0]
         if (example?.kind !== 'code') throw new Error('Missing usage example in ' + file)
         return example.source.replaceAll("'@desolium/iris'", "'/src/kit/index.ts'")
+      }
+      if (id.startsWith('\0' + pagePrefix)) {
+        const file = id.slice(('\0' + pagePrefix).length)
+        const doc = docByFile.get(file)
+        if (!doc) return
+        this.addWatchFile(resolve('.' + doc.markdown))
+        return 'export default ' + JSON.stringify(pages[doc.route])
+      }
+      if (id === '\0' + loadersId) {
+        const entries = docs.map(
+          (doc) => JSON.stringify(doc.route) + ': () => import(' + JSON.stringify(pagePrefix + doc.file) + ')'
+        )
+        return 'export default {' + entries.join(',') + '}'
+      }
+      if (id === '\0' + summariesId) {
+        for (const doc of docs) this.addWatchFile(resolve('.' + doc.markdown))
+        const summaries = docs
+          .filter((doc) => 'symbol' in doc)
+          .map((doc) => {
+            const page = pages[doc.route]
+            if (page.sections[0]?.blocks[0]?.kind !== 'code') {
+              throw new Error('Missing usage example for ' + doc.name)
+            }
+            return [doc.slug, page.summary]
+          })
+        return 'export default ' + JSON.stringify(Object.fromEntries(summaries))
       }
       if (id !== '\0' + moduleId && id !== '\0' + cardsId) return
       for (const doc of docs) this.addWatchFile(resolve('.' + doc.markdown))
@@ -157,11 +190,16 @@ export function documentation(): Plugin {
     configureServer(server) {
       let files = assets(pages)
       server.watcher.on('change', (path) => {
-        if (!docs.some((doc) => resolve('.' + doc.markdown) === path)) return
+        const changed = docs.find((doc) => resolve('.' + doc.markdown) === path)
+        if (!changed) return
         // A half-written draft should not take the server down. Keep serving the last valid copy.
         try {
           pages = readPages()
           files = assets(pages)
+          for (const virtualId of ['\0' + pagePrefix + changed.file, '\0' + summariesId, '\0' + cardsId, '\0' + moduleId]) {
+            const mod = server.moduleGraph.getModuleById(virtualId)
+            if (mod) server.moduleGraph.invalidateModule(mod)
+          }
         } catch (error) {
           server.config.logger.error('[docs] ' + path + ': ' + (error as Error).message)
         }

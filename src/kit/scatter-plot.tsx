@@ -1,6 +1,8 @@
 import {
+  memo,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -8,6 +10,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { ActionKey, clamp, holdSelection, useValue, type Tone } from './shared'
+import { fromPointer } from './press'
 import { respond } from './respond'
 
 export interface ScatterPoint {
@@ -69,6 +72,96 @@ const NICE_STEPS = [1, 2, 2.5, 3, 4, 5, 6, 8, 10]
 const DEFAULT_RADIUS = 4.5
 const MIN_BUBBLE = 4
 const MAX_BUBBLE = 13
+const CELL_SIZE = 24
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+interface SpatialGrid {
+  cols: number
+  rows: number
+  cells: number[][]
+}
+
+function buildSpatialGrid(points: readonly PlottedPoint[], width: number, height: number): SpatialGrid {
+  const cols = Math.max(1, Math.ceil(width / CELL_SIZE))
+  const rows = Math.max(1, Math.ceil(height / CELL_SIZE))
+  const cells: number[][] = Array.from({ length: cols * rows }, () => [])
+  for (let i = 0; i < points.length; i++) {
+    const cx = clamp(Math.floor(points[i].px / CELL_SIZE), 0, cols - 1)
+    const cy = clamp(Math.floor(points[i].py / CELL_SIZE), 0, rows - 1)
+    cells[cy * cols + cx].push(i)
+  }
+  return { cols, rows, cells }
+}
+
+function findNearestPoint(
+  points: readonly PlottedPoint[],
+  grid: SpatialGrid,
+  px: number,
+  py: number
+): number {
+  if (!points.length) return -1
+  const { cols, rows, cells } = grid
+  const cx = clamp(Math.floor(px / CELL_SIZE), 0, cols - 1)
+  const cy = clamp(Math.floor(py / CELL_SIZE), 0, rows - 1)
+  const maxRing = Math.max(cx, cols - 1 - cx, cy, rows - 1 - cy)
+  let best = -1
+  let bestDistSq = Infinity
+
+  const scanCell = (gx: number, gy: number) => {
+    const bucket = cells[gy * cols + gx]
+    for (let k = 0; k < bucket.length; k++) {
+      const idx = bucket[k]
+      const pt = points[idx]
+      const dx = pt.px - px
+      const dy = pt.py - py
+      const dSq = dx * dx + dy * dy
+      if (dSq < bestDistSq || (dSq === bestDistSq && idx < best)) {
+        bestDistSq = dSq
+        best = idx
+      }
+    }
+  }
+
+  for (let ring = 0; ring <= maxRing; ring++) {
+    if (best !== -1 && ring >= 2) {
+      const minPossible = (ring - 1) * CELL_SIZE
+      if (minPossible * minPossible > bestDistSq) break
+    }
+    if (ring === 0) {
+      scanCell(cx, cy)
+      continue
+    }
+    const x0 = Math.max(0, cx - ring)
+    const x1 = Math.min(cols - 1, cx + ring)
+    if (cy - ring >= 0) {
+      for (let x = x0; x <= x1; x++) scanCell(x, cy - ring)
+    }
+    if (cy + ring < rows) {
+      for (let x = x0; x <= x1; x++) scanCell(x, cy + ring)
+    }
+    const yInner0 = Math.max(0, cy - ring + 1)
+    const yInner1 = Math.min(rows - 1, cy + ring - 1)
+    if (cx - ring >= 0) {
+      for (let y = yInner0; y <= yInner1; y++) scanCell(cx - ring, y)
+    }
+    if (cx + ring < cols) {
+      for (let y = yInner0; y <= yInner1; y++) scanCell(cx + ring, y)
+    }
+  }
+  return best
+}
+
+function minMax(values: readonly number[]) {
+  if (!values.length) return { min: 0, max: 0 }
+  let min = values[0]
+  let max = values[0]
+  for (let i = 1; i < values.length; i++) {
+    const v = values[i]
+    if (v < min) min = v
+    if (v > max) max = v
+  }
+  return { min, max }
+}
 
 function clean(value: number) {
   if (!Number.isFinite(value)) return 0
@@ -91,8 +184,7 @@ function niceStep(raw: number) {
 function computeAxisScale(values: readonly number[], minProp?: number, maxProp?: number) {
   const hasMin = minProp !== undefined && Number.isFinite(minProp)
   const hasMax = maxProp !== undefined && Number.isFinite(maxProp)
-  const rawMin = values.length ? Math.min(...values) : 0
-  const rawMax = values.length ? Math.max(...values) : 0
+  const { min: rawMin, max: rawMax } = minMax(values)
 
   if (hasMin && hasMax) {
     let lo = clean(Math.min(minProp!, maxProp!))
@@ -238,6 +330,126 @@ function SeriesSwatch({ shape, tone }: { shape: 0 | 1 | 2 | 3; tone?: Tone }) {
   )
 }
 
+const ScatterGridLayer = memo(function ScatterGridLayer({
+  xCoords,
+  yCoords,
+  plotWidth,
+  plotHeight,
+}: {
+  xCoords: readonly { pos: number; zero: boolean }[]
+  yCoords: readonly { pos: number; zero: boolean }[]
+  plotWidth: number
+  plotHeight: number
+}) {
+  return (
+    <>
+      {yCoords.map((tick, i) => (
+        <line
+          key={'yg' + i}
+          x1={0}
+          y1={tick.pos}
+          x2={plotWidth}
+          y2={tick.pos}
+          className={
+            tick.zero ? 'ir-scatter-plot-grid ir-scatter-plot-zero' : 'ir-scatter-plot-grid'
+          }
+        />
+      ))}
+      {xCoords.map((tick, i) => (
+        <line
+          key={'xg' + i}
+          x1={tick.pos}
+          y1={0}
+          x2={tick.pos}
+          y2={plotHeight}
+          className={
+            tick.zero ? 'ir-scatter-plot-grid ir-scatter-plot-zero' : 'ir-scatter-plot-grid'
+          }
+        />
+      ))}
+    </>
+  )
+})
+
+const ScatterPointsLayer = memo(function ScatterPointsLayer({
+  points,
+}: {
+  points: readonly PlottedPoint[]
+}) {
+  return (
+    <>
+      {points.map((item) => (
+        <g key={item.id} className="ir-scatter-plot-point" data-tone={item.tone}>
+          {renderShapeSvg(item.shape, item.px, item.py, item.radius, 'ir-scatter-plot-mark')}
+        </g>
+      ))}
+    </>
+  )
+})
+
+const ScatterDataTable = memo(function ScatterDataTable({
+  points,
+  seriesCount,
+  label,
+  summary,
+  xLabel,
+  yLabel,
+  hasSizes,
+  sizeLabel,
+  formatX,
+  formatY,
+  formatSize,
+}: {
+  points: readonly PlottedPoint[]
+  seriesCount: number
+  label: string
+  summary?: string
+  xLabel?: string
+  yLabel?: string
+  hasSizes: boolean
+  sizeLabel: string
+  formatX: (value: number) => string
+  formatY: (value: number) => string
+  formatSize: (value: number) => string
+}) {
+  if (points.length === 0) return null
+  return (
+    <div className="ir-sr">
+      <table>
+        <caption>{summary ? `${label}. ${summary}` : label}</caption>
+        <thead>
+          <tr>
+            {seriesCount > 1 && <th scope="col">Series</th>}
+            <th scope="col">Point</th>
+            <th scope="col">{xLabel ?? 'X'}</th>
+            <th scope="col">{yLabel ?? 'Y'}</th>
+            {hasSizes && <th scope="col">{sizeLabel}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {points.map((item) => (
+            <tr key={item.id}>
+              {seriesCount > 1 && <td>{item.seriesName}</td>}
+              <th scope="row">{item.point.label ?? `Point ${item.pointIndex + 1}`}</th>
+              <td>{formatX(item.point.x)}</td>
+              <td>{formatY(item.point.y)}</td>
+              {hasSizes && (
+                <td>
+                  {typeof item.point.size === 'number' &&
+                  Number.isFinite(item.point.size) &&
+                  item.point.size >= 0
+                    ? formatSize(item.point.size)
+                    : '—'}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+})
+
 export function ScatterPlot({
   label,
   series,
@@ -283,45 +495,23 @@ export function ScatterPlot({
   const plotRef = useRef<HTMLDivElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
+  const dragPointerIdRef = useRef<number | null>(null)
   const pointerFocus = useRef(false)
   const wallRef = useRef<'start' | 'end' | null>(null)
+  const plotBoxRef = useRef<{ left: number; top: number } | null>(null)
+  const pendingMoveRef = useRef<{
+    clientX: number
+    clientY: number
+    pointerType: string
+    buttons: number
+    pointerId: number
+  } | null>(null)
+  const rafRef = useRef(0)
+  const releaseSelectionRef = useRef<(() => void) | null>(null)
 
   const plotHeight = Number.isFinite(height) ? Math.max(100, Math.round(height)) : 180
 
-  useEffect(() => {
-    const node = plotRef.current
-    if (!node) return
-    const measure = () => {
-      const next = Math.round(node.getBoundingClientRect().width)
-      if (next > 0) setPlotWidth(next)
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [series.length])
-
-  useEffect(() => {
-    if (!pinned) return
-    function release(event: globalThis.PointerEvent) {
-      if (plotRef.current && !plotRef.current.contains(event.target as Node)) {
-        setPinned(false)
-      }
-    }
-    document.addEventListener('pointerdown', release)
-    return () => document.removeEventListener('pointerdown', release)
-  }, [pinned])
-
-  const {
-    hasAnyPoints,
-    hasSizes,
-    xScale,
-    yScale,
-    orderedPoints,
-    xAt,
-    yAt,
-  } = useMemo(() => {
+  const prepared = useMemo(() => {
     const rawAll: {
       seriesIndex: number
       seriesName: string
@@ -353,40 +543,118 @@ export function ScatterPlot({
       }
     }
 
-    const xs = rawAll.map((item) => item.point.x)
-    const ys = rawAll.map((item) => item.point.y)
-    const sizes = rawAll
-      .map((item) => item.point.size)
-      .filter((sz): sz is number => typeof sz === 'number' && Number.isFinite(sz) && sz >= 0)
+    // Sort left-to-right by X, then Y ascending, so ArrowLeft / ArrowRight traversal feels natural.
+    rawAll.sort((a, b) => {
+      if (a.point.x !== b.point.x) return a.point.x - b.point.x
+      if (a.point.y !== b.point.y) return a.point.y - b.point.y
+      if (a.seriesIndex !== b.seriesIndex) return a.seriesIndex - b.seriesIndex
+      return a.pointIndex - b.pointIndex
+    })
 
-    const hasSizeValues = sizes.length > 0
-    const minSize = hasSizeValues ? Math.min(...sizes) : 0
-    const maxSize = hasSizeValues ? Math.max(...sizes) : 0
-    const sizeSpan = maxSize - minSize
-
-    const padX = hasSizeValues ? 18 : 12
-    const padY = hasSizeValues ? 18 : 12
+    const xs: number[] = new Array(rawAll.length)
+    const ys: number[] = new Array(rawAll.length)
+    let hasSizeValues = false
+    let minSize = Infinity
+    let maxSize = -Infinity
+    for (let i = 0; i < rawAll.length; i++) {
+      const pt = rawAll[i].point
+      xs[i] = pt.x
+      ys[i] = pt.y
+      const sz = pt.size
+      if (typeof sz === 'number' && Number.isFinite(sz) && sz >= 0) {
+        hasSizeValues = true
+        if (sz < minSize) minSize = sz
+        if (sz > maxSize) maxSize = sz
+      }
+    }
+    if (!hasSizeValues) {
+      minSize = 0
+      maxSize = 0
+    }
 
     const nextXScale = computeAxisScale(xs, xMin, xMax)
     const nextYScale = computeAxisScale(ys, yMin, yMax)
-    const xSpan = nextXScale.max - nextXScale.min || 1
-    const ySpan = nextYScale.max - nextYScale.min || 1
+
+    return {
+      hasAnyPoints: anyPoint,
+      rawVisible: rawAll,
+      hasSizes: hasSizeValues,
+      minSize,
+      sizeSpan: maxSize - minSize,
+      xScale: nextXScale,
+      yScale: nextYScale,
+    }
+  }, [series, hiddenNames, xMin, xMax, yMin, yMax])
+
+  const hasPlot = prepared.hasAnyPoints && prepared.rawVisible.length > 0
+
+  useEffect(() => {
+    const node = plotRef.current
+    if (!node || !hasPlot) return
+    const measure = () => {
+      const rect = node.getBoundingClientRect()
+      const next = Math.round(rect.width)
+      plotBoxRef.current = null
+      if (next > 0) setPlotWidth((prev) => (prev === next ? prev : next))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hasPlot])
+
+  useEffect(() => {
+    if (!pinned) return
+    const doc = plotRef.current?.ownerDocument ?? document
+    function release(event: globalThis.PointerEvent) {
+      if (plotRef.current && !plotRef.current.contains(event.target as Node)) {
+        setPinned(false)
+      }
+    }
+    doc.addEventListener('pointerdown', release)
+    return () => doc.removeEventListener('pointerdown', release)
+  }, [pinned])
+
+  useEffect(() => {
+    if (hoverIndex === null) return
+    const invalidate = () => {
+      plotBoxRef.current = null
+    }
+    window.addEventListener('scroll', invalidate, { capture: true, passive: true })
+    return () => window.removeEventListener('scroll', invalidate, { capture: true })
+  }, [hoverIndex !== null])
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current)
+      releaseSelectionRef.current?.()
+    }
+  }, [])
+
+  const { orderedPoints, spatialGrid, yAt, xTickCoords, yTickCoords } = useMemo(() => {
+    const { rawVisible, hasSizes, minSize, sizeSpan, xScale, yScale } = prepared
+    const padX = hasSizes ? 18 : 12
+    const padY = hasSizes ? 18 : 12
+    const xSpan = xScale.max - xScale.min || 1
+    const ySpan = yScale.max - yScale.min || 1
     const innerW = Math.max(1, plotWidth - padX * 2)
     const innerH = Math.max(1, plotHeight - padY * 2)
 
-    const mapX = (v: number) => clamp(padX + ((v - nextXScale.min) / xSpan) * innerW, padX, plotWidth - padX)
+    const mapX = (v: number) =>
+      clamp(padX + ((v - xScale.min) / xSpan) * innerW, padX, plotWidth - padX)
     const mapY = (v: number) =>
-      clamp(padY + (1 - (v - nextYScale.min) / ySpan) * innerH, padY, plotHeight - padY)
+      clamp(padY + (1 - (v - yScale.min) / ySpan) * innerH, padY, plotHeight - padY)
 
     const mapRadius = (sz?: number) => {
-      if (!hasSizeValues) return DEFAULT_RADIUS
+      if (!hasSizes) return DEFAULT_RADIUS
       if (typeof sz !== 'number' || !Number.isFinite(sz) || sz < 0) return MIN_BUBBLE
       if (sizeSpan <= 0) return (MIN_BUBBLE + MAX_BUBBLE) / 2
       const norm = clamp((sz - minSize) / sizeSpan, 0, 1)
       return MIN_BUBBLE + Math.sqrt(norm) * (MAX_BUBBLE - MIN_BUBBLE)
     }
 
-    const plotted: PlottedPoint[] = rawAll.map((item) => ({
+    const plotted: PlottedPoint[] = rawVisible.map((item) => ({
       id: `${item.seriesIndex}-${item.pointIndex}`,
       seriesIndex: item.seriesIndex,
       seriesName: item.seriesName,
@@ -399,24 +667,16 @@ export function ScatterPlot({
       radius: mapRadius(item.point.size),
     }))
 
-    // Sort left-to-right by X, then Y ascending, so ArrowLeft / ArrowRight traversal feels natural.
-    plotted.sort((a, b) => {
-      if (a.point.x !== b.point.x) return a.point.x - b.point.x
-      if (a.point.y !== b.point.y) return a.point.y - b.point.y
-      if (a.seriesIndex !== b.seriesIndex) return a.seriesIndex - b.seriesIndex
-      return a.pointIndex - b.pointIndex
-    })
-
     return {
-      hasAnyPoints: anyPoint,
-      hasSizes: hasSizeValues,
-      xScale: nextXScale,
-      yScale: nextYScale,
       orderedPoints: plotted,
-      xAt: mapX,
+      spatialGrid: buildSpatialGrid(plotted, plotWidth, plotHeight),
       yAt: mapY,
+      xTickCoords: xScale.ticks.map((tick) => ({ pos: mapX(tick), zero: tick === 0 })),
+      yTickCoords: yScale.ticks.map((tick) => ({ pos: mapY(tick), zero: tick === 0 })),
     }
-  }, [series, hiddenNames, xMin, xMax, yMin, yMax, plotWidth, plotHeight])
+  }, [prepared, plotWidth, plotHeight])
+
+  const { hasSizes, xScale, yScale } = prepared
 
   const last = orderedPoints.length - 1
   const safeSelected = last >= 0 ? clamp(selectedIndex, 0, last) : 0
@@ -425,7 +685,7 @@ export function ScatterPlot({
   const activeItem = orderedPoints[activeIndex] ?? null
   const inspecting = Boolean(activeItem && (hoverIndex !== null || focused || pinned))
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const node = tipRef.current
     if (!node) return
     const width = Math.ceil(node.offsetWidth)
@@ -457,7 +717,11 @@ export function ScatterPlot({
     if (series.length > 1) parts.push(item.seriesName)
     parts.push(`${xLabel ?? 'X'} ${formatX(item.point.x)}`)
     parts.push(`${yLabel ?? 'Y'} ${formatY(item.point.y)}`)
-    if (typeof item.point.size === 'number' && Number.isFinite(item.point.size)) {
+    if (
+      typeof item.point.size === 'number' &&
+      Number.isFinite(item.point.size) &&
+      item.point.size >= 0
+    ) {
       parts.push(`${sizeLabel} ${formatSize(item.point.size)}`)
     }
     return parts.join(', ')
@@ -465,8 +729,8 @@ export function ScatterPlot({
 
   function clearEdge() {
     if (wallRef.current !== null) wallRef.current = null
-    if (edge !== null) setEdge(null)
-    if (announcement) setAnnouncement('')
+    setEdge((prev) => (prev !== null ? null : prev))
+    setAnnouncement((prev) => (prev ? '' : prev))
   }
 
   function hitEdge(side: 'start' | 'end', direction: 1 | -1, isRepeat: boolean) {
@@ -483,12 +747,12 @@ export function ScatterPlot({
   }
 
   function toggleSeries(index: number, target: Element) {
-    if (shown[index] && shown.filter(Boolean).length === 1) {
+    const name = series[index].name
+    if (shown[index] && !shown.some((v, idx) => v && series[idx].name !== name)) {
       respond(target, 'refuse')
       setAnnouncement('One series stays visible.')
       return
     }
-    const name = series[index].name
     const nextHidden = shown[index]
       ? [...hiddenNames, name]
       : hiddenNames.filter((entry) => entry !== name)
@@ -497,22 +761,40 @@ export function ScatterPlot({
     setAnnouncement(name + (shown[index] ? ' hidden' : ' shown'))
   }
 
-  function nearestIndexFromEvent(event: PointerEvent<HTMLDivElement>) {
+  function measurePlotOrigin() {
+    const rect = plotRef.current?.getBoundingClientRect()
+    if (!rect) return null
+    const origin = { left: rect.left, top: rect.top }
+    plotBoxRef.current = origin
+    return origin
+  }
+
+  function nearestIndexAt(clientX: number, clientY: number, useCached: boolean) {
     if (!orderedPoints.length) return -1
-    const rect = event.currentTarget.getBoundingClientRect()
-    const px = event.clientX - rect.left
-    const py = event.clientY - rect.top
-    let best = 0
-    let bestDist = Infinity
-    for (let i = 0; i < orderedPoints.length; i++) {
-      const pt = orderedPoints[i]
-      const dist = Math.hypot(pt.px - px, pt.py - py)
-      if (dist < bestDist) {
-        bestDist = dist
-        best = i
-      }
+    const origin = (useCached ? plotBoxRef.current : null) ?? measurePlotOrigin()
+    if (!origin) return -1
+    return findNearestPoint(
+      orderedPoints,
+      spatialGrid,
+      clientX - origin.left,
+      clientY - origin.top
+    )
+  }
+
+  function cancelPendingMove() {
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
     }
-    return best
+    pendingMoveRef.current = null
+  }
+
+  function endDragState() {
+    dragging.current = false
+    dragPointerIdRef.current = null
+    pointerFocus.current = false
+    releaseSelectionRef.current?.()
+    releaseSelectionRef.current = null
   }
 
   function notifySelect(index: number) {
@@ -526,16 +808,58 @@ export function ScatterPlot({
     })
   }
 
+  function applyPointerMove(move: {
+    clientX: number
+    clientY: number
+    pointerType: string
+    buttons: number
+    pointerId: number
+  }) {
+    if (!orderedPoints.length) return
+    const next = nearestIndexAt(move.clientX, move.clientY, true)
+    if (next < 0) return
+    if (dragging.current && dragPointerIdRef.current === move.pointerId) {
+      setSelectedIndex(next)
+      if (move.pointerType === 'mouse') setHoverIndex(next)
+    } else if (move.pointerType === 'mouse' && !move.buttons) {
+      setHoverIndex(next)
+    }
+  }
+
+  const applyPointerMoveRef = useRef(applyPointerMove)
+  applyPointerMoveRef.current = applyPointerMove
+
+  function flushPendingMove() {
+    rafRef.current = 0
+    const move = pendingMoveRef.current
+    pendingMoveRef.current = null
+    if (!move) return
+    applyPointerMoveRef.current(move)
+  }
+
+  function handlePointerEnter(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'mouse') measurePlotOrigin()
+  }
+
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     if (!orderedPoints.length || !event.isPrimary) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    holdSelection(event.currentTarget)
+    measurePlotOrigin()
+    fromPointer(event.currentTarget)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Synthetic pointer events may not carry an active pointer id.
+    }
+    releaseSelectionRef.current?.()
+    releaseSelectionRef.current = holdSelection(event.currentTarget)
+    cancelPendingMove()
     dragging.current = true
+    dragPointerIdRef.current = event.pointerId
     pointerFocus.current = true
     setFocused(false)
     clearEdge()
-    const next = nearestIndexFromEvent(event)
+    const next = nearestIndexAt(event.clientX, event.clientY, true)
     if (next >= 0) {
       setSelectedIndex(next)
       if (event.pointerType === 'mouse') {
@@ -550,43 +874,62 @@ export function ScatterPlot({
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     if (!orderedPoints.length || !event.isPrimary) return
-    const next = nearestIndexFromEvent(event)
-    if (next < 0) return
-    if (dragging.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
-      setSelectedIndex(next)
-      if (event.pointerType === 'mouse') setHoverIndex(next)
-    } else if (event.pointerType === 'mouse' && !event.buttons) {
-      setHoverIndex(next)
+    pendingMoveRef.current = {
+      clientX: event.clientX,
+      clientY: event.clientY,
+      pointerType: event.pointerType,
+      buttons: event.buttons,
+      pointerId: event.pointerId,
+    }
+    if (!rafRef.current) {
+      rafRef.current = window.requestAnimationFrame(flushPendingMove)
     }
   }
 
   function handlePointerUp(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary) return
-    dragging.current = false
-    pointerFocus.current = false
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
+    if (dragging.current && dragPointerIdRef.current === event.pointerId && pendingMoveRef.current) {
+      const move = pendingMoveRef.current
+      cancelPendingMove()
+      applyPointerMove(move)
+    }
+    endDragState()
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+    } catch {
+      // Ignore if capture was already released.
     }
   }
 
   function handlePointerCancel(event: PointerEvent<HTMLDivElement>) {
-    dragging.current = false
-    pointerFocus.current = false
+    cancelPendingMove()
+    endDragState()
+    plotBoxRef.current = null
     setHoverIndex(null)
     setPinned(false)
     clearEdge()
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+    } catch {
+      // Ignore if capture was already released.
     }
   }
 
   function handlePointerLeave(event: PointerEvent<HTMLDivElement>) {
     if (dragging.current) return
-    if (event.pointerType === 'mouse') setHoverIndex(null)
+    if (event.pointerType === 'mouse') {
+      cancelPendingMove()
+      plotBoxRef.current = null
+      setHoverIndex(null)
+    }
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (!orderedPoints.length) return
+    if (!orderedPoints.length || event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key === 'Escape') {
       if (inspecting) {
         event.preventDefault()
@@ -668,7 +1011,7 @@ export function ScatterPlot({
         </p>
       )}
 
-      {hasAnyPoints && orderedPoints.length > 0 ? (
+      {hasPlot ? (
         <div className="ir-scatter-plot-frame">
           {yLabel && (
             <span className="ir-scatter-plot-ylabel" aria-hidden="true">
@@ -706,10 +1049,15 @@ export function ScatterPlot({
             aria-valuemax={Math.max(0, last)}
             aria-valuenow={safeSelected}
             aria-valuetext={describeItem(orderedPoints[safeSelected] ?? null)}
+            onPointerEnter={handlePointerEnter}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerCancel}
+            onLostPointerCapture={() => {
+              cancelPendingMove()
+              endDragState()
+            }}
             onPointerLeave={handlePointerLeave}
             onFocus={() => {
               setHoverIndex(null)
@@ -740,41 +1088,12 @@ export function ScatterPlot({
                 </radialGradient>
               </defs>
 
-              {yScale.ticks.map((tick, i) => {
-                const y = yAt(tick)
-                return (
-                  <line
-                    key={'yg' + i}
-                    x1={0}
-                    y1={y}
-                    x2={plotWidth}
-                    y2={y}
-                    className={
-                      tick === 0
-                        ? 'ir-scatter-plot-grid ir-scatter-plot-zero'
-                        : 'ir-scatter-plot-grid'
-                    }
-                  />
-                )
-              })}
-
-              {xScale.ticks.map((tick, i) => {
-                const x = xAt(tick)
-                return (
-                  <line
-                    key={'xg' + i}
-                    x1={x}
-                    y1={0}
-                    x2={x}
-                    y2={plotHeight}
-                    className={
-                      tick === 0
-                        ? 'ir-scatter-plot-grid ir-scatter-plot-zero'
-                        : 'ir-scatter-plot-grid'
-                    }
-                  />
-                )
-              })}
+              <ScatterGridLayer
+                xCoords={xTickCoords}
+                yCoords={yTickCoords}
+                plotWidth={plotWidth}
+                plotHeight={plotHeight}
+              />
 
               {inspecting && activeItem && (
                 <g className="ir-scatter-plot-crosshairs">
@@ -795,25 +1114,9 @@ export function ScatterPlot({
                 </g>
               )}
 
-              {orderedPoints.map((item, idx) => {
-                if (inspecting && idx === activeIndex) return null
-                return (
-                  <g
-                    key={item.id}
-                    className="ir-scatter-plot-point"
-                    data-tone={item.tone}
-                    data-dim={inspecting || undefined}
-                  >
-                    {renderShapeSvg(
-                      item.shape,
-                      item.px,
-                      item.py,
-                      item.radius,
-                      'ir-scatter-plot-mark'
-                    )}
-                  </g>
-                )
-              })}
+              <g className="ir-scatter-plot-points" data-dim={inspecting || undefined}>
+                <ScatterPointsLayer points={orderedPoints} />
+              </g>
 
               {inspecting && activeItem && (
                 <g className="ir-scatter-plot-point ir-scatter-plot-point-active" data-tone={activeItem.tone}>
@@ -869,7 +1172,8 @@ export function ScatterPlot({
                   <span className="ir-scatter-plot-readout-val">{formatY(activeItem.point.y)}</span>
                 </span>
                 {typeof activeItem.point.size === 'number' &&
-                  Number.isFinite(activeItem.point.size) && (
+                  Number.isFinite(activeItem.point.size) &&
+                  activeItem.point.size >= 0 && (
                     <span className="ir-scatter-plot-readout-row">
                       <span className="ir-scatter-plot-readout-key">{sizeLabel}</span>
                       <span className="ir-scatter-plot-readout-val">
@@ -899,39 +1203,19 @@ export function ScatterPlot({
         </div>
       )}
 
-      {orderedPoints.length > 0 && (
-        <div className="ir-sr">
-          <table>
-            <caption>{summary ? `${label}. ${summary}` : label}</caption>
-            <thead>
-              <tr>
-                {series.length > 1 && <th scope="col">Series</th>}
-                <th scope="col">Point</th>
-                <th scope="col">{xLabel ?? 'X'}</th>
-                <th scope="col">{yLabel ?? 'Y'}</th>
-                {hasSizes && <th scope="col">{sizeLabel}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {orderedPoints.map((item) => (
-                <tr key={item.id}>
-                  {series.length > 1 && <td>{item.seriesName}</td>}
-                  <th scope="row">{item.point.label ?? `Point ${item.pointIndex + 1}`}</th>
-                  <td>{formatX(item.point.x)}</td>
-                  <td>{formatY(item.point.y)}</td>
-                  {hasSizes && (
-                    <td>
-                      {typeof item.point.size === 'number' && Number.isFinite(item.point.size)
-                        ? formatSize(item.point.size)
-                        : '—'}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <ScatterDataTable
+        points={orderedPoints}
+        seriesCount={series.length}
+        label={label}
+        summary={summary}
+        xLabel={xLabel}
+        yLabel={yLabel}
+        hasSizes={hasSizes}
+        sizeLabel={sizeLabel}
+        formatX={formatX}
+        formatY={formatY}
+        formatSize={formatSize}
+      />
     </figure>
   )
 }

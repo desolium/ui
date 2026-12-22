@@ -50,13 +50,13 @@
   color: var(--iris-muted);
   transition:
     background-color var(--iris-fast),
-    color var(--iris-fast),
-    box-shadow var(--iris-fast);
+    color var(--iris-fast);
 }
 
 .ir-histogram-channel:enabled:hover {
   color: var(--iris-text);
   background: var(--iris-wash);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-histogram-channel[aria-checked='true'] {
@@ -86,12 +86,10 @@
   border-radius: var(--iris-surface);
   background: var(--iris-layer);
   direction: ltr;
-  transition:
-    border-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease);
+  transition: border-color var(--iris-fast) var(--iris-ease);
 }
 
-.ir-histogram-stage:has(:focus-visible),
+.ir-histogram-stage:has(:not([data-ir-pointer]):focus-visible),
 .ir-histogram:not([data-disabled])[data-dragging] .ir-histogram-stage {
   border-color: var(--iris-focus-edge);
   box-shadow: var(--iris-focus-halo);
@@ -99,9 +97,10 @@
 
 .ir-histogram-clip-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -311,7 +310,7 @@
   stroke: #151518;
 }
 
-.ir-histogram-handle:enabled:is(:hover, :focus-visible, [data-dragging='true']) svg {
+.ir-histogram-handle:enabled:is(:hover, :not([data-ir-pointer]):focus-visible, [data-dragging='true']) svg {
   transform: scale(1.12);
 }
 
@@ -348,7 +347,7 @@
 }
 
 @media (forced-colors: active) {
-  .ir-histogram-stage:has(:focus-visible) {
+  .ir-histogram-stage:has(:not([data-ir-pointer]):focus-visible) {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }

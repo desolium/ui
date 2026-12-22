@@ -80,7 +80,6 @@
     background-color var(--iris-move),
     border-color var(--iris-fast),
     color var(--iris-fast),
-    box-shadow var(--iris-move),
     filter var(--iris-fast) var(--iris-ease),
     scale var(--iris-move) var(--iris-rebound);
 }
@@ -88,10 +87,14 @@
 .ir-steps button:enabled:hover {
   color: var(--iris-text);
 }
+.ir-steps button:enabled:hover {
+  transition-duration: var(--iris-contact-time);
+}
 .ir-steps button:enabled:not([aria-current]):hover .ir-contact {
   border-color: var(--iris-muted);
   color: var(--iris-text);
   box-shadow: 0 0 14px rgb(var(--iris-mono-rgb) / .12);
+  transition-duration: var(--iris-move), var(--iris-contact-time), var(--iris-contact-time), var(--iris-fast), var(--iris-move);
 }
 .ir-steps button[data-done=true] .ir-contact {
   border-color: var(--iris-muted);
@@ -154,7 +157,7 @@
   border-radius: var(--iris-small);
   font-size: 13px;
   color: var(--iris-body);
-  transition: background-color var(--iris-fast), color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: background-color var(--iris-fast), color var(--iris-fast);
 }
 .ir-tree button::before {
   content: '';
@@ -180,6 +183,7 @@
 .ir-tree button:hover {
   background: var(--iris-wash);
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 .ir-tree button:focus-visible {
   z-index: 1;
@@ -268,6 +272,8 @@
 .ir-slide > div {
   transform: translateX(var(--ir-drag, 0px));
   transition: transform var(--iris-fast) var(--iris-ease);
+}
+.ir-slide > div[data-enter=true] {
   animation: ir-resolve var(--iris-move) var(--iris-ease);
 }
 .ir-slide[data-dragging=true] > div {

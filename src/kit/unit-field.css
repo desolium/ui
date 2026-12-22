@@ -28,6 +28,7 @@
 .ir-unit-field-label[data-scrub]:hover,
 .ir-unit-field[data-scrubbing] .ir-unit-field-label {
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-unit-field[data-disabled] .ir-unit-field-label {
@@ -49,7 +50,6 @@
   cursor: text;
   transition:
     border-color var(--iris-fast),
-    box-shadow var(--iris-fast) var(--iris-ease),
     background-color var(--iris-fast);
 }
 
@@ -59,6 +59,7 @@
 
 .ir-unit-field-box:not([data-disabled]):hover {
   border-color: rgb(var(--iris-mono-rgb) / .32);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-unit-field-box:not([data-disabled]):is(:focus-within, [data-scrubbing], [data-open]) {
@@ -162,6 +163,7 @@
   align-items: center;
   justify-content: center;
   flex: none;
+  max-width: 50%;
   height: 100%;
   border-inline-start: 1px solid var(--iris-line);
   border-start-end-radius: calc(var(--iris-control) - 1px);
@@ -183,11 +185,19 @@
 .ir-unit-field-box[data-size="small"] .ir-unit-field-unit {
   min-width: 46px;
   padding-inline: 6px;
-  font-size: 11px;
 }
 
 .ir-unit-field-unit .ir-contact {
   gap: 4px;
+  max-width: 100%;
+}
+
+.ir-unit-field-unit-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ir-unit-field-unit svg {
@@ -205,7 +215,7 @@
 
 .ir-unit-field-unit:enabled:focus-visible {
   color: var(--iris-text);
-  background: var(--iris-selected);
+  background: var(--iris-focus-mist);
 }
 
 .ir-unit-field-unit:enabled:hover {
@@ -213,7 +223,7 @@
 }
 
 .ir-unit-field-unit[data-state="open"] {
-  background: var(--iris-selected);
+  background: var(--iris-line);
 }
 
 .ir-unit-field-box[data-disabled] .ir-unit-field-unit {
@@ -225,12 +235,14 @@
   padding-inline: 10px;
   color: var(--iris-dim);
   cursor: text;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ir-unit-field-box[data-size="small"] .ir-unit-field-static {
   min-width: 34px;
   padding-inline: 8px;
-  font-size: 11px;
 }
 
 .ir-unit-field-menu {

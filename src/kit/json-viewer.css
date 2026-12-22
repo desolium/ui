@@ -6,9 +6,6 @@
   border: 1px solid var(--iris-edge);
   border-radius: var(--iris-surface);
   background: var(--iris-layer);
-  transition:
-    border-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease);
 }
 
 .ir-json-viewer-head {
@@ -57,7 +54,6 @@
   cursor: text;
   transition:
     border-color var(--iris-fast),
-    box-shadow var(--iris-fast) var(--iris-ease),
     background-color var(--iris-fast);
 }
 
@@ -115,6 +111,7 @@
 .ir-json-viewer-clear:hover {
   background: var(--iris-wash);
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-json-viewer-clear > span {
@@ -167,7 +164,11 @@
   gap: 8px;
   padding-inline: 8px;
   min-height: 28px;
-  transition: background-color var(--iris-fast);
+}
+
+.ir-json-viewer-tree[data-large] .ir-json-viewer-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28px;
 }
 
 .ir-json-viewer-row:hover {
@@ -178,12 +179,12 @@
   background: rgb(var(--iris-mono-rgb) / .04);
 }
 
-.ir-json-viewer-row:has(> .ir-json-viewer-cell:focus-visible) {
+.ir-json-viewer-row:has(> .ir-json-viewer-cell:not([data-ir-pointer]):focus-visible) {
   background: var(--iris-wash);
   box-shadow: inset 2px 0 0 var(--iris-focus-edge);
 }
 
-.ir-json-viewer-row:dir(rtl):has(> .ir-json-viewer-cell:focus-visible) {
+.ir-json-viewer-row:dir(rtl):has(> .ir-json-viewer-cell:not([data-ir-pointer]):focus-visible) {
   box-shadow: inset -2px 0 0 var(--iris-focus-edge);
 }
 
@@ -350,6 +351,7 @@
 .ir-json-viewer-act:hover {
   background: var(--iris-edge);
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-json-viewer-empty {
@@ -378,10 +380,11 @@
 
 .ir-json-viewer-reset:hover {
   border-color: var(--iris-rim);
+  transition-duration: var(--iris-contact-time);
 }
 
 @media (forced-colors: active) {
-  .ir-json-viewer-row:has(> .ir-json-viewer-cell:focus-visible) {
+  .ir-json-viewer-row:has(> .ir-json-viewer-cell:not([data-ir-pointer]):focus-visible) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
     box-shadow: none;

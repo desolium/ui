@@ -48,7 +48,7 @@ Use `TransformBox` in layout, mask, crop or motion editors where operators combi
 
 ## Keyboard and accessibility
 
-Focus the object body to move, scale and rotate without a pointer: Arrow keys nudge `X` and `Y` by `1` (or `10` with Shift), `[` and `]` rotate by `1°` (Shift for `15°`), `+` and `-` scale width and height around the box center, and `0` resets rotation to `0°`. Tabbing forward moves through the top rotation handle (Left/Right or Up/Down arrows rotate by `1°`, Shift for `15°`, Home/End reach `-180°`/`180°`, Enter resets to `0°`) and the four corner resize handles (Arrow keys resize from that corner, Shift × 10). Each inspector input (`X`, `Y`, `W`, `H`, `°`) accepts typed numbers as well as Up and Down arrows, and the lock and reset buttons expose `aria-pressed` and status announcements.
+Focus the object body to move, scale and rotate without a pointer: Arrow keys nudge `X` and `Y` by `1` (or `10` with Shift), `[` and `]` rotate by `1°` (Shift for `15°`), `+` and `-` scale width and height around the box center, and `0` resets rotation to `0°`. Tabbing forward moves through the top rotation handle (Left/Right or Up/Down arrows rotate by `1°`, Shift for `15°`, Home/End reach `-180°`/`180°`, Enter resets to `0°`) and the four corner resize handles (Arrow keys resize from that corner, Shift × 10). Each inspector input (`X`, `Y`, `W`, `H`, `R`) accepts typed numbers as well as Up and Down arrows, and the lock and reset buttons expose `aria-pressed` and status announcements.
 
 ## Motion
 

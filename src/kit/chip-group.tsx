@@ -1,13 +1,14 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
 import X from 'lucide-react/icons/x'
-import { pressFeedback } from './press'
+import { fromPointer, pressFeedback } from './press'
 import { respond } from './respond'
 import type { ControlSize } from './shared'
 
@@ -47,9 +48,9 @@ export interface ChipGroupMultipleProps extends ChipGroupBaseProps {
 export type ChipGroupProps = ChipGroupSingleProps | ChipGroupMultipleProps
 
 type PendingFocus =
-  | { kind: 'chip'; value: string }
-  | { kind: 'index'; index: number }
-  | { kind: 'clear' }
+  | { kind: 'chip'; value: string; viaPointer: boolean }
+  | { kind: 'index'; index: number; viaPointer: boolean }
+  | { kind: 'clear'; viaPointer: boolean }
 
 export function ChipGroup(props: ChipGroupProps) {
   const {
@@ -69,7 +70,7 @@ export function ChipGroup(props: ChipGroupProps) {
     !props.multiple ? (props.defaultValue ?? null) : null
   )
   const [localMulti, setLocalMulti] = useState<string[]>(() =>
-    props.multiple && props.defaultValue ? [...props.defaultValue] : []
+    props.multiple && props.defaultValue ? Array.from(new Set(props.defaultValue)) : []
   )
   const [rovingValue, setRovingValue] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -85,31 +86,35 @@ export function ChipGroup(props: ChipGroupProps) {
   })
 
   const chipRefs = useRef(new Map<string, HTMLButtonElement>())
+  const itemRefs = useRef(new Map<string, HTMLSpanElement>())
   const clearRef = useRef<HTMLButtonElement>(null)
   const pendingFocusRef = useRef<PendingFocus | null>(null)
   const noticeTimerRef = useRef(0)
 
   useEffect(() => () => window.clearTimeout(noticeTimerRef.current), [])
 
-  const selectedSet = new Set<string>(
-    props.multiple
-      ? (props.value ?? localMulti)
-      : (() => {
-          const single = props.value !== undefined ? props.value : localSingle
-          return single !== null && single !== undefined ? [single] : []
-        })()
-  )
+  const controlledMulti = props.multiple ? props.value : undefined
+  const controlledSingle = !props.multiple ? props.value : undefined
 
-  const enabledOptions = options.filter((option) => !disabled && !option.disabled)
+  const selectedSet = useMemo(() => {
+    if (isMultiple) return new Set<string>(controlledMulti ?? localMulti)
+    const single = controlledSingle !== undefined ? controlledSingle : localSingle
+    return new Set<string>(single !== null && single !== undefined ? [single] : [])
+  }, [isMultiple, controlledMulti, localMulti, controlledSingle, localSingle])
+
+  const enabledOptions = useMemo(
+    () => (disabled ? [] : options.filter((option) => !option.disabled)),
+    [options, disabled]
+  )
   const firstSelectedEnabled = enabledOptions.find((option) => selectedSet.has(option.value))
   const effectiveRoving =
     rovingValue && enabledOptions.some((option) => option.value === rovingValue)
       ? rovingValue
       : (firstSelectedEnabled?.value ?? enabledOptions[0]?.value ?? null)
 
-  const activeCount = options.reduce(
-    (sum, option) => (selectedSet.has(option.value) ? sum + 1 : sum),
-    0
+  const activeCount = useMemo(
+    () => options.reduce((sum, option) => (selectedSet.has(option.value) ? sum + 1 : sum), 0),
+    [options, selectedSet]
   )
   const showClear = Boolean(onClear) && activeCount > 0
   if (!showClear && !clearCanAnimate) setClearCanAnimate(true)
@@ -125,23 +130,28 @@ export function ChipGroup(props: ChipGroupProps) {
     if (!pending) return
     pendingFocusRef.current = null
 
+    const focusTarget = (target: HTMLButtonElement) => {
+      if (pending.viaPointer) fromPointer(target)
+      target.focus()
+    }
+
     if (pending.kind === 'chip') {
       const target = chipRefs.current.get(pending.value)
       if (target && !target.disabled) {
         setRovingValue(pending.value)
-        target.focus()
+        focusTarget(target)
         return
       }
     }
 
     if (pending.kind === 'clear') {
       if (clearRef.current && !clearRef.current.disabled) {
-        clearRef.current.focus()
+        focusTarget(clearRef.current)
         return
       }
     }
 
-    const enabled = options.filter((option) => !disabled && !option.disabled)
+    const enabled = disabled ? [] : options.filter((option) => !option.disabled)
     if (enabled.length > 0) {
       const idx =
         pending.kind === 'index'
@@ -149,14 +159,16 @@ export function ChipGroup(props: ChipGroupProps) {
           : 0
       const fallback = enabled[idx]
       setRovingValue(fallback.value)
-      chipRefs.current.get(fallback.value)?.focus()
+      const target = chipRefs.current.get(fallback.value)
+      if (target) focusTarget(target)
     } else if (clearRef.current && !clearRef.current.disabled) {
-      clearRef.current.focus()
+      focusTarget(clearRef.current)
     }
   }, [options, disabled, showClear])
 
   function toggleChip(option: ChipOption) {
     if (disabled || option.disabled) return
+    pendingFocusRef.current = null
     setRovingValue(option.value)
 
     if (props.multiple) {
@@ -168,7 +180,7 @@ export function ChipGroup(props: ChipGroupProps) {
       if (props.value === undefined) setLocalMulti(next)
       props.onValueChange?.(next)
       if (!exists) {
-        respond(chipRefs.current.get(option.value), 'glow')
+        respond(itemRefs.current.get(option.value) ?? chipRefs.current.get(option.value), 'glow')
       }
     } else {
       const current = props.value !== undefined ? props.value : localSingle
@@ -176,12 +188,12 @@ export function ChipGroup(props: ChipGroupProps) {
       if (props.value === undefined) setLocalSingle(next)
       props.onValueChange?.(next)
       if (next !== null) {
-        respond(chipRefs.current.get(option.value), 'glow')
+        respond(itemRefs.current.get(option.value) ?? chipRefs.current.get(option.value), 'glow')
       }
     }
   }
 
-  function handleRemove(option: ChipOption) {
+  function handleRemove(option: ChipOption, viaPointer: boolean) {
     if (disabled || option.disabled || !onRemove) return
     const enabledIndex = enabledOptions.findIndex((item) => item.value === option.value)
     const remainingEnabled = enabledOptions.filter((item) => item.value !== option.value)
@@ -189,8 +201,8 @@ export function ChipGroup(props: ChipGroupProps) {
       remainingEnabled[enabledIndex] ?? remainingEnabled[enabledIndex - 1] ?? null
 
     pendingFocusRef.current = nextFocusOption
-      ? { kind: 'chip', value: nextFocusOption.value }
-      : { kind: 'clear' }
+      ? { kind: 'chip', value: nextFocusOption.value, viaPointer }
+      : { kind: 'clear', viaPointer }
 
     if (props.multiple) {
       if (props.value === undefined && localMulti.includes(option.value)) {
@@ -207,11 +219,11 @@ export function ChipGroup(props: ChipGroupProps) {
     announce(`Removed ${option.label}.`)
   }
 
-  function handleClear() {
+  function handleClear(viaPointer: boolean) {
     if (disabled) return
     const firstEnabled = enabledOptions[0]
     if (firstEnabled) {
-      pendingFocusRef.current = { kind: 'chip', value: firstEnabled.value }
+      pendingFocusRef.current = { kind: 'chip', value: firstEnabled.value, viaPointer }
     }
 
     if (props.multiple) {
@@ -233,7 +245,7 @@ export function ChipGroup(props: ChipGroupProps) {
 
     if ((event.key === 'Backspace' || event.key === 'Delete') && isRemovable && onRemove) {
       event.preventDefault()
-      handleRemove(option)
+      handleRemove(option, false)
       return
     }
 
@@ -246,6 +258,7 @@ export function ChipGroup(props: ChipGroupProps) {
     if (currentIndex < 0) return
 
     event.preventDefault()
+    pendingFocusRef.current = null
     const rtl = event.currentTarget.matches(':dir(rtl)')
     const forward =
       event.key === 'ArrowDown' ||
@@ -283,6 +296,10 @@ export function ChipGroup(props: ChipGroupProps) {
         return (
           <span
             key={option.value}
+            ref={(node) => {
+              if (node) itemRefs.current.set(option.value, node)
+              else itemRefs.current.delete(option.value)
+            }}
             className="ir-chip-group-item"
             data-selected={selected || undefined}
             data-removable={isRemovable || undefined}
@@ -301,6 +318,7 @@ export function ChipGroup(props: ChipGroupProps) {
               aria-pressed={selected}
               tabIndex={isRoving ? 0 : -1}
               onFocus={() => {
+                pendingFocusRef.current = null
                 if (!itemDisabled) setRovingValue(option.value)
               }}
               onClick={() => toggleChip(option)}
@@ -324,7 +342,11 @@ export function ChipGroup(props: ChipGroupProps) {
                 disabled={itemDisabled}
                 tabIndex={isRoving ? 0 : -1}
                 aria-label={`Remove ${option.label}`}
-                onClick={() => handleRemove(option)}
+                onFocus={() => {
+                  pendingFocusRef.current = null
+                  if (!itemDisabled) setRovingValue(option.value)
+                }}
+                onClick={(event) => handleRemove(option, event.detail !== 0)}
                 onKeyDown={(event) => {
                   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
                     moveFocus(event, option, false)
@@ -347,7 +369,7 @@ export function ChipGroup(props: ChipGroupProps) {
           className="ir-chip-group-clear"
           disabled={disabled}
           data-animate={clearCanAnimate || undefined}
-          onClick={handleClear}
+          onClick={(event) => handleClear(event.detail !== 0)}
         >
           <span className="ir-contact">{clearLabel}</span>
         </button>

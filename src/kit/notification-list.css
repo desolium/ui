@@ -130,6 +130,15 @@
     opacity var(--iris-fast) var(--iris-ease);
 }
 
+.ir-notification-list-row:not([data-closing='true']) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 56px;
+}
+
+.ir-notification-list-row:is(:hover, :focus-within) {
+  content-visibility: visible;
+}
+
 .ir-notification-list-row[data-closing='true'] {
   grid-template-rows: 0fr;
   opacity: 0;

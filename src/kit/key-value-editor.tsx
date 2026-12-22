@@ -1,4 +1,6 @@
 import {
+  memo,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -73,15 +75,160 @@ function parseKeyValuePaste(raw: string): ParsedPair[] {
       if (k) pairs.push({ key: k, value: v })
       continue
     }
-    const colonIndex = stripped.indexOf(':')
-    if (colonIndex > 0) {
-      const k = stripped.slice(0, colonIndex).trim()
-      const v = unquote(stripped.slice(colonIndex + 1))
-      if (k && !/\s/.test(k)) pairs.push({ key: k, value: v })
+    const colonMatch = stripped.match(/^([^\s:]+):(?:\s+(.*)|\s*)$/)
+    if (colonMatch) {
+      const k = colonMatch[1]
+      const v = unquote(colonMatch[2] ?? '')
+      if (k) pairs.push({ key: k, value: v })
     }
   }
   return pairs
 }
+
+interface KeyValueRowProps {
+  row: KeyValueEntry
+  index: number
+  keyLabel: string
+  valueLabel: string
+  keyPlaceholder: string
+  valuePlaceholder: string
+  maskSecrets: boolean
+  toggleable: boolean
+  isRevealed: boolean
+  isDuplicate: boolean
+  dupNoteId: string
+  disabled?: boolean
+  readOnly?: boolean
+  onUpdate: (id: string, patch: Partial<KeyValueEntry>) => void
+  onRemove: (index: number) => void
+  onToggleReveal: (id: string, labelName: string) => void
+  onSmartPaste: (event: ClipboardEvent<HTMLInputElement>, rowIndex: number, sourceField: 'key' | 'value') => void
+}
+
+const KeyValueRow = memo(function KeyValueRow({
+  row,
+  index,
+  keyLabel,
+  valueLabel,
+  keyPlaceholder,
+  valuePlaceholder,
+  maskSecrets,
+  toggleable,
+  isRevealed,
+  isDuplicate,
+  dupNoteId,
+  disabled,
+  readOnly,
+  onUpdate,
+  onRemove,
+  onToggleReveal,
+  onSmartPaste,
+}: KeyValueRowProps) {
+  const rowEnabled = row.enabled !== false
+  const isSecret = row.secret === true || (maskSecrets && row.secret !== false)
+  const rowName = row.key.trim() || `row ${index + 1}`
+
+  return (
+    <div
+      data-row-id={row.id}
+      className="ir-key-value-editor-row"
+      data-inactive={!rowEnabled || undefined}
+      data-duplicate={isDuplicate || undefined}
+    >
+      {toggleable && (
+        <button
+          {...pressFeedback}
+          type="button"
+          role="checkbox"
+          aria-checked={rowEnabled}
+          aria-label={`Enable ${rowName}`}
+          className="ir-key-value-editor-toggle"
+          disabled={disabled || readOnly}
+          onClick={() => onUpdate(row.id, { enabled: !rowEnabled })}
+        >
+          <span className="ir-key-value-editor-check" data-checked={rowEnabled || undefined}>
+            <Check size={12} aria-hidden />
+          </span>
+        </button>
+      )}
+
+      <div
+        className="ir-key-value-editor-field ir-key-value-editor-key"
+        data-duplicate={isDuplicate || undefined}
+        data-disabled={disabled || undefined}
+      >
+        <input
+          type="text"
+          aria-label={`${keyLabel} ${index + 1}`}
+          aria-invalid={isDuplicate || undefined}
+          aria-describedby={isDuplicate ? dupNoteId : undefined}
+          placeholder={keyPlaceholder}
+          value={row.key}
+          disabled={disabled}
+          readOnly={readOnly}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => onUpdate(row.id, { key: event.currentTarget.value })}
+          onPaste={(event) => onSmartPaste(event, index, 'key')}
+        />
+        {isDuplicate && (
+          <span className="ir-key-value-editor-dup-icon" title="Duplicate key" aria-hidden>
+            <CircleAlert size={14} />
+          </span>
+        )}
+      </div>
+
+      <div
+        className="ir-key-value-editor-field ir-key-value-editor-value"
+        data-disabled={disabled || undefined}
+      >
+        <input
+          type={isSecret && !isRevealed ? 'password' : 'text'}
+          aria-label={`${valueLabel} for ${rowName}`}
+          placeholder={valuePlaceholder}
+          value={row.value}
+          disabled={disabled}
+          readOnly={readOnly}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => onUpdate(row.id, { value: event.currentTarget.value })}
+          onPaste={(event) => onSmartPaste(event, index, 'value')}
+        />
+        {isSecret && (
+          <button
+            {...pressFeedback}
+            type="button"
+            className="ir-key-value-editor-icon-btn"
+            aria-label={isRevealed ? `Mask ${rowName}` : `Reveal ${rowName}`}
+            aria-pressed={isRevealed}
+            disabled={disabled}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onToggleReveal(row.id, rowName)}
+          >
+            <span key={isRevealed ? 'hide' : 'show'} className="ir-contact ir-change">
+              {isRevealed ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {!readOnly && (
+        <button
+          {...pressFeedback}
+          type="button"
+          className="ir-key-value-editor-remove"
+          aria-label={`Remove ${rowName}`}
+          disabled={disabled}
+          onClick={() => onRemove(index)}
+        >
+          <span className="ir-contact">
+            <Trash2 size={14} aria-hidden />
+          </span>
+        </button>
+      )}
+    </div>
+  )
+})
 
 export function KeyValueEditor({
   label,
@@ -119,13 +266,42 @@ export function KeyValueEditor({
     | { kind: 'after-remove'; index: number }
     | null
   >(null)
+  const focusExpireTimerRef = useRef(0)
+  const lastStatusRef = useRef('')
   const prevErrorRef = useRef(error)
+
+  const rowsRef = useRef(rows)
+  const setRowsRef = useRef(setRows)
+  const revealedRef = useRef(revealed)
+  rowsRef.current = rows
+  setRowsRef.current = setRows
+  revealedRef.current = revealed
 
   const limit =
     maxRows !== undefined && Number.isFinite(maxRows) && maxRows >= 0
       ? Math.floor(maxRows)
       : Infinity
   const atMax = rows.length >= limit
+
+  const configRef = useRef({ disabled, readOnly, maskSecrets, toggleable, limit })
+  configRef.current = { disabled, readOnly, maskSecrets, toggleable, limit }
+
+  const announce = useCallback((message: string) => {
+    const next = message === lastStatusRef.current ? message + '\u200b' : message
+    lastStatusRef.current = next
+    setStatus(next)
+  }, [])
+
+  const scheduleFocus = useCallback((pending: { kind: 'key'; id: string } | { kind: 'after-remove'; index: number }) => {
+    pendingFocusRef.current = pending
+    window.clearTimeout(focusExpireTimerRef.current)
+    // Clear stale focus request if a controlled parent declines the row update.
+    focusExpireTimerRef.current = window.setTimeout(() => {
+      pendingFocusRef.current = null
+    }, 0)
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(focusExpireTimerRef.current), [])
 
   const duplicateKeys = useMemo(() => {
     const counts = new Map<string, number>()
@@ -151,9 +327,30 @@ export function KeyValueEditor({
   }, [error, disabled])
 
   useEffect(() => {
+    setRevealed((prev) => {
+      if (prev.size === 0) return prev
+      const ids = new Set(rows.map((entry) => entry.id))
+      let pruned = false
+      for (const id of prev) {
+        if (!ids.has(id)) {
+          pruned = true
+          break
+        }
+      }
+      if (!pruned) return prev
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (ids.has(id)) next.add(id)
+      }
+      return next
+    })
+  }, [rows])
+
+  useEffect(() => {
     const pending = pendingFocusRef.current
     if (!pending) return
     pendingFocusRef.current = null
+    window.clearTimeout(focusExpireTimerRef.current)
     if (pending.kind === 'key') {
       const target = listRef.current?.querySelector<HTMLInputElement>(
         `[data-row-id="${CSS.escape(pending.id)}"] .ir-key-value-editor-key input`
@@ -174,7 +371,7 @@ export function KeyValueEditor({
     addBtnRef.current?.focus()
   }, [rows])
 
-  function nextId(existing: readonly KeyValueEntry[]): string {
+  const nextId = useCallback((existing: readonly KeyValueEntry[]): string => {
     const used = new Set(existing.map((entry) => entry.id))
     let candidate = ''
     do {
@@ -182,130 +379,153 @@ export function KeyValueEditor({
       candidate = `kv-${idCounterRef.current}`
     } while (used.has(candidate))
     return candidate
-  }
+  }, [])
 
-  function updateRow(id: string, patch: Partial<KeyValueEntry>) {
-    if (disabled || readOnly) return
-    setRows(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
-  }
+  const updateRow = useCallback((id: string, patch: Partial<KeyValueEntry>) => {
+    const { disabled: isDisabled, readOnly: isReadOnly } = configRef.current
+    if (isDisabled || isReadOnly) return
+    setRowsRef.current(rowsRef.current.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  }, [])
 
-  function addRow() {
-    if (disabled || readOnly) return
-    if (atMax) {
+  const addRow = useCallback(() => {
+    const { disabled: isDisabled, readOnly: isReadOnly, maskSecrets: mask, toggleable: toggle, limit: max } =
+      configRef.current
+    if (isDisabled || isReadOnly) return
+    const currentRows = rowsRef.current
+    if (currentRows.length >= max) {
       respond(rootRef.current, 'refuse')
-      setStatus(`Maximum of ${limit} pairs reached.`)
+      announce(`Maximum of ${max} pairs reached.`)
       return
     }
-    const id = nextId(rows)
+    const id = nextId(currentRows)
     const entry: KeyValueEntry = {
       id,
       key: '',
       value: '',
-      ...(maskSecrets ? { secret: true } : {}),
-      ...(toggleable ? { enabled: true } : {}),
+      ...(mask ? { secret: true } : {}),
+      ...(toggle ? { enabled: true } : {}),
     }
-    pendingFocusRef.current = { kind: 'key', id }
-    setRows([...rows, entry])
-    setStatus('Added new pair.')
-  }
+    scheduleFocus({ kind: 'key', id })
+    setRowsRef.current([...currentRows, entry])
+    announce('Added new pair.')
+  }, [announce, nextId, scheduleFocus])
 
-  function removeRow(index: number) {
-    if (disabled || readOnly) return
-    const target = rows[index]
-    if (!target) return
-    pendingFocusRef.current = { kind: 'after-remove', index }
-    setRevealed((prev) => {
-      if (!prev.has(target.id)) return prev
-      const next = new Set(prev)
-      next.delete(target.id)
-      return next
-    })
-    setRows(rows.filter((_, i) => i !== index))
-    setStatus(`Removed ${target.key.trim() || 'pair'}.`)
-  }
+  const removeRow = useCallback(
+    (index: number) => {
+      const { disabled: isDisabled, readOnly: isReadOnly } = configRef.current
+      if (isDisabled || isReadOnly) return
+      const currentRows = rowsRef.current
+      const target = currentRows[index]
+      if (!target) return
+      scheduleFocus({ kind: 'after-remove', index })
+      setRevealed((prev) => {
+        if (!prev.has(target.id)) return prev
+        const next = new Set(prev)
+        next.delete(target.id)
+        return next
+      })
+      setRowsRef.current(currentRows.filter((_, i) => i !== index))
+      announce(`Removed ${target.key.trim() || 'pair'}.`)
+    },
+    [announce, scheduleFocus]
+  )
 
-  function toggleReveal(id: string, labelName: string) {
-    setRevealed((prev) => {
-      const next = new Set(prev)
-      const nowShown = !next.has(id)
-      if (nowShown) next.add(id)
-      else next.delete(id)
-      setStatus(nowShown ? `Revealed ${labelName}.` : `Masked ${labelName}.`)
-      return next
-    })
-  }
+  const toggleReveal = useCallback(
+    (id: string, labelName: string) => {
+      const nowShown = !revealedRef.current.has(id)
+      setRevealed((prev) => {
+        const next = new Set(prev)
+        if (nowShown) next.add(id)
+        else next.delete(id)
+        return next
+      })
+      announce(nowShown ? `Revealed ${labelName}.` : `Masked ${labelName}.`)
+    },
+    [announce]
+  )
 
-  function handleSmartPaste(
-    event: ClipboardEvent<HTMLInputElement>,
-    rowIndex: number,
-    sourceField: 'key' | 'value'
-  ) {
-    if (disabled || readOnly) return
-    const rawText = event.clipboardData.getData('text/plain')
-    if (!rawText) return
-    const hasNewline = /[\r\n]/.test(rawText)
-    const parsed = parseKeyValuePaste(rawText)
-    if (parsed.length === 0) return
+  const handleSmartPaste = useCallback(
+    (
+      event: ClipboardEvent<HTMLInputElement>,
+      rowIndex: number,
+      sourceField: 'key' | 'value'
+    ) => {
+      const { disabled: isDisabled, readOnly: isReadOnly, maskSecrets: mask, toggleable: toggle, limit: max } =
+        configRef.current
+      if (isDisabled || isReadOnly) return
+      const rawText = event.clipboardData.getData('text/plain')
+      if (!rawText) return
+      const hasNewline = /[\r\n]/.test(rawText)
+      const parsed = parseKeyValuePaste(rawText)
+      if (parsed.length === 0) return
 
-    // Intercept multi-line KEY=VALUE pastes from either field, or single-line KEY=VALUE pasted into a key field.
-    const shouldSplit = parsed.length > 1 || (sourceField === 'key' && (hasNewline || rawText.includes('=') || /^[^\s:]+:\s+/.test(rawText.trim())))
-    if (!shouldSplit) return
+      // Intercept multi-line KEY=VALUE pastes from either field, or single-line KEY=VALUE pasted into a key field.
+      const shouldSplit =
+        parsed.length > 1 ||
+        (sourceField === 'key' &&
+          (hasNewline || rawText.includes('=') || /^[^\s:]+:\s+/.test(rawText.trim())))
+      if (!shouldSplit) return
 
-    event.preventDefault()
-    const row = rows[rowIndex]
-    const replaceCurrent = Boolean(row && !row.key.trim() && !row.value)
-    const room = Number.isFinite(limit)
-      ? Math.max(0, limit - rows.length + (replaceCurrent ? 1 : 0))
-      : parsed.length
-    const accepted = parsed.slice(0, room)
-    const skipped = parsed.length - accepted.length
+      event.preventDefault()
+      const currentRows = rowsRef.current
+      const row = currentRows[rowIndex]
+      const replaceCurrent = Boolean(row && !row.key.trim() && !row.value)
+      const room = Number.isFinite(max)
+        ? Math.max(0, max - currentRows.length + (replaceCurrent ? 1 : 0))
+        : parsed.length
+      const accepted = parsed.slice(0, room)
+      const skipped = parsed.length - accepted.length
 
-    if (accepted.length === 0) {
-      respond(rootRef.current, 'refuse')
-      setStatus(`Maximum of ${limit} pairs reached.`)
-      return
-    }
-
-    const built: KeyValueEntry[] = []
-    const tracker = [...rows]
-    for (let i = 0; i < accepted.length; i++) {
-      const pair = accepted[i]
-      if (i === 0 && replaceCurrent && row) {
-        built.push({
-          ...row,
-          key: pair.key,
-          value: pair.value,
-        })
-      } else {
-        const id = nextId(tracker)
-        const nextEntry: KeyValueEntry = {
-          id,
-          key: pair.key,
-          value: pair.value,
-          ...(maskSecrets ? { secret: true } : {}),
-          ...(toggleable ? { enabled: true } : {}),
-        }
-        tracker.push(nextEntry)
-        built.push(nextEntry)
+      if (accepted.length === 0) {
+        respond(rootRef.current, 'refuse')
+        announce(`Maximum of ${max} pairs reached.`)
+        return
       }
-    }
 
-    const nextRows = [
-      ...rows.slice(0, replaceCurrent ? rowIndex : rowIndex + 1),
-      ...built,
-      ...rows.slice(rowIndex + 1),
-    ]
-    const lastInserted = built[built.length - 1]
-    if (lastInserted) pendingFocusRef.current = { kind: 'key', id: lastInserted.id }
-    setRows(nextRows)
-    if (skipped > 0) {
-      respond(rootRef.current, 'refuse')
-      setStatus(`Pasted ${accepted.length} ${accepted.length === 1 ? 'pair' : 'pairs'}; ${skipped} skipped at limit.`)
-    } else {
-      respond(listRef.current, 'glow')
-      setStatus(`Pasted ${accepted.length} ${accepted.length === 1 ? 'pair' : 'pairs'}.`)
-    }
-  }
+      const built: KeyValueEntry[] = []
+      const tracker = [...currentRows]
+      for (let i = 0; i < accepted.length; i++) {
+        const pair = accepted[i]
+        if (i === 0 && replaceCurrent && row) {
+          built.push({
+            ...row,
+            key: pair.key,
+            value: pair.value,
+          })
+        } else {
+          const id = nextId(tracker)
+          const nextEntry: KeyValueEntry = {
+            id,
+            key: pair.key,
+            value: pair.value,
+            ...(mask ? { secret: true } : {}),
+            ...(toggle ? { enabled: true } : {}),
+          }
+          tracker.push(nextEntry)
+          built.push(nextEntry)
+        }
+      }
+
+      const nextRows = [
+        ...currentRows.slice(0, replaceCurrent ? rowIndex : rowIndex + 1),
+        ...built,
+        ...currentRows.slice(rowIndex + 1),
+      ]
+      const lastInserted = built[built.length - 1]
+      if (lastInserted) scheduleFocus({ kind: 'key', id: lastInserted.id })
+      setRowsRef.current(nextRows)
+      if (skipped > 0) {
+        respond(rootRef.current, 'refuse')
+        announce(
+          `Pasted ${accepted.length} ${accepted.length === 1 ? 'pair' : 'pairs'}; ${skipped} skipped at limit.`
+        )
+      } else {
+        respond(listRef.current, 'glow')
+        announce(`Pasted ${accepted.length} ${accepted.length === 1 ? 'pair' : 'pairs'}.`)
+      }
+    },
+    [announce, nextId, scheduleFocus]
+  )
 
   const note = error || hint
   const isDuplicateRow = (row: KeyValueEntry) => {
@@ -361,115 +581,28 @@ export function KeyValueEditor({
           </div>
         ) : (
           <div className="ir-key-value-editor-rows">
-            {rows.map((row, index) => {
-              const rowEnabled = row.enabled !== false
-              const isSecret = row.secret === true || (maskSecrets && row.secret !== false)
-              const isRevealed = revealed.has(row.id)
-              const isDup = isDuplicateRow(row)
-              const rowName = row.key.trim() || `row ${index + 1}`
-
-              return (
-                <div
-                  key={row.id}
-                  data-row-id={row.id}
-                  className="ir-key-value-editor-row"
-                  data-inactive={!rowEnabled || undefined}
-                  data-duplicate={isDup || undefined}
-                >
-                  {toggleable && (
-                    <button
-                      {...pressFeedback}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={rowEnabled}
-                      aria-label={`Enable ${rowName}`}
-                      className="ir-key-value-editor-toggle"
-                      disabled={disabled || readOnly}
-                      onClick={() => updateRow(row.id, { enabled: !rowEnabled })}
-                    >
-                      <span className="ir-key-value-editor-check" data-checked={rowEnabled || undefined}>
-                        <Check size={12} aria-hidden />
-                      </span>
-                    </button>
-                  )}
-
-                  <div
-                    className="ir-key-value-editor-field ir-key-value-editor-key"
-                    data-duplicate={isDup || undefined}
-                    data-disabled={disabled || undefined}
-                  >
-                    <input
-                      type="text"
-                      aria-label={`${keyLabel} ${index + 1}`}
-                      aria-invalid={isDup || undefined}
-                      aria-describedby={isDup ? dupNoteId : undefined}
-                      placeholder={keyPlaceholder}
-                      value={row.key}
-                      disabled={disabled}
-                      readOnly={readOnly}
-                      autoComplete="off"
-                      spellCheck={false}
-                      onChange={(event) => updateRow(row.id, { key: event.currentTarget.value })}
-                      onPaste={(event) => handleSmartPaste(event, index, 'key')}
-                    />
-                    {isDup && (
-                      <span className="ir-key-value-editor-dup-icon" title="Duplicate key" aria-hidden>
-                        <CircleAlert size={14} />
-                      </span>
-                    )}
-                  </div>
-
-                  <div
-                    className="ir-key-value-editor-field ir-key-value-editor-value"
-                    data-disabled={disabled || undefined}
-                  >
-                    <input
-                      type={isSecret && !isRevealed ? 'password' : 'text'}
-                      aria-label={`${valueLabel} for ${rowName}`}
-                      placeholder={valuePlaceholder}
-                      value={row.value}
-                      disabled={disabled}
-                      readOnly={readOnly}
-                      autoComplete="off"
-                      spellCheck={false}
-                      onChange={(event) => updateRow(row.id, { value: event.currentTarget.value })}
-                      onPaste={(event) => handleSmartPaste(event, index, 'value')}
-                    />
-                    {isSecret && (
-                      <button
-                        {...pressFeedback}
-                        type="button"
-                        className="ir-key-value-editor-icon-btn"
-                        aria-label={isRevealed ? `Mask ${rowName}` : `Reveal ${rowName}`}
-                        aria-pressed={isRevealed}
-                        disabled={disabled}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => toggleReveal(row.id, rowName)}
-                      >
-                        <span key={isRevealed ? 'hide' : 'show'} className="ir-contact ir-change">
-                          {isRevealed ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-
-                  {!readOnly && (
-                    <button
-                      {...pressFeedback}
-                      type="button"
-                      className="ir-key-value-editor-remove"
-                      aria-label={`Remove ${rowName}`}
-                      disabled={disabled}
-                      onClick={() => removeRow(index)}
-                    >
-                      <span className="ir-contact">
-                        <Trash2 size={14} aria-hidden />
-                      </span>
-                    </button>
-                  )}
-                </div>
-              )
-            })}
+            {rows.map((row, index) => (
+              <KeyValueRow
+                key={row.id}
+                row={row}
+                index={index}
+                keyLabel={keyLabel}
+                valueLabel={valueLabel}
+                keyPlaceholder={keyPlaceholder}
+                valuePlaceholder={valuePlaceholder}
+                maskSecrets={maskSecrets}
+                toggleable={toggleable}
+                isRevealed={revealed.has(row.id)}
+                isDuplicate={isDuplicateRow(row)}
+                dupNoteId={dupNoteId}
+                disabled={disabled}
+                readOnly={readOnly}
+                onUpdate={updateRow}
+                onRemove={removeRow}
+                onToggleReveal={toggleReveal}
+                onSmartPaste={handleSmartPaste}
+              />
+            ))}
           </div>
         )}
 

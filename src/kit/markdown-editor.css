@@ -51,7 +51,7 @@
   border: 1px solid var(--iris-rim);
   border-radius: var(--iris-surface);
   background: var(--iris-layer);
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast), background-color var(--iris-fast);
+  transition: border-color var(--iris-fast), background-color var(--iris-fast);
 }
 
 .ir-markdown-editor:not([data-disabled]) .ir-markdown-editor-frame[data-limit] {

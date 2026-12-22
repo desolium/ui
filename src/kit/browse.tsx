@@ -1,4 +1,14 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import { flushSync } from 'react-dom'
 import * as Tools from 'radix-ui/toolbar'
 import ChevronLeft from 'lucide-react/icons/chevron-left'
@@ -10,6 +20,8 @@ import File from 'lucide-react/icons/file'
 import { ActionKey, clamp, holdSelection, useValue, type ValueProps } from './shared'
 import { pressFeedback } from './press'
 import type { Action } from './overlays'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 function reducedMotion(el: HTMLElement | null) {
   return (
@@ -139,23 +151,51 @@ export interface TreeViewProps extends ValueProps<string> {
 export function TreeView({ label, items, defaultExpanded = [], ...props }: TreeViewProps) {
   const [expanded, expand] = useState(() => new Set(defaultExpanded))
   const [selected, set] = useValue(props, '')
-  const [focus, mark] = useState(selected)
   const root = useRef<HTMLDivElement>(null)
-  const rows: { node: TreeNode; depth: number; parent?: string; pos: number; size: number }[] = []
-  function visit(nodes: readonly TreeNode[], depth = 1, parent?: string) {
-    nodes.forEach((node, i) => {
-      rows.push({ node, depth, parent, pos: i + 1, size: nodes.length })
-      if (node.children?.length && expanded.has(node.id)) visit(node.children, depth + 1, node.id)
-    })
-  }
-  visit(items)
-  if (!rows.length) return null
-  const focusedIndex = rows.findIndex((r) => r.node.id === focus)
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const focusedIdRef = useRef(selected)
+  const tabStopRef = useRef(0)
+
+  const rows = useMemo(() => {
+    const flat: { node: TreeNode; depth: number; parent?: string; pos: number; size: number }[] = []
+    function visit(nodes: readonly TreeNode[], depth = 1, parent?: string) {
+      nodes.forEach((node, i) => {
+        flat.push({ node, depth, parent, pos: i + 1, size: nodes.length })
+        if (node.children?.length && expanded.has(node.id)) visit(node.children, depth + 1, node.id)
+      })
+    }
+    visit(items)
+    return flat
+  }, [items, expanded])
+
+  const focusedIndex = rows.findIndex((r) => r.node.id === focusedIdRef.current)
   const selectedIndex = focusedIndex < 0 ? rows.findIndex((r) => r.node.id === selected) : focusedIndex
   const tab = Math.max(0, selectedIndex)
+
+  useBeforePaint(() => {
+    itemRefs.current.length = rows.length
+    tabStopRef.current = tab
+    if (rows[tab]) focusedIdRef.current = rows[tab].node.id
+  }, [rows, tab])
+
+  if (!rows.length) return null
+
+  function setTabStop(index: number, id: string) {
+    focusedIdRef.current = id
+    const prev = tabStopRef.current
+    if (prev !== index) {
+      const prevEl = itemRefs.current[prev]
+      if (prevEl) prevEl.tabIndex = -1
+      const nextEl = itemRefs.current[index]
+      if (nextEl) nextEl.tabIndex = 0
+      tabStopRef.current = index
+    }
+  }
+
   function jump(index: number) {
     if (index < 0 || index >= rows.length) return
-    root.current?.querySelectorAll<HTMLButtonElement>('[role=treeitem]')[index]?.focus()
+    setTabStop(index, rows[index].node.id)
+    itemRefs.current[index]?.focus()
   }
   function toggleId(id: string) {
     expand((prev) => {
@@ -186,6 +226,9 @@ export function TreeView({ label, items, defaultExpanded = [], ...props }: TreeV
         return (
           <button
             key={node.id}
+            ref={(el) => {
+              itemRefs.current[i] = el
+            }}
             type="button"
             role="treeitem"
             {...pressFeedback}
@@ -196,7 +239,7 @@ export function TreeView({ label, items, defaultExpanded = [], ...props }: TreeV
             aria-expanded={branch ? open : undefined}
             aria-selected={selected === node.id}
             style={{ '--ir-indent': (depth - 1) * 16 + (branch ? 0 : 19) + 'px' } as CSSProperties}
-            onFocus={() => mark(node.id)}
+            onFocus={() => setTabStop(i, node.id)}
             onClick={(e) => {
               e.currentTarget.focus()
               activate()
@@ -272,7 +315,7 @@ export function Toolbar({ label, items }: ToolbarProps) {
     const next = readParentDir(root.current)
     setDir((prev) => (prev === next ? prev : next))
   }
-  useEffect(syncDir, [])
+  useBeforePaint(syncDir, [])
   if (!items.length) return null
   return (
     <Tools.Root
@@ -283,9 +326,26 @@ export function Toolbar({ label, items }: ToolbarProps) {
       aria-label={label}
       onFocusCapture={syncDir}
       onPointerDownCapture={syncDir}
-      onKeyDownCapture={() => {
-        const next = readParentDir(root.current)
-        if (next !== dir) flushSync(() => setDir(next))
+      onKeyDownCapture={(e) => {
+        const nextDir = readParentDir(root.current)
+        if (nextDir !== dir) flushSync(() => setDir(nextDir))
+        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+        const bar = root.current
+        if (!bar) return
+        const enabled = Array.from(bar.querySelectorAll<HTMLButtonElement>('button:enabled'))
+        const index = enabled.indexOf(e.target as HTMLButtonElement)
+        if (index < 0 || enabled.length < 2) return
+        e.preventDefault()
+        e.stopPropagation()
+        const step = (e.key === 'ArrowRight') !== (nextDir === 'rtl') ? 1 : -1
+        const target =
+          e.key === 'Home'
+            ? enabled[0]
+            : e.key === 'End'
+              ? enabled[enabled.length - 1]
+              : enabled[(index + step + enabled.length) % enabled.length]
+        target.focus()
       }}
     >
       {items.map((item, i) => (
@@ -317,13 +377,30 @@ export function Carousel({ items, label, loop = true, ...props }: CarouselProps)
   const [value, set] = useValue(props, 0)
   const n = items.length
   const at = Number.isFinite(value) ? clamp(Math.round(value), 0, Math.max(0, n - 1)) : 0
-  const drag = useRef<{ id: number; startX: number; active: boolean } | null>(null)
+  const [slideState, setSlideState] = useState({ at, enter: false })
+  if (slideState.at !== at) {
+    setSlideState({ at, enter: true })
+  }
+  const drag = useRef<{
+    id: number
+    startX: number
+    active: boolean
+    rtl: boolean
+    reduced: boolean
+  } | null>(null)
+  const dragRaf = useRef(0)
+  const pendingDrag = useRef<number | null>(null)
   const slideRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const prevRef = useRef<HTMLButtonElement>(null)
   const nextRef = useRef<HTMLButtonElement>(null)
 
   function clearDrag() {
+    if (dragRaf.current) {
+      window.cancelAnimationFrame(dragRaf.current)
+      dragRaf.current = 0
+    }
+    pendingDrag.current = null
     drag.current = null
     if (slideRef.current) delete slideRef.current.dataset.dragging
     trackRef.current?.style.removeProperty('--ir-drag')
@@ -332,6 +409,8 @@ export function Carousel({ items, label, loop = true, ...props }: CarouselProps)
   useEffect(() => {
     if (n < 2) clearDrag()
   }, [n])
+
+  useEffect(() => () => clearDrag(), [])
 
   if (!n) return null
 
@@ -360,13 +439,20 @@ export function Carousel({ items, label, loop = true, ...props }: CarouselProps)
     ) {
       return
     }
+    if (trackRef.current) delete trackRef.current.dataset.enter
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
       // Synthetic or already-ended pointers cannot be captured.
     }
     holdSelection(e.currentTarget)
-    drag.current = { id: e.pointerId, startX: e.clientX, active: false }
+    drag.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      active: false,
+      rtl: e.currentTarget.matches(':dir(rtl)'),
+      reduced: reducedMotion(e.currentTarget),
+    }
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
@@ -377,19 +463,25 @@ export function Carousel({ items, label, loop = true, ...props }: CarouselProps)
       state.active = true
       e.currentTarget.dataset.dragging = 'true'
     }
-    if (!state.active || reducedMotion(e.currentTarget)) return
-    const rtl = e.currentTarget.matches(':dir(rtl)')
-    const forward = (dx < 0) !== rtl
+    if (!state.active || state.reduced) return
+    const forward = (dx < 0) !== state.rtl
     const blocked = !loop && ((forward && at === n - 1) || (!forward && at === 0))
-    const visual = blocked ? dx * 0.25 : dx
-    trackRef.current?.style.setProperty('--ir-drag', `${Math.round(visual)}px`)
+    pendingDrag.current = Math.round(blocked ? dx * 0.25 : dx)
+    if (!dragRaf.current) {
+      dragRaf.current = window.requestAnimationFrame(() => {
+        dragRaf.current = 0
+        if (pendingDrag.current !== null && drag.current?.active) {
+          trackRef.current?.style.setProperty('--ir-drag', `${pendingDrag.current}px`)
+        }
+      })
+    }
   }
 
   function onPointerUp(e: PointerEvent<HTMLDivElement>) {
     const state = drag.current
     if (!state || e.pointerId !== state.id) return
     const dx = e.clientX - state.startX
-    const rtl = e.currentTarget.matches(':dir(rtl)')
+    const rtl = state.rtl
     clearDrag()
     if (Math.abs(dx) > 36) advance((dx < 0) !== rtl ? 1 : -1)
   }
@@ -430,6 +522,10 @@ export function Carousel({ items, label, loop = true, ...props }: CarouselProps)
         <div
           key={at}
           ref={trackRef}
+          data-enter={slideState.enter || undefined}
+          onAnimationEnd={(e) => {
+            if (e.currentTarget === e.target) delete e.currentTarget.dataset.enter
+          }}
           role="group"
           aria-roledescription="slide"
           aria-label={`${at + 1} of ${n}: ${items[at].label}`}

@@ -47,7 +47,7 @@ The meter is a non-interactive readout, so it does not enter the tab order. The 
 
 ## Motion
 
-The bar never animates on first render and stays still at rest. Subsequent changes to `value`, `segments` or `max` transition segment widths smoothly over 200 ms, and status label changes resolve gently over 120 ms. Reduced motion snaps width and status updates in a single frame.
+The bar never animates on first render and stays still at rest. Subsequent changes to `value`, `segments` or `max` transition segment widths smoothly over 150 ms, and status label changes resolve gently over 120 ms. Reduced motion snaps width and status updates in a single frame.
 
 ## Related
 

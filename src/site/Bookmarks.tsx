@@ -1,11 +1,16 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, memo, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import Bookmark from 'lucide-react/icons/bookmark'
 import { components, type Entry } from '../catalog'
 import { pressFeedback } from '../kit/press'
 import { saved, save } from './preferences'
 
-const SavedContext = createContext<{ savedIds: string[]; toggle: (slug: Entry['slug']) => void }>({
+const SavedContext = createContext<{
+  savedIds: string[]
+  savedSet: ReadonlySet<string>
+  toggle: (slug: Entry['slug']) => void
+}>({
   savedIds: [],
+  savedSet: new Set(),
   toggle: () => {},
 })
 export const useSaved = () => useContext(SavedContext)
@@ -14,16 +19,20 @@ export function Bookmarks({ children }: { children: ReactNode }) {
     const ids = saved('bookmarks')?.split(',')
     return components.map((c) => c.slug).filter((id) => ids?.includes(id))
   })
-  function toggle(slug: Entry['slug']) {
-    const next = savedIds.includes(slug) ? savedIds.filter((id) => id !== slug) : [...savedIds, slug]
-    update(next)
-    save('bookmarks', next.join(','))
-  }
-  return <SavedContext.Provider value={{ savedIds, toggle }}>{children}</SavedContext.Provider>
+  const savedSet = useMemo(() => new Set<string>(savedIds), [savedIds])
+  const toggle = useCallback((slug: Entry['slug']) => {
+    update((prev) => {
+      const next = prev.includes(slug) ? prev.filter((id) => id !== slug) : [...prev, slug]
+      save('bookmarks', next.join(','))
+      return next
+    })
+  }, [])
+  const value = useMemo(() => ({ savedIds, savedSet, toggle }), [savedIds, savedSet, toggle])
+  return <SavedContext.Provider value={value}>{children}</SavedContext.Provider>
 }
-export function BookmarkButton({ entry }: { entry: Entry }) {
-  const { savedIds, toggle } = useSaved()
-  const selected = savedIds.includes(entry.slug)
+export const BookmarkButton = memo(function BookmarkButton({ entry }: { entry: Entry }) {
+  const { savedSet, toggle } = useSaved()
+  const selected = savedSet.has(entry.slug)
   const label = (selected ? 'Remove saved ' : 'Save ') + entry.name
   return (
     <button
@@ -37,4 +46,4 @@ export function BookmarkButton({ entry }: { entry: Entry }) {
       <Bookmark key={String(selected)} size={15} fill={selected ? 'currentColor' : 'none'} />
     </button>
   )
-}
+})

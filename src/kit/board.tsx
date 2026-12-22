@@ -80,6 +80,30 @@ interface PendingPointer {
   active: boolean
   lastX: number
   lastY: number
+  dirty: boolean
+}
+
+interface CachedColumnGeometry {
+  id: string
+  left: number
+  right: number
+  listEl: HTMLOListElement | null
+  listTop: number
+  listBottom: number
+  listHeight: number
+  canScrollY: boolean
+  maxScrollY: number
+  items: { id: string; midY: number }[]
+}
+
+interface BoardGeometry {
+  trackLeft: number
+  trackRight: number
+  trackWidth: number
+  canScrollX: boolean
+  maxScrollX: number
+  cacheScrollLeft: number
+  columns: CachedColumnGeometry[]
 }
 
 const MOUSE_THRESHOLD = 4
@@ -178,6 +202,7 @@ export function Board({
   const lastAnnouncementRef = useRef('')
   const rafRef = useRef<number | null>(null)
   const lastFrameRef = useRef<number>(0)
+  const geometryRef = useRef<BoardGeometry | null>(null)
   const cleanupRef = useRef<(() => void) | null>(null)
 
   pointerDragRef.current = pointerDrag
@@ -225,22 +250,83 @@ export function Board({
     '|' +
     (pointerDrag ? pointerDrag.card.id + '@' + pointerDrag.slot.column + ':' + pointerDrag.slot.index : '')
 
+  function measureBoardGeometry(draggingId: string): BoardGeometry | null {
+    const cols = columnsRef.current
+    if (cols.length === 0) return null
+    const track = trackRef.current
+    const trackRect = track?.getBoundingClientRect()
+    const cacheScrollLeft = track?.scrollLeft ?? 0
+    const maxScrollX = track ? Math.max(0, track.scrollWidth - track.clientWidth) : 0
+    const cachedCols: CachedColumnGeometry[] = []
+
+    for (const col of cols) {
+      const colEl = colRefs.current.get(col.id)
+      if (!colEl) continue
+      const colRect = colEl.getBoundingClientRect()
+      const listEl = listRefs.current.get(col.id) ?? null
+      const listRect = listEl?.getBoundingClientRect()
+      const maxScrollY = listEl ? Math.max(0, listEl.scrollHeight - listEl.clientHeight) : 0
+      const others = cardsInColumn(cardsRef.current, col.id).filter((c) => c.id !== draggingId)
+      const items: { id: string; midY: number }[] = []
+      if (listEl) {
+        for (const other of others) {
+          const itemEl = itemRefs.current.get(other.id)
+          if (!itemEl) continue
+          // offsetTop ignores FLIP transform animations so hit-testing never oscillates mid-flight.
+          items.push({ id: other.id, midY: itemEl.offsetTop + itemEl.offsetHeight / 2 })
+        }
+      }
+      cachedCols.push({
+        id: col.id,
+        left: colRect.left,
+        right: colRect.right,
+        listEl,
+        listTop: listRect?.top ?? 0,
+        listBottom: listRect?.bottom ?? 0,
+        listHeight: listRect?.height ?? 0,
+        canScrollY: maxScrollY > 0.5,
+        maxScrollY,
+        items,
+      })
+    }
+
+    const geometry: BoardGeometry = {
+      trackLeft: trackRect?.left ?? 0,
+      trackRight: trackRect?.right ?? 0,
+      trackWidth: trackRect?.width ?? 0,
+      canScrollX: maxScrollX > 0.5,
+      maxScrollX,
+      cacheScrollLeft,
+      columns: cachedCols,
+    }
+    geometryRef.current = geometry
+    return geometry
+  }
+
   useBeforePaint(() => {
     const prev = prevRectsRef.current
     prevRectsRef.current = null
     if (prev && !prefersReducedMotion(rootRef.current)) {
-      for (const [id, el] of itemRefs.current) {
-        const before = prev.get(id)
-        if (!before) continue
+      // Cancel in-flight transforms first so every item reads its true layout destination.
+      for (const id of prev.keys()) {
         const existing = animationsRef.current.get(id)
-        const after = el.getBoundingClientRect()
-        const dx = before.left - after.left
-        const dy = before.top - after.top
         if (existing) {
           existing.cancel()
           animationsRef.current.delete(id)
         }
+      }
+      // Batch layout reads before starting animations to avoid write/read thrashing.
+      const moves: { id: string; el: HTMLLIElement; dx: number; dy: number }[] = []
+      for (const [id, el] of itemRefs.current) {
+        const before = prev.get(id)
+        if (!before) continue
+        const after = el.getBoundingClientRect()
+        const dx = before.left - after.left
+        const dy = before.top - after.top
         if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
+        moves.push({ id, el, dx, dy })
+      }
+      for (const { id, el, dx, dy } of moves) {
         const anim = el.animate(
           [
             { transform: `translate3d(${dx}px, ${dy}px, 0)` },
@@ -256,6 +342,10 @@ export function Board({
           if (animationsRef.current.get(id) === anim) animationsRef.current.delete(id)
         }
       }
+    }
+    // Refresh cached item midpoints after a slot move commits so pointermove stays layout-free.
+    if (pointerDragRef.current) {
+      measureBoardGeometry(pointerDragRef.current.card.id)
     }
   }, [layoutSignature])
 
@@ -331,44 +421,41 @@ export function Board({
   }, [])
 
   function computeHitSlot(clientX: number, clientY: number, draggingId: string): DropSlot | null {
-    const cols = columnsRef.current
-    if (cols.length === 0) return null
+    const geo = geometryRef.current ?? measureBoardGeometry(draggingId)
+    if (!geo || geo.columns.length === 0) return null
 
-    let targetCol = cols[0].id
+    const scrollDx = (trackRef.current?.scrollLeft ?? geo.cacheScrollLeft) - geo.cacheScrollLeft
+    let targetCol = geo.columns[0]
     let bestDist = Infinity
-    for (const col of cols) {
-      const el = colRefs.current.get(col.id)
-      if (!el) continue
-      const rect = el.getBoundingClientRect()
-      if (clientX >= rect.left && clientX <= rect.right) {
-        targetCol = col.id
+    for (const col of geo.columns) {
+      const left = col.left - scrollDx
+      const right = col.right - scrollDx
+      if (clientX >= left && clientX <= right) {
+        targetCol = col
         bestDist = 0
         break
       }
-      const dist = clientX < rect.left ? rect.left - clientX : clientX - rect.right
+      const dist = clientX < left ? left - clientX : clientX - right
       if (dist < bestDist) {
         bestDist = dist
-        targetCol = col.id
+        targetCol = col
       }
     }
 
-    const listEl = listRefs.current.get(targetCol)
-    const others = cardsInColumn(cardsRef.current, targetCol).filter((c) => c.id !== draggingId)
-    if (!listEl || others.length === 0) return { column: targetCol, index: 0 }
+    if (!targetCol.listEl || targetCol.items.length === 0) {
+      return { column: targetCol.id, index: 0 }
+    }
 
-    const listRect = listEl.getBoundingClientRect()
-    let index = others.length
-    for (let i = 0; i < others.length; i++) {
-      const itemEl = itemRefs.current.get(others[i].id)
-      if (!itemEl) continue
-      // offsetTop ignores FLIP transform animations so hit-testing never oscillates mid-flight.
-      const centerY = listRect.top - listEl.scrollTop + itemEl.offsetTop + itemEl.offsetHeight / 2
+    const scrollTop = targetCol.listEl.scrollTop
+    let index = targetCol.items.length
+    for (let i = 0; i < targetCol.items.length; i++) {
+      const centerY = targetCol.listTop - scrollTop + targetCol.items[i].midY
       if (clientY < centerY) {
         index = i
         break
       }
     }
-    return { column: targetCol, index }
+    return { column: targetCol.id, index }
   }
 
   function updatePointerSlot(clientX: number, clientY: number) {
@@ -381,65 +468,87 @@ export function Board({
     setPointerDrag((prev) => (prev ? { ...prev, slot: next } : null))
   }
 
-  function stopAutoScroll() {
+  function stopDragFrame() {
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current)
       rafRef.current = null
     }
+    lastFrameRef.current = 0
   }
 
-  function startAutoScroll() {
-    stopAutoScroll()
-    lastFrameRef.current = performance.now()
-    function tick(now: number) {
-      const pending = pendingRef.current
-      const active = pointerDragRef.current
-      if (!pending || !pending.active || !active) {
-        rafRef.current = null
-        return
-      }
-      const dt = Math.min(0.05, Math.max(0, (now - lastFrameRef.current) / 1000))
-      lastFrameRef.current = now
+  function scheduleDragFrame() {
+    if (rafRef.current !== null) return
+    rafRef.current = window.requestAnimationFrame(dragTick)
+  }
 
-      let scrolled = false
+  function dragTick(now: number) {
+    rafRef.current = null
+    const pending = pendingRef.current
+    const active = pointerDragRef.current
+    if (!pending || !pending.active || !active) {
+      lastFrameRef.current = 0
+      return
+    }
+
+    const dt = lastFrameRef.current > 0 ? Math.min(0.05, Math.max(0, (now - lastFrameRef.current) / 1000)) : 1 / 60
+    lastFrameRef.current = now
+
+    if (ghostRef.current) {
+      ghostRef.current.style.transform = `translate3d(${pending.lastX - pending.grabX}px, ${pending.lastY - pending.grabY}px, 0)`
+    }
+
+    const geo = geometryRef.current ?? measureBoardGeometry(active.card.id)
+    let keepScrolling = false
+    if (geo) {
       const track = trackRef.current
-      if (track && track.scrollWidth > track.clientWidth) {
-        const rect = track.getBoundingClientRect()
-        const zone = Math.min(EDGE_ZONE_X, rect.width * 0.24)
+      if (track && geo.canScrollX) {
+        const zone = Math.min(EDGE_ZONE_X, geo.trackWidth * 0.24)
         let ratio = 0
-        if (pending.lastX < rect.left + zone) {
-          ratio = -Math.min(1, (rect.left + zone - pending.lastX) / zone)
-        } else if (pending.lastX > rect.right - zone) {
-          ratio = Math.min(1, (pending.lastX - (rect.right - zone)) / zone)
+        if (pending.lastX < geo.trackLeft + zone) {
+          ratio = -Math.min(1, (geo.trackLeft + zone - pending.lastX) / zone)
+        } else if (pending.lastX > geo.trackRight - zone) {
+          ratio = Math.min(1, (pending.lastX - (geo.trackRight - zone)) / zone)
         }
         if (ratio !== 0) {
           const prev = track.scrollLeft
           track.scrollLeft += Math.sign(ratio) * ratio * ratio * MAX_SCROLL_PX_PER_SEC * dt
-          if (track.scrollLeft !== prev) scrolled = true
+          if (track.scrollLeft !== prev) {
+            keepScrolling = true
+            pending.dirty = true
+          }
         }
       }
 
-      const listEl = listRefs.current.get(active.slot.column)
-      if (listEl && listEl.scrollHeight > listEl.clientHeight) {
-        const rect = listEl.getBoundingClientRect()
-        const zone = Math.min(EDGE_ZONE_Y, rect.height * 0.24)
+      const activeCol = geo.columns.find((col) => col.id === active.slot.column)
+      if (activeCol?.listEl && activeCol.canScrollY) {
+        const zone = Math.min(EDGE_ZONE_Y, activeCol.listHeight * 0.24)
         let ratio = 0
-        if (pending.lastY < rect.top + zone) {
-          ratio = -Math.min(1, (rect.top + zone - pending.lastY) / zone)
-        } else if (pending.lastY > rect.bottom - zone) {
-          ratio = Math.min(1, (pending.lastY - (rect.bottom - zone)) / zone)
+        if (pending.lastY < activeCol.listTop + zone) {
+          ratio = -Math.min(1, (activeCol.listTop + zone - pending.lastY) / zone)
+        } else if (pending.lastY > activeCol.listBottom - zone) {
+          ratio = Math.min(1, (pending.lastY - (activeCol.listBottom - zone)) / zone)
         }
         if (ratio !== 0) {
-          const prev = listEl.scrollTop
-          listEl.scrollTop += Math.sign(ratio) * ratio * ratio * MAX_SCROLL_PX_PER_SEC * dt
-          if (listEl.scrollTop !== prev) scrolled = true
+          const prev = activeCol.listEl.scrollTop
+          activeCol.listEl.scrollTop += Math.sign(ratio) * ratio * ratio * MAX_SCROLL_PX_PER_SEC * dt
+          if (activeCol.listEl.scrollTop !== prev) {
+            keepScrolling = true
+            pending.dirty = true
+          }
         }
       }
-
-      if (scrolled) updatePointerSlot(pending.lastX, pending.lastY)
-      rafRef.current = window.requestAnimationFrame(tick)
     }
-    rafRef.current = window.requestAnimationFrame(tick)
+
+    if (pending.dirty) {
+      pending.dirty = false
+      updatePointerSlot(pending.lastX, pending.lastY)
+    }
+
+    if (keepScrolling) {
+      rafRef.current = window.requestAnimationFrame(dragTick)
+    } else {
+      lastFrameRef.current = 0
+    }
   }
 
   function startPointerTracking(
@@ -470,6 +579,7 @@ export function Board({
       active: false,
       lastX: e.clientX,
       lastY: e.clientY,
+      dirty: false,
     }
     pendingRef.current = pending
     holdSelection(e.currentTarget)
@@ -482,7 +592,8 @@ export function Board({
         window.clearTimeout(pending.timer)
         pending.timer = null
       }
-      stopAutoScroll()
+      stopDragFrame()
+      geometryRef.current = null
       controller.abort()
       const root = rootRef.current
       if (root && root.hasPointerCapture(pending.pointerId)) {
@@ -513,6 +624,7 @@ export function Board({
           // Pointer may have ended before capture.
         }
       }
+      measureBoardGeometry(pending.card.id)
       const theme = root?.closest('[data-theme]')?.getAttribute('data-theme') ?? undefined
       const motion = root?.closest('[data-motion]')?.getAttribute('data-motion') ?? undefined
       const nextDrag: PointerDragState = {
@@ -528,7 +640,8 @@ export function Board({
       }
       pointerDragRef.current = nextDrag
       setPointerDrag(nextDrag)
-      startAutoScroll()
+      pending.dirty = true
+      scheduleDragFrame()
     }
 
     function cancelDrag(announceReturn: boolean) {
@@ -548,7 +661,12 @@ export function Board({
     }
 
     function finishDrag() {
-      const active = pointerDragRef.current
+      let active = pointerDragRef.current
+      if (active && pending.dirty) {
+        pending.dirty = false
+        const finalSlot = computeHitSlot(pending.lastX, pending.lastY, active.card.id)
+        if (finalSlot) active = { ...active, slot: finalSlot }
+      }
       teardown()
       if (!active) return
       const next = moveCardToSlot(
@@ -594,11 +712,10 @@ export function Board({
           }
           if (dist < MOUSE_THRESHOLD) return
           activate()
+          return
         }
-        if (ghostRef.current) {
-          ghostRef.current.style.transform = `translate3d(${ev.clientX - pending.grabX}px, ${ev.clientY - pending.grabY}px, 0)`
-        }
-        updatePointerSlot(ev.clientX, ev.clientY)
+        pending.dirty = true
+        scheduleDragFrame()
       },
       { signal }
     )

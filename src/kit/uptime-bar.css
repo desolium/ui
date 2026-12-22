@@ -46,6 +46,7 @@
 
 .ir-uptime-bar-track {
   display: grid;
+  contain: layout style;
   gap: 2px;
   align-items: end;
   height: 32px;

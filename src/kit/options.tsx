@@ -11,6 +11,20 @@ import { pressFeedback } from './press'
 import { useChoice } from './choice'
 import { respond } from './respond'
 
+let reducedQuery: MediaQueryList | null | undefined
+
+function isReducedMotion(element: Element | null) {
+  if (typeof window === 'undefined') return true
+  if (element?.closest('[data-motion=reduced]')) return true
+  if (reducedQuery === undefined) {
+    reducedQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null
+  }
+  return reducedQuery?.matches ?? false
+}
+
 function moveRadio(event: KeyboardEvent<HTMLDivElement>, upIncreases = false) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -204,11 +218,13 @@ export function NumberStepper({
   }
 
   function clearLimit() {
-    window.clearTimeout(limitTimerRef.current)
-    limitTimerRef.current = 0
+    if (limitTimerRef.current) {
+      window.clearTimeout(limitTimerRef.current)
+      limitTimerRef.current = 0
+    }
     wallRef.current = null
-    setLimit(null)
-    setNotice('')
+    setLimit((prev) => (prev === null ? prev : null))
+    setNotice((prev) => (prev === '' ? prev : ''))
   }
 
   function hitLimit(side: 'min' | 'max') {
@@ -231,9 +247,9 @@ export function NumberStepper({
   useEffect(() => {
     if (disabled) {
       edit(null)
-      clearLimit()
+      if (wallRef.current !== null || limit !== null || notice !== '') clearLimit()
     } else if (current > minStep && current < maxStep) {
-      clearLimit()
+      if (wallRef.current !== null || limit !== null || notice !== '') clearLimit()
     }
   }, [disabled, current, minStep, maxStep])
 
@@ -415,15 +431,9 @@ export function Rating({ label, max = 5, disabled, name, ...props }: RatingProps
 
   function ripple(targetScore: number) {
     stopRipple()
-    if (
-      targetScore <= 0 ||
-      typeof window === 'undefined' ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      rootRef.current?.closest('[data-motion=reduced]')
-    )
-      return
+    if (targetScore <= 0 || isReducedMotion(rootRef.current)) return
     for (let i = 0; i < targetScore; i++) {
-      const delay = i * 32
+      const delay = i * 24
       if (delay === 0) {
         respond(starRefs.current[i], 'pop')
       } else {

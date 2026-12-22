@@ -7,12 +7,10 @@
   border-radius: var(--iris-surface);
   background: var(--iris-layer);
   overflow: hidden;
-  transition:
-    border-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease);
+  transition: border-color var(--iris-fast) var(--iris-ease);
 }
 
-.ir-file-tree:has([role='treeitem']:focus-visible) {
+.ir-file-tree:has([role='treeitem']:not([data-ir-pointer]):focus-visible) {
   border-color: var(--iris-focus-edge);
   box-shadow: var(--iris-focus-halo);
 }
@@ -58,9 +56,7 @@
   border-radius: var(--iris-control);
   background: var(--iris-panel);
   color: var(--iris-muted);
-  transition:
-    border-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease);
+  transition: border-color var(--iris-fast) var(--iris-ease);
 }
 
 .ir-file-tree-filter:not([data-disabled]):hover {
@@ -123,7 +119,7 @@
   gap: 6px;
   min-width: 0;
   height: 32px;
-  padding-inline-start: calc(8px + var(--ir-depth, 0) * 16px);
+  padding-inline-start: min(calc(8px + var(--ir-depth, 0) * 16px), 65%);
   padding-inline-end: 8px;
   border-radius: var(--iris-small);
   font: 460 13px/18px var(--iris-font);
@@ -135,8 +131,7 @@
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--iris-fast) var(--iris-ease),
-    color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease);
+    color var(--iris-fast) var(--iris-ease);
 }
 
 .ir-file-tree-row::before {
@@ -158,6 +153,7 @@
 .ir-file-tree-row:not([data-disabled]):hover {
   background: var(--iris-wash);
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-file-tree-row[data-selected='true'] {
@@ -189,11 +185,14 @@
 }
 
 .ir-file-tree-row[data-disabled] {
-  opacity: 0.45;
   cursor: not-allowed;
 }
 
-.iris .ir-file-tree-row:focus-visible {
+.ir-file-tree:not([data-disabled]) .ir-file-tree-row[data-disabled] {
+  opacity: 0.45;
+}
+
+.iris .ir-file-tree-row:not([data-ir-pointer]):focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1px var(--iris-focus-edge);
 }

@@ -1,7 +1,10 @@
 import {
+  memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -80,6 +83,70 @@ function blockBusyClick(event: MouseEvent<HTMLButtonElement>) {
   event.stopPropagation()
 }
 
+const ActivityFeedRow = memo(function ActivityFeedRow({
+  item,
+  isEntering,
+  registerItem,
+}: {
+  item: ActivityItem
+  isEntering: boolean
+  registerItem: (id: string, node: HTMLLIElement | null) => void
+}) {
+  const initials = item.icon ? '' : getInitials(item.actor)
+  return (
+    <li
+      ref={(node) => registerItem(item.id, node)}
+      tabIndex={-1}
+      className="ir-activity-feed-item"
+      data-entering={isEntering || undefined}
+    >
+      <span
+        className={item.tone ? 'ir-activity-feed-node ir-tone' : 'ir-activity-feed-node'}
+        data-tone={item.tone}
+        aria-hidden="true"
+      >
+        {item.icon ? item.icon : initials ? initials : <span className="ir-activity-feed-dot" />}
+      </span>
+      <div className="ir-activity-feed-body">
+        <div className="ir-activity-feed-line">
+          <p className="ir-activity-feed-text">
+            {item.actor && (
+              <>
+                <strong className="ir-activity-feed-actor">{item.actor}</strong>{' '}
+              </>
+            )}
+            {item.href && !item.target ? (
+              <a className="ir-activity-feed-target ir-activity-feed-link" href={item.href} {...pressFeedback}>
+                {item.action}
+              </a>
+            ) : (
+              <span className="ir-activity-feed-action">{item.action}</span>
+            )}
+            {item.target && (
+              <>
+                {' '}
+                {item.href ? (
+                  <a
+                    className="ir-activity-feed-target ir-activity-feed-link"
+                    href={item.href}
+                    {...pressFeedback}
+                  >
+                    {item.target}
+                  </a>
+                ) : (
+                  <span className="ir-activity-feed-target">{item.target}</span>
+                )}
+              </>
+            )}
+          </p>
+          <time className="ir-activity-feed-time">{item.time}</time>
+        </div>
+        {item.detail && <div className="ir-activity-feed-detail">{item.detail}</div>}
+      </div>
+    </li>
+  )
+})
+
 export function ActivityFeed({
   label,
   groups = [],
@@ -97,9 +164,20 @@ export function ActivityFeed({
   const anchorRef = useRef<LoadAnchor | null>(null)
   const userScrolledRef = useRef(false)
 
-  const visibleGroups = groups.filter((group) => group.items.length > 0)
-  const currentIds = visibleGroups.flatMap((group) => group.items.map((item) => item.id))
-  const currentIdsKey = currentIds.join('\0')
+  const { visibleGroups, currentIds, currentIdsKey } = useMemo(() => {
+    const seenLabels = new Map<string, number>()
+    const nextGroups: { key: string; group: ActivityGroup }[] = []
+    const ids: string[] = []
+    for (const group of groups) {
+      if (group.items.length === 0) continue
+      const count = seenLabels.get(group.label) ?? 0
+      seenLabels.set(group.label, count + 1)
+      nextGroups.push({ key: count === 0 ? group.label : `${group.label}-${count}`, group })
+      for (const item of group.items) ids.push(item.id)
+    }
+    return { visibleGroups: nextGroups, currentIds: ids, currentIdsKey: ids.join('\0') }
+  }, [groups])
+
   const hasItems = currentIds.length > 0
   const hasLoadMore = Boolean(onLoadMore)
 
@@ -161,6 +239,11 @@ export function ActivityFeed({
     }
   }, [currentIdsKey, loading, hasLoadMore])
 
+  const registerItem = useCallback((id: string, node: HTMLLIElement | null) => {
+    if (node) itemRefs.current.set(id, node)
+    else itemRefs.current.delete(id)
+  }, [])
+
   function handleLoadMore() {
     if (loading || !onLoadMore) return
     const scroller = scrollRef.current
@@ -212,94 +295,26 @@ export function ActivityFeed({
       >
         {hasItems ? (
           <ol className="ir-activity-feed-groups">
-            {(() => {
-              const seenLabels = new Map<string, number>()
-              return visibleGroups.map((group, groupIndex) => {
-                const count = seenLabels.get(group.label) ?? 0
-                seenLabels.set(group.label, count + 1)
-                const groupKey = count === 0 ? group.label : `${group.label}-${count}`
-                const headingId = `${baseId}-group-${groupIndex}`
-                return (
-                  <li key={groupKey} className="ir-activity-feed-group">
+            {visibleGroups.map(({ key: groupKey, group }, groupIndex) => {
+              const headingId = `${baseId}-group-${groupIndex}`
+              return (
+                <li key={groupKey} className="ir-activity-feed-group">
                   <h3 id={headingId} className="ir-activity-feed-heading">
                     {group.label}
                   </h3>
                   <ol className="ir-activity-feed-items" aria-labelledby={headingId}>
-                    {group.items.map((item) => {
-                      const initials = getInitials(item.actor)
-                      const isEntering = arrival.entering.has(item.id)
-                      return (
-                        <li
-                          key={item.id}
-                          ref={(node) => {
-                            if (node) itemRefs.current.set(item.id, node)
-                            else itemRefs.current.delete(item.id)
-                          }}
-                          tabIndex={-1}
-                          className="ir-activity-feed-item"
-                          data-entering={isEntering || undefined}
-                        >
-                          <span
-                            className={item.tone ? 'ir-activity-feed-node ir-tone' : 'ir-activity-feed-node'}
-                            data-tone={item.tone}
-                            aria-hidden="true"
-                          >
-                            {item.icon ? (
-                              item.icon
-                            ) : initials ? (
-                              initials
-                            ) : (
-                              <span className="ir-activity-feed-dot" />
-                            )}
-                          </span>
-                          <div className="ir-activity-feed-body">
-                            <div className="ir-activity-feed-line">
-                              <p className="ir-activity-feed-text">
-                                {item.actor && (
-                                  <>
-                                    <strong className="ir-activity-feed-actor">{item.actor}</strong>{' '}
-                                  </>
-                                )}
-                                {item.href && !item.target ? (
-                                  <a
-                                    className="ir-activity-feed-target ir-activity-feed-link"
-                                    href={item.href}
-                                    {...pressFeedback}
-                                  >
-                                    {item.action}
-                                  </a>
-                                ) : (
-                                  <span className="ir-activity-feed-action">{item.action}</span>
-                                )}
-                                {item.target && (
-                                  <>
-                                    {' '}
-                                    {item.href ? (
-                                      <a
-                                        className="ir-activity-feed-target ir-activity-feed-link"
-                                        href={item.href}
-                                        {...pressFeedback}
-                                      >
-                                        {item.target}
-                                      </a>
-                                    ) : (
-                                      <span className="ir-activity-feed-target">{item.target}</span>
-                                    )}
-                                  </>
-                                )}
-                              </p>
-                              <time className="ir-activity-feed-time">{item.time}</time>
-                            </div>
-                            {item.detail && <div className="ir-activity-feed-detail">{item.detail}</div>}
-                          </div>
-                        </li>
-                      )
-                    })}
+                    {group.items.map((item) => (
+                      <ActivityFeedRow
+                        key={item.id}
+                        item={item}
+                        isEntering={arrival.entering.has(item.id)}
+                        registerItem={registerItem}
+                      />
+                    ))}
                   </ol>
                 </li>
               )
-            })
-            })()}
+            })}
           </ol>
         ) : loading ? (
           <div className="ir-activity-feed-empty" role="status">

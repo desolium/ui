@@ -9,7 +9,6 @@
   box-shadow: inset 0 1px 0 rgb(var(--iris-mono-rgb) / .04);
   color: var(--iris-text);
   container: ir-stat-card / inline-size;
-  transition: border-color var(--iris-fast), background-color var(--iris-fast), box-shadow var(--iris-fast);
 }
 
 .ir-stat-card[data-plain] {
@@ -30,6 +29,7 @@
 .ir-stat-card-link {
   text-decoration: none;
   cursor: pointer;
+  transition: border-color var(--iris-fast), background-color var(--iris-fast);
 }
 
 .ir-stat-card-link:hover {

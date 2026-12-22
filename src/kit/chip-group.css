@@ -37,8 +37,7 @@
   transition:
     background-color var(--iris-fast),
     border-color var(--iris-fast),
-    color var(--iris-fast),
-    box-shadow var(--iris-fast);
+    color var(--iris-fast);
 }
 
 .ir-chip-group[data-size='small'] .ir-chip-group-item {
@@ -54,6 +53,7 @@
   border-color: var(--iris-rim);
   background-color: var(--iris-raised);
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-chip-group-item[data-selected='true'] {
@@ -93,6 +93,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
   height: 100%;
@@ -117,6 +118,13 @@
 .ir-chip-group-chip:focus-visible,
 .ir-chip-group-remove:focus-visible {
   z-index: 1;
+}
+
+@media (forced-colors: none) {
+  .iris.ir-chip-group .ir-chip-group-chip:not([data-ir-pointer]):focus-visible,
+  .iris.ir-chip-group .ir-chip-group-remove:not([data-ir-pointer]):focus-visible {
+    outline-offset: 0;
+  }
 }
 
 .ir-chip-group-content {
@@ -176,7 +184,7 @@
   min-width: 18px;
   height: 18px;
   padding-inline: 5px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ir-chip-group-item[data-selected='true'] .ir-chip-group-count {
@@ -204,6 +212,7 @@
 .ir-chip-group-remove:enabled:hover {
   background: var(--iris-wash);
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-chip-group-item[data-selected='true'] .ir-chip-group-remove {
@@ -241,6 +250,7 @@
 .ir-chip-group-clear:enabled:hover {
   background: var(--iris-wash);
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-chip-group-clear:enabled:is([data-ir-tap], [data-ir-held]) {

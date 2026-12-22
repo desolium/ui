@@ -37,6 +37,8 @@ interface DragState {
   trackSize: number
   rtl: boolean
   moved: boolean
+  pendingCoord: number | null
+  raf: number
 }
 
 export function SplitView({
@@ -89,6 +91,10 @@ export function SplitView({
   useEffect(() => {
     return () => {
       if (settleTimerRef.current !== undefined) window.clearTimeout(settleTimerRef.current)
+      if (dragRef.current?.raf) {
+        cancelAnimationFrame(dragRef.current.raf)
+        dragRef.current.raf = 0
+      }
     }
   }, [])
 
@@ -112,23 +118,53 @@ export function SplitView({
     }, 260)
   }
 
-  function finishDrag(pointerId?: number) {
+  function applyDragCoord(drag: DragState, coord: number) {
+    const deltaPx = drag.rtl ? drag.startCoord - coord : coord - drag.startCoord
+    if (!drag.moved && Math.abs(deltaPx) >= 1) {
+      drag.moved = true
+      setShowShield(true)
+    }
+
+    const rawPct = drag.startPct + (deltaPx / drag.trackSize) * 100
+    let next: number
+    if (collapsible && lo > 0 && rawPct <= lo * 0.5) {
+      next = 0
+    } else {
+      next = clamp(round(rawPct), lo, hi)
+    }
+    if (next !== latestPctRef.current) {
+      latestPctRef.current = next
+      setRaw(next)
+    }
+  }
+
+  const applyDragCoordRef = useRef(applyDragCoord)
+  applyDragCoordRef.current = applyDragCoord
+
+  function finishDrag(pointerId?: number, flush = false) {
     const drag = dragRef.current
     if (!drag) return
     if (pointerId !== undefined && pointerId !== drag.pointerId) return
-    const divider = dividerRef.current
-    if (divider && pointerId !== undefined && divider.hasPointerCapture(pointerId)) {
-      divider.releasePointerCapture(pointerId)
+    if (drag.raf) {
+      cancelAnimationFrame(drag.raf)
+      drag.raf = 0
     }
+    const pendingCoord = flush ? drag.pendingCoord : null
+    drag.pendingCoord = null
+    dragRef.current = null
+    if (pendingCoord !== null) applyDragCoord(drag, pendingCoord)
     if (rootRef.current) delete rootRef.current.dataset.dragging
     if (latestPctRef.current > 0) {
       lastOpenRef.current = latestPctRef.current
     } else if (drag.startOpenPct > 0) {
       lastOpenRef.current = clamp(drag.startOpenPct, lo, hi)
     }
-    dragRef.current = null
     setPointerActive(false)
     setShowShield(false)
+    const divider = dividerRef.current
+    if (divider && pointerId !== undefined && divider.hasPointerCapture(pointerId)) {
+      divider.releasePointerCapture(pointerId)
+    }
   }
 
   const finishDragRef = useRef(finishDrag)
@@ -136,7 +172,7 @@ export function SplitView({
 
   useEffect(() => {
     if (!pointerActive) return
-    const onBlur = () => finishDragRef.current()
+    const onBlur = () => finishDragRef.current(undefined, false)
     window.addEventListener('blur', onBlur)
     return () => {
       window.removeEventListener('blur', onBlur)
@@ -155,7 +191,11 @@ export function SplitView({
     stopSettling()
     fromPointer(event.currentTarget)
     holdSelection(event.currentTarget)
-    event.currentTarget.setPointerCapture(event.pointerId)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Synthetic pointer events cannot be captured.
+    }
     root.dataset.dragging = 'true'
     setPointerActive(true)
 
@@ -167,30 +207,26 @@ export function SplitView({
       trackSize,
       rtl: !isVertical && isRtl(root),
       moved: false,
+      pendingCoord: null,
+      raf: 0,
     }
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const drag = dragRef.current
     if (!drag || !event.isPrimary || event.pointerId !== drag.pointerId) return
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
 
-    const coord = isVertical ? event.clientY : event.clientX
-    const deltaPx = drag.rtl ? drag.startCoord - coord : coord - drag.startCoord
-    if (!drag.moved && Math.abs(deltaPx) >= 1) {
-      drag.moved = true
-      setShowShield(true)
+    drag.pendingCoord = isVertical ? event.clientY : event.clientX
+    if (!drag.raf) {
+      drag.raf = requestAnimationFrame(() => {
+        const active = dragRef.current
+        if (!active) return
+        active.raf = 0
+        const coord = active.pendingCoord
+        active.pendingCoord = null
+        if (coord !== null) applyDragCoordRef.current(active, coord)
+      })
     }
-
-    const rawPct = drag.startPct + (deltaPx / drag.trackSize) * 100
-    let next: number
-    if (collapsible && lo > 0 && rawPct <= lo * 0.5) {
-      next = 0
-    } else {
-      next = clamp(round(rawPct), lo, hi)
-    }
-    latestPctRef.current = next
-    setRaw(next)
   }
 
   function onDoubleClick() {
@@ -300,9 +336,9 @@ export function SplitView({
         aria-controls={startId}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={(e) => finishDrag(e.pointerId)}
-        onPointerCancel={(e) => finishDrag(e.pointerId)}
-        onLostPointerCapture={() => finishDrag()}
+        onPointerUp={(e) => finishDrag(e.pointerId, true)}
+        onPointerCancel={(e) => finishDrag(e.pointerId, false)}
+        onLostPointerCapture={() => finishDrag(undefined, false)}
         onDoubleClick={onDoubleClick}
         onKeyDown={onKeyDown}
       >

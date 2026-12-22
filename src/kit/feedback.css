@@ -51,15 +51,19 @@
   .ir-badge:not([data-quiet]) {padding-inline: 6px 8px; font-size: 12px; gap: 4px}
 }
 @keyframes ir-badge-resolve {
-  from {opacity: .42; filter: blur(3px); transform: rotate(-18deg)}
+  from {opacity: .42; filter: blur(2px); transform: rotate(-18deg)}
   to {opacity: 1; filter: none; transform: none}
 }
 @keyframes ir-badge-mark {
-  from {filter: blur(3px); transform: rotate(-24deg) scale(.68)}
+  from {filter: blur(2px); transform: rotate(-24deg) scale(.68)}
   to {filter: none; transform: none}
 }
 @media (hover: hover) {
-  .ir-badge:not([data-quiet]):hover {border-color: rgb(var(--tag) / .34); background-color: rgb(var(--tag) / .11)}
+  .ir-badge:not([data-quiet]):hover {
+    border-color: rgb(var(--tag) / .34);
+    background-color: rgb(var(--tag) / .11);
+    transition-duration: var(--iris-contact-time);
+  }
   .ir-badge:hover .ir-badge-mark svg {animation: ir-resolve var(--iris-fast) var(--iris-ease)}
   .ir-badge[data-status=building]:hover .ir-badge-mark svg {animation: ir-turn-mark var(--iris-enter) var(--iris-ease)}
 }
@@ -68,7 +72,7 @@
   to {filter: none; transform: none}
 }
 
-.ir-progress {position: relative; width: 100%; min-width: 0; color: var(--iris-body)}
+.ir-progress {position: relative; width: 100%; min-width: 0; color: var(--iris-body); container-type: inline-size}
 .ir-progress-label {
   min-width: 0;
   overflow: hidden;
@@ -107,11 +111,15 @@
   content: "";
   position: absolute;
   inset-block-end: -6px;
-  inset-inline-start: clamp(0px, calc(100% * var(--progress) - 16px), calc(100% - 32px));
+  inset-inline-start: 0;
   width: 32px;
   height: 32px;
   pointer-events: none;
   background: radial-gradient(ellipse, rgb(var(--iris-mono-rgb) / .2), transparent 70%);
+  transform: translateX(clamp(0px, calc(100cqi * var(--progress) - 16px), calc(100cqi - 32px)));
+}
+.ir-progress:dir(rtl):not([aria-valuenow="0"], [aria-valuenow="100"])::after {
+  transform: translateX(calc(clamp(0px, calc(100cqi * var(--progress) - 16px), calc(100cqi - 32px)) * -1));
 }
 .ir-meter:dir(rtl) {transform: scaleX(-1)}
 .ir-progress[aria-valuenow="100"] .ir-value {color: var(--iris-text)}
@@ -214,10 +222,11 @@
 /* Only a fresh mount starts below the resting position. A quick reopen
    reverses the current fade without jumping back to the first frame. */
 @starting-style {
-  .ir-toast[data-open=true] {opacity: .2; transform: translateY(10px) scale(.98); filter: blur(6px)}
+  .ir-toast[data-open=true] {opacity: .2; transform: translateY(6px) scale(.985); filter: blur(4px)}
 }
 .ir-toast[data-paused=true] {
   border-color: rgb(var(--iris-mono-rgb) / .3);
+  transition-duration: var(--iris-enter), var(--iris-enter), var(--iris-move), var(--iris-enter), var(--iris-contact-time);
 }
 .ir-toast[data-dragging=true] {
   opacity: var(--toast-opacity, 1);
@@ -300,12 +309,13 @@
   animation-name: ir-toast-timer;
   animation-timing-function: linear;
   animation-fill-mode: forwards;
-  transition: background-color var(--iris-fast) var(--iris-ease), box-shadow var(--iris-fast) var(--iris-ease);
+  transition: background-color var(--iris-fast) var(--iris-ease);
 }
 .ir-toast-timer:dir(rtl) i {transform-origin: right}
 .ir-toast[data-paused=true] .ir-toast-timer i {
   background: rgb(var(--iris-mono-rgb) / .48);
   box-shadow: 0 0 8px rgb(var(--iris-mono-rgb) / .28);
+  transition-duration: var(--iris-contact-time);
 }
 @keyframes ir-toast-timer {
   from {transform: scaleX(1)}

@@ -1,6 +1,6 @@
 .ir-data>.ir-row>span:first-child{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ir-data>.ir-row>.ir-value{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.ir-plot{margin-inline:4px;height:78px;position:relative;direction:ltr;border-radius:var(--iris-small);touch-action:none;cursor:crosshair;background:repeating-linear-gradient(to bottom,var(--iris-line) 0 1px,transparent 1px 25%);transition:box-shadow var(--iris-fast) var(--iris-ease)}
+.ir-plot{margin-inline:4px;height:78px;position:relative;contain:layout style;direction:ltr;border-radius:var(--iris-small);touch-action:none;cursor:crosshair;background:repeating-linear-gradient(to bottom,var(--iris-line) 0 1px,transparent 1px 25%);transition:box-shadow var(--iris-fast) var(--iris-ease)}
 .ir-plot svg{width:100%;height:100%;overflow:visible;pointer-events:none}
 .ir-plot i{position:absolute;translate:-50% -50%;width:8px;height:8px;border-radius:50%;background:var(--iris-text);box-shadow:0 0 0 2px var(--iris-panel),0 0 0 4px var(--iris-edge);pointer-events:none;transition:box-shadow var(--iris-fast) var(--iris-ease)}
 .ir-plot i::before{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;translate:-50% -50%;border-radius:50%;background:radial-gradient(circle,rgb(var(--iris-mono-rgb)/.22),rgb(var(--iris-mono-rgb)/.07) 48%,transparent 72%);opacity:0;scale:.7;pointer-events:none;transition:opacity var(--iris-fast) var(--iris-ease),scale var(--iris-fast) var(--iris-ease)}
@@ -12,7 +12,7 @@
 .ir-plot[data-edge=end]::after{right:0}
 .ir-plot:has(:focus-visible){outline:none;box-shadow:inset 0 0 0 1px var(--iris-focus-edge),var(--iris-focus-halo)}
 .ir-plot input:focus-visible{outline:none}
-.ir-bars{position:relative;display:flex;gap:4px;align-items:end}
+.ir-bars{position:relative;contain:layout style;display:flex;gap:4px;align-items:end}
 .ir-bars[data-edge]::after{content:"";position:absolute;inset-block:4px 20px;width:2px;border-radius:2px;background:var(--iris-text);opacity:.65;pointer-events:none}
 .ir-bars[data-edge=start]::after{inset-inline-start:-6px}
 .ir-bars[data-edge=end]::after{inset-inline-end:-6px}
@@ -48,13 +48,13 @@
 @media (hover:hover){.ir-donut-row:not(:hover,:focus-within,[data-off]) .ir-donut-eye{opacity:0}}
 .ir-donut-row[data-off] :is(.ir-cut,.ir-value){color:var(--iris-dim);text-decoration:line-through}
 .ir-donut-row[data-off] .ir-action i{opacity:.2!important}
-.ir-heat{display:grid;grid-auto-flow:column;gap:4px;grid-auto-columns:minmax(0,1fr);max-height:140px;min-height:60px;width:100%;padding:4px}
+.ir-heat{display:grid;contain:layout style;grid-auto-flow:column;gap:4px;grid-auto-columns:minmax(0,1fr);max-height:140px;min-height:60px;width:100%;padding:4px}
 .ir-heat button{border-radius:3px;position:relative}
 .ir-heat i{position:absolute;inset:0;border-radius:inherit;background:var(--iris-text)}
 .ir-heat button[aria-pressed=true]:not([data-inspect=true]){box-shadow:0 0 0 1px var(--iris-panel),0 0 0 2px var(--iris-muted);z-index:1}
 .ir-heat button[data-inspect=true]{outline:1px solid var(--iris-muted);outline-offset:1px;z-index:2}
 .ir-heat button:focus-visible{outline:1px solid var(--iris-focus-edge);outline-offset:1px;z-index:3}
-.ir-table-wrap{max-width:100%;overflow:auto;padding:4px}
+.ir-table-wrap{max-width:100%;contain:layout style;overflow:auto;padding:4px}
 .ir-table{width:100%;font-size:13px;border-collapse:separate;border-spacing:0;text-align:start;font-variant-numeric:tabular-nums}
 .iris .ir-table :is(td,th){padding:8px 6px;text-align:start;vertical-align:middle}
 .iris .ir-table th{padding:0 0 4px;background:none;font-weight:500}

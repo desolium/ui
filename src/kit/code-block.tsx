@@ -1,8 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Check from 'lucide-react/icons/check'
 import Copy from 'lucide-react/icons/copy'
 import { pressFeedback } from './press'
-import { highlight as tokenize } from './syntax'
+import { highlight as tokenize, type SyntaxToken } from './syntax'
 
 export interface CodeBlockProps {
   code: string
@@ -24,6 +24,53 @@ function normalizeCode(raw: string) {
   const copyText = normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized
   return { copyText, lines: copyText.split('\n') }
 }
+
+const CodeLines = memo(function CodeLines({
+  lines,
+  tokens,
+  firstLine,
+  lineNumbers,
+  highlightSet,
+  renderLine,
+}: {
+  lines: readonly string[]
+  tokens: SyntaxToken[][] | null
+  firstLine: number
+  lineNumbers: boolean
+  highlightSet: ReadonlySet<number> | null
+  renderLine?: (line: string, index: number) => ReactNode
+}) {
+  if (lines.length === 0) return <div className="ir-code-block-empty" />
+  return (
+    <>
+      {lines.map((line, index) => {
+        const lineNumber = firstLine + index
+        const isHighlighted = highlightSet?.has(lineNumber) ?? false
+        const content = renderLine
+          ? renderLine(line, index)
+          : line &&
+            (tokens?.[index]?.map((token, i) =>
+              token.kind ? (
+                <span key={i} data-code={token.kind}>
+                  {token.text}
+                </span>
+              ) : (
+                token.text
+              )
+            ) ??
+              line)
+        return (
+          <div key={index} className="ir-code-block-line" data-highlight={isHighlighted || undefined}>
+            {lineNumbers && (
+              <span className="ir-code-block-gutter" data-line={lineNumber} aria-hidden="true" />
+            )}
+            <span className="ir-code-block-text">{content === '' ? <br /> : content}</span>
+          </div>
+        )
+      })}
+    </>
+  )
+})
 
 export function CodeBlock({
   code,
@@ -90,9 +137,10 @@ export function CodeBlock({
       setScrollable((prev) => (prev === next ? prev : next))
     }
 
-    checkOverflow()
-
-    if (typeof ResizeObserver === 'undefined') return
+    if (typeof ResizeObserver === 'undefined') {
+      checkOverflow()
+      return
+    }
     const observer = new ResizeObserver(checkOverflow)
     observer.observe(scroller)
     if (content) observer.observe(content)
@@ -218,35 +266,14 @@ export function CodeBlock({
             data-numbers={lineNumbers || undefined}
             style={lineNumbers ? gutterStyle : undefined}
           >
-            {lines.length > 0 ? (
-              lines.map((line, index) => {
-                const lineNumber = firstLine + index
-                const isHighlighted = highlightSet?.has(lineNumber) ?? false
-                const content = renderLine
-                  ? renderLine(line, index)
-                  : line &&
-                    (tokens?.[index]?.map((token, i) =>
-                      token.kind ? (
-                        <span key={i} data-code={token.kind}>
-                          {token.text}
-                        </span>
-                      ) : (
-                        token.text
-                      )
-                    ) ??
-                      line)
-                return (
-                  <div key={index} className="ir-code-block-line" data-highlight={isHighlighted || undefined}>
-                    {lineNumbers && (
-                      <span className="ir-code-block-gutter" data-line={lineNumber} aria-hidden="true" />
-                    )}
-                    <span className="ir-code-block-text">{content === '' ? <br /> : content}</span>
-                  </div>
-                )
-              })
-            ) : (
-              <div className="ir-code-block-empty" />
-            )}
+            <CodeLines
+              lines={lines}
+              tokens={tokens}
+              firstLine={firstLine}
+              lineNumbers={lineNumbers}
+              highlightSet={highlightSet}
+              renderLine={renderLine}
+            />
           </code>
         </pre>
       </div>

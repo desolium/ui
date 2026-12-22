@@ -144,11 +144,11 @@ function addUtcMonths(date: Date, by: number) {
   )
 }
 
-function formatUtc(date: Date, locale: string, options: Intl.DateTimeFormatOptions) {
+function createUtcFormatter(locale: string, options: Intl.DateTimeFormatOptions) {
   try {
-    return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(date)
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' })
   } catch {
-    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(date)
+    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' })
   }
 }
 
@@ -214,6 +214,20 @@ export function EventCalendar({
   const pillRefs = useRef(new Map<string, HTMLButtonElement>())
   const agendaRefs = useRef(new Map<string, HTMLButtonElement>())
 
+  const formatters = useMemo(
+    () => ({
+      full: createUtcFormatter(locale, { dateStyle: 'full' }),
+      month: createUtcFormatter(locale, { month: 'long', year: 'numeric' }),
+      agenda: createUtcFormatter(locale, { weekday: 'short', month: 'short', day: 'numeric' }),
+      wdShort: createUtcFormatter(locale, { weekday: 'short' }),
+      wdNarrow: createUtcFormatter(locale, { weekday: 'narrow' }),
+      wdLong: createUtcFormatter(locale, { weekday: 'long' }),
+    }),
+    [locale]
+  )
+  const formattersRef = useRef(formatters)
+  formattersRef.current = formatters
+
   const pendingDragRef = useRef<PendingEventDrag | null>(null)
   const pointerDragRef = useRef<EventPointerDrag | null>(null)
   const kbMoveRef = useRef<KeyboardMoveState | null>(null)
@@ -221,7 +235,6 @@ export function EventCalendar({
   const onMonthChangeRef = useRef(onMonthChange)
   const monthPropRef = useRef(month)
   const activeMonthRef = useRef(activeMonthStr)
-  const localeRef = useRef(locale)
   const pendingFocusRef = useRef<FocusTarget | null>(null)
   const movingFocusRef = useRef(false)
   const suppressClickRef = useRef(false)
@@ -235,7 +248,6 @@ export function EventCalendar({
   onMonthChangeRef.current = onMonthChange
   monthPropRef.current = month
   activeMonthRef.current = activeMonthStr
-  localeRef.current = locale
 
   const movable = Boolean(onEventMove)
 
@@ -259,7 +271,7 @@ export function EventCalendar({
     if (expandedDay && expandedDay !== key) setExpandedDay(null)
     if (!silent) {
       const count = eventsByDate.get(key)?.length ?? 0
-      const full = formatUtc(date, localeRef.current, { dateStyle: 'full' })
+      const full = formattersRef.current.full.format(date)
       announce(
         count > 0
           ? `${full}, ${count} ${count === 1 ? 'event' : 'events'}`
@@ -281,7 +293,7 @@ export function EventCalendar({
     return map
   }, [events])
 
-  const { weeks, visibleKeys } = useMemo(() => {
+  const { weeks, visibleKeys, fullDateByKey } = useMemo(() => {
     const start = makeUtcDate(parsedMonth.year, parsedMonth.monthIndex, 1)
     const daysInMonth = makeUtcDate(parsedMonth.year, parsedMonth.monthIndex + 1, 0).getUTCDate()
     const offset = (start.getUTCDay() - weekStartsOn + 7) % 7
@@ -289,31 +301,37 @@ export function EventCalendar({
     const gridStart = addUtcDays(start, -offset)
     const rows: Date[][] = []
     const keys = new Set<string>()
+    const labels = new Map<string, string>()
     for (let w = 0; w < totalWeeks; w++) {
       const row: Date[] = []
       for (let d = 0; d < 7; d++) {
         const cellDate = addUtcDays(gridStart, w * 7 + d)
+        const key = formatIsoDay(cellDate)
         row.push(cellDate)
-        keys.add(formatIsoDay(cellDate))
+        keys.add(key)
+        labels.set(key, formatters.full.format(cellDate))
       }
       rows.push(row)
     }
-    return { weeks: rows, visibleKeys: keys }
-  }, [parsedMonth.year, parsedMonth.monthIndex, weekStartsOn])
+    return { weeks: rows, visibleKeys: keys, fullDateByKey: labels }
+  }, [parsedMonth.year, parsedMonth.monthIndex, weekStartsOn, formatters.full])
 
   const weekdays = useMemo(() => {
     const startDay = weekStartsOn === 0 ? 7 : 8
     return Array.from({ length: 7 }, (_, i) => {
       const refDate = makeUtcDate(2024, 0, startDay + i)
       return {
-        short: formatUtc(refDate, locale, { weekday: 'short' }),
-        narrow: formatUtc(refDate, locale, { weekday: 'narrow' }),
-        long: formatUtc(refDate, locale, { weekday: 'long' }),
+        short: formatters.wdShort.format(refDate),
+        narrow: formatters.wdNarrow.format(refDate),
+        long: formatters.wdLong.format(refDate),
       }
     })
-  }, [locale, weekStartsOn])
+  }, [formatters.wdShort, formatters.wdNarrow, formatters.wdLong, weekStartsOn])
 
-  const monthTitle = formatUtc(firstOfMonth, locale, { month: 'long', year: 'numeric' })
+  const monthTitle = useMemo(
+    () => formatters.month.format(firstOfMonth),
+    [formatters.month, parsedMonth.year, parsedMonth.monthIndex]
+  )
 
   const activeDayKey = visibleKeys.has(cursorIso)
     ? cursorIso
@@ -401,16 +419,24 @@ export function EventCalendar({
     }
   }, [])
 
-  function hitTestDay(clientX: number, clientY: number): string | null {
+  function snapshotCellRects() {
+    const rects: { key: string; left: number; right: number; top: number; bottom: number }[] = []
     for (const [key, el] of cellRefs.current) {
       const rect = el.getBoundingClientRect()
-      if (
-        clientX >= rect.left &&
-        clientX <= rect.right &&
-        clientY >= rect.top &&
-        clientY <= rect.bottom
-      ) {
-        return key
+      rects.push({ key, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom })
+    }
+    return rects
+  }
+
+  function hitTestCached(
+    rects: readonly { key: string; left: number; right: number; top: number; bottom: number }[],
+    clientX: number,
+    clientY: number
+  ): string | null {
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i]
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        return r.key
       }
     }
     return null
@@ -441,12 +467,14 @@ export function EventCalendar({
 
     const controller = new AbortController()
     const { signal } = controller
+    let cachedRects: { key: string; left: number; right: number; top: number; bottom: number }[] | null = null
 
     function teardown() {
       if (pending.timer !== null) {
         window.clearTimeout(pending.timer)
         pending.timer = null
       }
+      cachedRects = null
       controller.abort()
       const root = rootRef.current
       if (root && root.hasPointerCapture(pending.pointerId)) {
@@ -479,7 +507,8 @@ export function EventCalendar({
       }
       const theme = root?.closest('[data-theme]')?.getAttribute('data-theme') ?? undefined
       const motion = root?.closest('[data-motion]')?.getAttribute('data-motion') ?? undefined
-      const initialTarget = hitTestDay(pending.lastX, pending.lastY)
+      cachedRects = snapshotCellRects()
+      const initialTarget = hitTestCached(cachedRects, pending.lastX, pending.lastY)
       const nextDrag: EventPointerDrag = {
         event: pending.event,
         targetDate: initialTarget,
@@ -514,7 +543,7 @@ export function EventCalendar({
         if (parsed) {
           onEventMoveRef.current?.(active.event.id, targetKey)
           selectDay(targetKey, parsed, true)
-          const full = formatUtc(parsed, localeRef.current, { dateStyle: 'full' })
+          const full = formattersRef.current.full.format(parsed)
           announce(`${active.event.title} moved to ${full}`)
         }
       }
@@ -530,6 +559,12 @@ export function EventCalendar({
         if (pendingDragRef.current === pending && !pending.active) activate()
       }, LONG_PRESS_MS)
     }
+
+    const invalidateRects = () => {
+      cachedRects = null
+    }
+    window.addEventListener('scroll', invalidateRects, { passive: true, capture: true, signal })
+    window.addEventListener('resize', invalidateRects, { passive: true, signal })
 
     window.addEventListener(
       'pointermove',
@@ -549,10 +584,12 @@ export function EventCalendar({
           if (dist < MOUSE_THRESHOLD) return
           activate()
         }
+        // Hit-test cached rects BEFORE writing ghost transform (zero layout reads during drag).
+        if (!cachedRects) cachedRects = snapshotCellRects()
+        const hit = hitTestCached(cachedRects, moveEvent.clientX, moveEvent.clientY)
         if (ghostRef.current) {
           ghostRef.current.style.transform = `translate3d(${moveEvent.clientX - pending.grabX}px, ${moveEvent.clientY - pending.grabY}px, 0)`
         }
-        const hit = hitTestDay(moveEvent.clientX, moveEvent.clientY)
         if (pointerDragRef.current && hit !== pointerDragRef.current.targetDate) {
           setPointerDrag((prev) => (prev ? { ...prev, targetDate: hit } : null))
         }
@@ -649,7 +686,7 @@ export function EventCalendar({
           const originMonth = formatIsoMonth(origin)
           if (originMonth !== activeMonthRef.current) changeMonth(originMonth)
           setCursorIso(activeMove.originDate)
-          const full = formatUtc(origin, localeRef.current, { dateStyle: 'full' })
+          const full = formattersRef.current.full.format(origin)
           announce(`Move cancelled. ${activeMove.title} remains on ${full}`)
         }
         pendingFocusRef.current = {
@@ -667,7 +704,7 @@ export function EventCalendar({
         const target = parseUtcDay(key)
         movingFocusRef.current = true
         if (target) {
-          const full = formatUtc(target, localeRef.current, { dateStyle: 'full' })
+          const full = formattersRef.current.full.format(target)
           if (key !== activeMove.originDate) {
             onEventMoveRef.current?.(activeMove.id, key)
             announce(`${activeMove.title} moved to ${full}`)
@@ -714,7 +751,7 @@ export function EventCalendar({
     pendingFocusRef.current = { kind: 'day', key: nextKey }
     if (activeMove) {
       setKbMove({ ...activeMove, targetDate: nextKey })
-      const full = formatUtc(nextDate, localeRef.current, { dateStyle: 'full' })
+      const full = formattersRef.current.full.format(nextDate)
       announce(`${activeMove.title} to ${full}`)
     }
   }
@@ -731,9 +768,7 @@ export function EventCalendar({
   const agendaDayKey = expandedDay ?? selectedKey
   const agendaDate = parseUtcDay(agendaDayKey)
   const agendaEvents = agendaDayKey ? (eventsByDate.get(agendaDayKey) ?? []) : []
-  const agendaTitle = agendaDate
-    ? formatUtc(agendaDate, locale, { weekday: 'short', month: 'short', day: 'numeric' })
-    : 'No day selected'
+  const agendaTitle = agendaDate ? formatters.agenda.format(agendaDate) : 'No day selected'
   const agendaCountText = agendaDate
     ? agendaEvents.length === 0
       ? '0 events'
@@ -788,7 +823,7 @@ export function EventCalendar({
           setKbMove(null)
           const origin = parseUtcDay(activeMove.originDate)
           if (origin) {
-            const full = formatUtc(origin, localeRef.current, { dateStyle: 'full' })
+            const full = formattersRef.current.full.format(origin)
             announce(`Move cancelled. ${activeMove.title} remains on ${full}`)
           }
         }}
@@ -821,7 +856,7 @@ export function EventCalendar({
               const isDropTarget =
                 pointerDrag?.targetDate === key || kbMove?.targetDate === key
 
-              const fullDateLabel = formatUtc(date, locale, { dateStyle: 'full' })
+              const fullDateLabel = fullDateByKey.get(key) ?? key
               const dayAriaLabel =
                 dayEvents.length > 0
                   ? `${fullDateLabel}, ${dayEvents.length} ${dayEvents.length === 1 ? 'event' : 'events'}`
@@ -863,7 +898,7 @@ export function EventCalendar({
                     onClick={() => {
                       const activeMove = kbMoveRef.current
                       if (activeMove) {
-                        const full = formatUtc(date, localeRef.current, { dateStyle: 'full' })
+                        const full = fullDateByKey.get(key) ?? formattersRef.current.full.format(date)
                         if (key !== activeMove.originDate) {
                           onEventMoveRef.current?.(activeMove.id, key)
                           announce(`${activeMove.title} moved to ${full}`)

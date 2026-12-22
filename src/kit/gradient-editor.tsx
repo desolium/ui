@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -135,9 +136,36 @@ function normalizeGradient(raw: GradientValue): GradientValue {
   return { stops, angle }
 }
 
+interface ActiveStopDrag {
+  id: string
+  pointerId: number
+  left: number
+  width: number
+  pendingX: number | null
+  raf: number
+}
+
+function positionInBar(left: number, width: number, clientX: number) {
+  if (width <= 0) return 0
+  return Math.round(clamp((clientX - left) / width) * 100)
+}
+
 export function GradientEditor({ label, max = 6, disabled, ...props }: GradientEditorProps) {
   const [raw, set] = useValue<GradientValue>(props, DEFAULT_GRADIENT)
-  const gradient = normalizeGradient(raw)
+  const { gradient, sorted, rankById, clear, previewFill, barFill } = useMemo(() => {
+    const normalized = normalizeGradient(raw)
+    const ordered = [...normalized.stops].sort((a, b) => a.position - b.position)
+    const ranks = new Map<string, number>()
+    for (let i = 0; i < ordered.length; i++) ranks.set(ordered[i].id, i + 1)
+    return {
+      gradient: normalized,
+      sorted: ordered,
+      rankById: ranks,
+      clear: ordered.some((stop) => seeThrough(stop.color)) || undefined,
+      previewFill: gradientCss(normalized.angle, ordered),
+      barFill: gradientCss(90, ordered),
+    }
+  }, [raw])
   const maxStops = Math.max(MIN_STOPS, Number.isFinite(max) ? Math.floor(max) : 6)
 
   const [selectedId, setSelectedId] = useState<string>(() => gradient.stops[0]?.id ?? '')
@@ -151,18 +179,34 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
   const addBtnRef = useRef<HTMLButtonElement>(null)
   const removeBtnRef = useRef<HTMLButtonElement>(null)
   const stopRefs = useRef(new Map<string, HTMLButtonElement>())
-  const dragRef = useRef<{ id: string; pointerId: number } | null>(null)
-  const barDragRef = useRef<{ id: string; pointerId: number } | null>(null)
+  const dragRef = useRef<ActiveStopDrag | null>(null)
+  const barDragRef = useRef<ActiveStopDrag | null>(null)
   const nextIdRef = useRef(0)
 
   const latestRef = useRef(gradient)
   latestRef.current = gradient
+
+  function cancelDragRaf(drag: ActiveStopDrag | null) {
+    if (drag?.raf) {
+      cancelAnimationFrame(drag.raf)
+      drag.raf = 0
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      cancelDragRaf(dragRef.current)
+      cancelDragRaf(barDragRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (!disabled) return
     setColorOpen(false)
     setPosDraft(null)
     setAngleDraft(null)
+    cancelDragRaf(dragRef.current)
+    cancelDragRaf(barDragRef.current)
     dragRef.current = null
     barDragRef.current = null
     if (barRef.current) {
@@ -173,8 +217,6 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
     }
   }, [disabled])
 
-  const sorted = [...gradient.stops].sort((a, b) => a.position - b.position)
-  const clear = sorted.some((stop) => seeThrough(stop.color)) || undefined
   const selectedStop =
     gradient.stops.find((s) => s.id === selectedId) ?? sorted[0] ?? gradient.stops[0]
   const activeId = selectedStop?.id ?? ''
@@ -193,12 +235,6 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
     return id
   }
 
-  function positionFromPointer(clientX: number) {
-    const box = barRef.current?.getBoundingClientRect()
-    if (!box || box.width <= 0) return 0
-    return Math.round(clamp((clientX - box.left) / box.width) * 100)
-  }
-
   function moveStop(id: string, position: number) {
     if (disabled) return
     const nextPos = Math.round(clamp(position, 0, 100))
@@ -209,6 +245,25 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
       ...current,
       stops: current.stops.map((s) => (s.id === id ? { ...s, position: nextPos } : s)),
     })
+  }
+
+  const moveStopRef = useRef(moveStop)
+  moveStopRef.current = moveStop
+
+  function scheduleDragMove(ref: { current: ActiveStopDrag | null }, clientX: number) {
+    const active = ref.current
+    if (!active) return
+    active.pendingX = clientX
+    if (!active.raf) {
+      active.raf = requestAnimationFrame(() => {
+        const current = ref.current
+        if (!current) return
+        current.raf = 0
+        const x = current.pendingX
+        current.pendingX = null
+        if (x !== null) moveStopRef.current(current.id, positionInBar(current.left, current.width, x))
+      })
+    }
   }
 
   function updateColor(color: string) {
@@ -323,36 +378,45 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
       refuseStopLimit(`Maximum ${maxStops} stops reached`)
       return
     }
-    const pos = positionFromPointer(e.clientX)
+    const box = barRef.current?.getBoundingClientRect()
+    if (!box || box.width <= 0) return
+    const pos = positionInBar(box.left, box.width, e.clientX)
     const id = addStopAt(pos, false)
     if (!id) return
-    barDragRef.current = { id, pointerId: e.pointerId }
-    e.currentTarget.setPointerCapture(e.pointerId)
+    barDragRef.current = {
+      id,
+      pointerId: e.pointerId,
+      left: box.left,
+      width: box.width,
+      pendingX: null,
+      raf: 0,
+    }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Synthetic pointer events cannot be captured.
+    }
     holdSelection(e.currentTarget)
     e.currentTarget.dataset.dragging = 'true'
   }
 
   function handleBarPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
     const active = barDragRef.current
-    if (
-      disabled ||
-      !active ||
-      !e.isPrimary ||
-      e.pointerId !== active.pointerId ||
-      !e.currentTarget.hasPointerCapture(e.pointerId)
-    )
-      return
-    moveStop(active.id, positionFromPointer(e.clientX))
+    if (disabled || !active || !e.isPrimary || e.pointerId !== active.pointerId) return
+    scheduleDragMove(barDragRef, e.clientX)
   }
 
-  function finishBarDrag(e: ReactPointerEvent<HTMLDivElement>) {
+  function finishBarDrag(e: ReactPointerEvent<HTMLDivElement>, flush: boolean) {
     const active = barDragRef.current
     if (!active || e.pointerId !== active.pointerId) return
+    cancelDragRaf(active)
+    const pendingX = flush ? active.pendingX : null
     barDragRef.current = null
+    delete e.currentTarget.dataset.dragging
+    if (pendingX !== null) moveStop(active.id, positionInBar(active.left, active.width, pendingX))
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId)
     }
-    delete e.currentTarget.dataset.dragging
     const btn = stopRefs.current.get(active.id)
     if (btn) {
       fromPointer(btn)
@@ -429,7 +493,7 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
       <div
         className="ir-gradient-editor-preview"
         data-clear={clear}
-        style={{ '--ir-fill': gradientCss(gradient.angle, sorted) } as CSSProperties}
+        style={{ '--ir-fill': previewFill } as CSSProperties}
         aria-hidden
       />
 
@@ -439,9 +503,10 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
         data-addable={canAdd || undefined}
         onPointerDown={handleBarPointerDown}
         onPointerMove={handleBarPointerMove}
-        onPointerUp={finishBarDrag}
-        onPointerCancel={finishBarDrag}
+        onPointerUp={(e) => finishBarDrag(e, true)}
+        onPointerCancel={(e) => finishBarDrag(e, false)}
         onLostPointerCapture={(e) => {
+          cancelDragRaf(barDragRef.current)
           barDragRef.current = null
           delete e.currentTarget.dataset.dragging
         }}
@@ -449,14 +514,14 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
         <span
           className="ir-gradient-editor-fill"
           data-clear={clear}
-          style={{ '--ir-fill': gradientCss(90, sorted) } as CSSProperties}
+          style={{ '--ir-fill': barFill } as CSSProperties}
           aria-hidden
         />
 
         {/* Render in stable array order so dragging a stop past another keeps pointer capture. */}
         {gradient.stops.map((stop) => {
           const isSelected = stop.id === activeId
-          const rank = sorted.findIndex((s) => s.id === stop.id) + 1
+          const rank = rankById.get(stop.id) ?? 1
           return (
             <button
               key={stop.id}
@@ -467,7 +532,7 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
               type="button"
               role="slider"
               className="ir-gradient-editor-stop"
-              style={{ left: stop.position + '%' }}
+              style={{ '--ir-pos': stop.position } as CSSProperties}
               disabled={disabled}
               data-selected={isSelected || undefined}
               aria-label={`Stop ${rank}`}
@@ -482,13 +547,26 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
               onKeyDown={(e) => handleStopKeyDown(stop, e)}
               onPointerDown={(e) => {
                 if (disabled || e.button !== 0 || !e.isPrimary) return
+                const box = barRef.current?.getBoundingClientRect()
+                if (!box || box.width <= 0) return
                 e.stopPropagation()
                 fromPointer(e.currentTarget)
                 e.currentTarget.focus({ preventScroll: true })
-                e.currentTarget.setPointerCapture(e.pointerId)
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                } catch {
+                  // Synthetic pointer events cannot be captured.
+                }
                 holdSelection(e.currentTarget)
                 e.currentTarget.dataset.dragging = 'true'
-                dragRef.current = { id: stop.id, pointerId: e.pointerId }
+                dragRef.current = {
+                  id: stop.id,
+                  pointerId: e.pointerId,
+                  left: box.left,
+                  width: box.width,
+                  pendingX: null,
+                  raf: 0,
+                }
                 setSelectedId(stop.id)
                 setPosDraft(null)
               }}
@@ -499,33 +577,39 @@ export function GradientEditor({ label, max = 6, disabled, ...props }: GradientE
                   !e.isPrimary ||
                   !active ||
                   active.id !== stop.id ||
-                  active.pointerId !== e.pointerId ||
-                  !e.currentTarget.hasPointerCapture(e.pointerId)
+                  active.pointerId !== e.pointerId
                 ) {
                   return
                 }
-                moveStop(stop.id, positionFromPointer(e.clientX))
+                scheduleDragMove(dragRef, e.clientX)
               }}
               onPointerUp={(e) => {
                 const active = dragRef.current
                 if (!active || active.id !== stop.id || active.pointerId !== e.pointerId) return
+                cancelDragRaf(active)
+                const pendingX = active.pendingX
                 dragRef.current = null
+                delete e.currentTarget.dataset.dragging
+                if (pendingX !== null) moveStop(stop.id, positionInBar(active.left, active.width, pendingX))
                 if (e.currentTarget.hasPointerCapture(e.pointerId)) {
                   e.currentTarget.releasePointerCapture(e.pointerId)
                 }
-                delete e.currentTarget.dataset.dragging
               }}
               onPointerCancel={(e) => {
                 const active = dragRef.current
                 if (!active || active.id !== stop.id || active.pointerId !== e.pointerId) return
+                cancelDragRaf(active)
                 dragRef.current = null
+                delete e.currentTarget.dataset.dragging
                 if (e.currentTarget.hasPointerCapture(e.pointerId)) {
                   e.currentTarget.releasePointerCapture(e.pointerId)
                 }
-                delete e.currentTarget.dataset.dragging
               }}
               onLostPointerCapture={(e) => {
-                if (dragRef.current?.id === stop.id) dragRef.current = null
+                if (dragRef.current?.id === stop.id) {
+                  cancelDragRaf(dragRef.current)
+                  dragRef.current = null
+                }
                 delete e.currentTarget.dataset.dragging
               }}
             >

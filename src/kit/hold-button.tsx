@@ -25,12 +25,18 @@ export interface HoldButtonProps {
 type Phase = 'idle' | 'holding' | 'armed' | 'done'
 type InputSource = { type: 'pointer'; id: number } | { type: 'key'; key: string }
 
+let reducedMotionQuery: MediaQueryList | null | undefined
+
 function isReducedMotion(element: HTMLElement | null) {
   if (typeof window === 'undefined') return true
-  return (
-    Boolean(element?.closest('[data-motion="reduced"]')) ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
+  if (element?.closest('[data-motion="reduced"]')) return true
+  if (reducedMotionQuery === undefined) {
+    reducedMotionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null
+  }
+  return reducedMotionQuery?.matches ?? false
 }
 
 export function HoldButton({
@@ -57,6 +63,7 @@ export function HoldButton({
   const physicalTimerRef = useRef(0)
   const holdInputRef = useRef<InputSource | null>(null)
   const completedInputRef = useRef<InputSource | null>(null)
+  const rectRef = useRef<DOMRect | null>(null)
   const sawPhysicalRef = useRef(false)
   const listenersRef = useRef<AbortController | null>(null)
   const onConfirmRef = useRef(onConfirm)
@@ -106,7 +113,7 @@ export function HoldButton({
       setProgress(0)
       return
     }
-    const retreatMs = Math.max(80, Math.round(start * 220))
+    const retreatMs = Math.max(60, Math.round(start * 160))
     const startedAt = performance.now()
     const frame = (now: number) => {
       const t = Math.min(1, (now - startedAt) / retreatMs)
@@ -127,6 +134,7 @@ export function HoldButton({
     clearListeners()
     clearTimers()
     holdInputRef.current = null
+    rectRef.current = null
     completedInputRef.current = source
     setProgress(0)
     setStep(0)
@@ -143,6 +151,7 @@ export function HoldButton({
   function cancelHold(reason: 'release' | 'cancel' = 'cancel') {
     if (!holdInputRef.current) return
     holdInputRef.current = null
+    rectRef.current = null
     clearListeners()
     markPhysicalRelease()
     setStep(0)
@@ -189,7 +198,8 @@ export function HoldButton({
     setReleased(false)
     setAnnouncement('')
     setPhase('holding')
-    const startProgress = isReducedMotion(buttonRef.current) ? 0 : progressRef.current
+    const reduced = isReducedMotion(buttonRef.current)
+    const startProgress = reduced ? 0 : progressRef.current
     if (startProgress === 0) setProgress(0)
     const startedAt = performance.now()
     let currentStep = startProgress >= 2 / 3 ? 3 : startProgress >= 1 / 3 ? 2 : 1
@@ -216,7 +226,7 @@ export function HoldButton({
     const tick = (now: number) => {
       if (!holdInputRef.current) return
       const next = Math.min(1, startProgress + (now - startedAt) / holdMs)
-      if (!isReducedMotion(buttonRef.current)) setProgress(next)
+      if (!reduced) setProgress(next)
       const nextStep = next >= 2 / 3 ? 3 : next >= 1 / 3 ? 2 : 1
       if (nextStep !== currentStep) {
         currentStep = nextStep
@@ -264,6 +274,7 @@ export function HoldButton({
   function handlePointerDown(event: PointerEvent<HTMLButtonElement>) {
     if (disabled || !event.isPrimary || event.button !== 0) return
     holdSelection(event.currentTarget)
+    rectRef.current = event.currentTarget.getBoundingClientRect()
     window.clearTimeout(physicalTimerRef.current)
     sawPhysicalRef.current = true
     completedInputRef.current = null
@@ -273,12 +284,13 @@ export function HoldButton({
   function handlePointerMove(event: PointerEvent<HTMLButtonElement>) {
     const active = holdInputRef.current
     if (!active || active.type !== 'pointer' || active.id !== event.pointerId) return
-    const box = event.currentTarget.getBoundingClientRect()
+    const box = rectRef.current
     if (
-      event.clientX < box.left ||
-      event.clientX > box.right ||
-      event.clientY < box.top ||
-      event.clientY > box.bottom
+      box &&
+      (event.clientX < box.left ||
+        event.clientX > box.right ||
+        event.clientY < box.top ||
+        event.clientY > box.bottom)
     ) {
       cancelHold('release')
     }
@@ -400,7 +412,9 @@ export function HoldButton({
           if (holdInputRef.current?.type === 'pointer') event.preventDefault()
         }}
       >
-        <span className="ir-hold-button-face" aria-hidden />
+        <span className="ir-hold-button-face" aria-hidden>
+          <span className="ir-hold-button-glow" />
+        </span>
         <span className="ir-hold-button-label">
           <span
             className="ir-hold-button-slot"

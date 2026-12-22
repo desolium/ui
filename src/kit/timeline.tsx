@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -101,15 +102,30 @@ interface ClipDrag {
   laneWidth: number
   initialClips: TimelineClip[]
   initialClip: TimelineClip
+  bounds: TrackBounds
   lastStart: number
   lastEnd: number
   moved: boolean
   wall: WallSide | null
+  pendingX: number | null
+  raf: number
 }
 
 interface RulerDrag {
   pointerId: number
   initialTime: number
+  originLeft: number
+  width: number
+  originScroll: number
+  pendingX: number | null
+  raf: number
+}
+
+interface ScrollZone {
+  scroller: HTMLDivElement
+  start: number
+  end: number
+  maxScroll: number
 }
 
 export function Timeline({
@@ -155,6 +171,10 @@ export function Timeline({
 
   const currentClips = clips ?? localClips
   const playhead = clamp(time ?? localTime, 0, total)
+  const clipsRef = useRef<readonly TimelineClip[]>(currentClips)
+  clipsRef.current = currentClips
+  const playheadRef = useRef(playhead)
+  playheadRef.current = playhead
 
   const limit = Number.isFinite(maxZoom) ? Math.max(1, maxZoom) : 8
   const [rawZoom, setRawZoom] = useValue(
@@ -162,12 +182,30 @@ export function Timeline({
     1
   )
   const scale = Number.isFinite(rawZoom) ? clamp(rawZoom, 1, limit) : 1
-  const ticks = buildTicks(total, scale)
+  const scaleRef = useRef(scale)
+  scaleRef.current = scale
+  const ticks = useMemo(() => buildTicks(total, scale), [total, scale])
+  const clipsByTrack = useMemo(() => {
+    const grouped = new Map<string, TimelineClip[]>()
+    for (const clip of currentClips) {
+      let bucket = grouped.get(clip.track)
+      if (!bucket) {
+        bucket = []
+        grouped.set(clip.track, bucket)
+      }
+      bucket.push(clip)
+    }
+    for (const bucket of grouped.values()) {
+      bucket.sort((a, b) => a.start - b.start)
+    }
+    return grouped
+  }, [currentClips])
   const scrollRef = useRef<HTMLDivElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
   const zoomRef = useRef<HTMLDivElement>(null)
   // The moment that stays under the pointer, or in place, while the scale changes.
   const anchorRef = useRef<{ time: number; offset: number } | null>(null)
+  const scrollZoneRef = useRef<ScrollZone | null>(null)
   const followRef = useRef<{ frame: number; x: number; update: (x: number) => void } | null>(null)
 
   function measure() {
@@ -228,14 +266,52 @@ export function Timeline({
 
   // Keep the playhead in view when it moves, never when someone scrolls away from it.
   useEffect(() => {
+    if (scaleRef.current <= 1 || rulerDragRef.current || followRef.current) return
     const size = measure()
-    if (!size || size.lanes <= size.view + 1 || followRef.current) return
+    if (!size || size.lanes <= size.view + 1) return
     const x = (playhead / total) * size.lanes - size.scroller.scrollLeft
     if (x < 0 || x > size.view) size.scroller.scrollLeft += x - size.view / 2
   }, [playhead, total])
 
-  // Near an end, a drag keeps scrolling while the pointer rests there.
+  function captureScrollZone() {
+    if (scaleRef.current <= 1) {
+      scrollZoneRef.current = null
+      return
+    }
+    const size = measure()
+    if (!size || size.lanes <= size.view + 1) {
+      scrollZoneRef.current = null
+      return
+    }
+    const box = size.scroller.getBoundingClientRect()
+    scrollZoneRef.current = {
+      scroller: size.scroller,
+      start: box.left + size.gutter + EDGE,
+      end: box.right - EDGE,
+      maxScroll: Math.max(0, size.scroller.scrollWidth - size.scroller.clientWidth),
+    }
+  }
+
+  function stopFollowing() {
+    if (followRef.current) cancelAnimationFrame(followRef.current.frame)
+    followRef.current = null
+  }
+
+  // Near an end, a drag keeps scrolling while the pointer rests there — idle otherwise.
   function follow(x: number, update: (x: number) => void) {
+    const zone = scrollZoneRef.current
+    if (!zone) {
+      stopFollowing()
+      return
+    }
+    const push = x > zone.end ? x - zone.end : x < zone.start ? x - zone.start : 0
+    const canScroll =
+      (push < 0 && zone.scroller.scrollLeft > 0) ||
+      (push > 0 && zone.scroller.scrollLeft < zone.maxScroll)
+    if (!push || !canScroll) {
+      stopFollowing()
+      return
+    }
     const running = followRef.current
     if (running) {
       running.x = x
@@ -245,30 +321,57 @@ export function Timeline({
     const state = { frame: 0, x, update }
     followRef.current = state
     const tick = () => {
-      const size = measure()
-      if (size && size.lanes > size.view + 1) {
-        const box = size.scroller.getBoundingClientRect()
-        const start = box.left + size.gutter + EDGE
-        const end = box.right - EDGE
-        const push = state.x > end ? state.x - end : state.x < start ? state.x - start : 0
-        const before = size.scroller.scrollLeft
-        if (push) size.scroller.scrollLeft = before + clamp(push / 3, -14, 14)
-        if (size.scroller.scrollLeft !== before) state.update(state.x)
+      const currentZone = scrollZoneRef.current
+      if (!currentZone || followRef.current !== state) {
+        followRef.current = null
+        return
       }
-      state.frame = requestAnimationFrame(tick)
+      const delta =
+        state.x > currentZone.end
+          ? state.x - currentZone.end
+          : state.x < currentZone.start
+            ? state.x - currentZone.start
+            : 0
+      if (!delta) {
+        followRef.current = null
+        return
+      }
+      const before = currentZone.scroller.scrollLeft
+      currentZone.scroller.scrollLeft = before + clamp(delta / 3, -14, 14)
+      if (currentZone.scroller.scrollLeft !== before) {
+        state.update(state.x)
+        state.frame = requestAnimationFrame(tick)
+      } else {
+        followRef.current = null
+      }
     }
     state.frame = requestAnimationFrame(tick)
   }
 
-  function stopFollowing() {
-    if (followRef.current) cancelAnimationFrame(followRef.current.frame)
-    followRef.current = null
+  function cancelDragRafs() {
+    if (clipDragRef.current?.raf) {
+      cancelAnimationFrame(clipDragRef.current.raf)
+      clipDragRef.current.raf = 0
+    }
+    if (rulerDragRef.current?.raf) {
+      cancelAnimationFrame(rulerDragRef.current.raf)
+      rulerDragRef.current.raf = 0
+    }
   }
-  useEffect(() => stopFollowing, [])
+
+  useEffect(
+    () => () => {
+      stopFollowing()
+      cancelDragRafs()
+    },
+    []
+  )
 
   useEffect(() => {
     if (!disabled) return
     stopFollowing()
+    cancelDragRafs()
+    scrollZoneRef.current = null
     clipDragRef.current = null
     rulerDragRef.current = null
     setDragging(null)
@@ -276,13 +379,15 @@ export function Timeline({
   }, [disabled])
 
   function setClips(next: TimelineClip[]) {
+    clipsRef.current = next
     if (clips === undefined) setLocalClips(next)
     onClipsChange?.(next)
   }
 
   function setTime(next: number) {
     const clamped = round(clamp(next, 0, total))
-    if (Object.is(playhead, clamped)) return
+    if (Object.is(playheadRef.current, clamped)) return
+    playheadRef.current = clamped
     if (time === undefined) setLocalTime(clamped)
     onTimeChange?.(clamped)
   }
@@ -374,7 +479,7 @@ export function Timeline({
   }
 
   function applyRange(source: readonly TimelineClip[], clip: TimelineClip, start: number, end: number) {
-    const existing = currentClips.find((c) => c.id === clip.id)
+    const existing = clipsRef.current.find((c) => c.id === clip.id)
     if (existing && Math.abs(existing.start - start) < EPS && Math.abs(existing.end - end) < EPS) return false
     const next = source.map((c) => (c.id === clip.id ? { ...c, start, end } : c))
     setClips(next)
@@ -394,10 +499,17 @@ export function Timeline({
 
     fromPointer(e.currentTarget)
     e.currentTarget.focus({ preventScroll: true })
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Synthetic pointer events cannot be captured.
+    }
     holdSelection(e.currentTarget)
     kbdWallRef.current = null
     setWallHit(null)
+    captureScrollZone()
+    const initialClips = currentClips.map((c) => ({ ...c }))
+    const initialClip = { ...clip }
     clipDragRef.current = {
       pointerId: e.pointerId,
       clipId: clip.id,
@@ -405,12 +517,15 @@ export function Timeline({
       originX: e.clientX,
       originScroll: scrollRef.current?.scrollLeft ?? 0,
       laneWidth: rect.width,
-      initialClips: currentClips.map((c) => ({ ...c })),
-      initialClip: { ...clip },
+      initialClips,
+      initialClip,
+      bounds: trackBounds(initialClips, initialClip),
       lastStart: clip.start,
       lastEnd: clip.end,
       moved: false,
       wall: null,
+      pendingX: null,
+      raf: 0,
     }
     setDragging({ id: clip.id, mode })
   }
@@ -418,8 +533,20 @@ export function Timeline({
   function moveClipDrag(e: PointerEvent<HTMLDivElement>) {
     const active = clipDragRef.current
     if (!active || active.pointerId !== e.pointerId || !e.isPrimary) return
-    dragClipTo(e.clientX)
-    follow(e.clientX, (x) => dragRef.current.clip(x))
+    active.pendingX = e.clientX
+    if (!active.raf) {
+      active.raf = requestAnimationFrame(() => {
+        const current = clipDragRef.current
+        if (!current) return
+        current.raf = 0
+        const x = current.pendingX
+        current.pendingX = null
+        if (x !== null) {
+          dragRef.current.clip(x)
+          follow(x, (px) => dragRef.current.clip(px))
+        }
+      })
+    }
   }
 
   function dragClipTo(clientX: number) {
@@ -431,7 +558,7 @@ export function Timeline({
       active.mode === 'trim-end'
         ? active.initialClip.end + deltaSeconds
         : active.initialClip.start + deltaSeconds
-    const bounds = trackBounds(active.initialClips, active.initialClip)
+    const bounds = active.bounds
     const [start, end] = computeRange(
       active.initialClips,
       active.initialClip,
@@ -503,6 +630,14 @@ export function Timeline({
     const active = clipDragRef.current
     if (!active || active.pointerId !== e.pointerId) return
     stopFollowing()
+    if (active.raf) {
+      cancelAnimationFrame(active.raf)
+      active.raf = 0
+    }
+    const pendingX = active.pendingX
+    active.pendingX = null
+    if (pendingX !== null) dragClipTo(pendingX)
+    scrollZoneRef.current = null
     clipDragRef.current = null
     setDragging(null)
     setWallHit(null)
@@ -519,6 +654,12 @@ export function Timeline({
     const active = clipDragRef.current
     if (!active || active.pointerId !== e.pointerId) return
     stopFollowing()
+    if (active.raf) {
+      cancelAnimationFrame(active.raf)
+      active.raf = 0
+    }
+    active.pendingX = null
+    scrollZoneRef.current = null
     clipDragRef.current = null
     setDragging(null)
     setWallHit(null)
@@ -602,6 +743,12 @@ export function Timeline({
 
   const rulerRef = useRef<HTMLDivElement>(null)
   function scrubTo(clientX: number) {
+    const active = rulerDragRef.current
+    if (active && active.width > 0) {
+      const scrolled = (scrollRef.current?.scrollLeft ?? 0) - active.originScroll
+      setTime(quantize(clamp((clientX - active.originLeft + scrolled) / active.width, 0, 1) * total))
+      return
+    }
     const rect = rulerRef.current?.getBoundingClientRect()
     if (!rect || rect.width <= 0) return
     setTime(quantize(clamp((clientX - rect.left) / rect.width, 0, 1) * total))
@@ -613,25 +760,60 @@ export function Timeline({
 
   function startRulerDrag(e: PointerEvent<HTMLDivElement>) {
     if (disabled || e.button !== 0 || !e.isPrimary) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0) return
     fromPointer(e.currentTarget)
     e.currentTarget.focus({ preventScroll: true })
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Synthetic pointer events cannot be captured.
+    }
     holdSelection(e.currentTarget)
-    rulerDragRef.current = { pointerId: e.pointerId, initialTime: playhead }
+    captureScrollZone()
+    rulerDragRef.current = {
+      pointerId: e.pointerId,
+      initialTime: playheadRef.current,
+      originLeft: rect.left,
+      width: rect.width,
+      originScroll: scrollRef.current?.scrollLeft ?? 0,
+      pendingX: null,
+      raf: 0,
+    }
     scrubTo(e.clientX)
   }
 
   function moveRulerDrag(e: PointerEvent<HTMLDivElement>) {
     const active = rulerDragRef.current
     if (!active || active.pointerId !== e.pointerId || !e.isPrimary) return
-    scrubTo(e.clientX)
-    follow(e.clientX, (x) => dragRef.current.ruler(x))
+    active.pendingX = e.clientX
+    if (!active.raf) {
+      active.raf = requestAnimationFrame(() => {
+        const current = rulerDragRef.current
+        if (!current) return
+        current.raf = 0
+        const x = current.pendingX
+        current.pendingX = null
+        if (x !== null) {
+          dragRef.current.ruler(x)
+          follow(x, (px) => dragRef.current.ruler(px))
+        }
+      })
+    }
   }
 
   function finishRulerDrag(e: PointerEvent<HTMLDivElement>) {
     const active = rulerDragRef.current
     if (!active || active.pointerId !== e.pointerId) return
     stopFollowing()
+    if (active.raf) {
+      cancelAnimationFrame(active.raf)
+      active.raf = 0
+    }
+    const pendingX = active.pendingX
+    active.pendingX = null
+    if (pendingX !== null) scrubTo(pendingX)
+    scrollZoneRef.current = null
     rulerDragRef.current = null
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId)
@@ -642,6 +824,12 @@ export function Timeline({
     const active = rulerDragRef.current
     if (!active || active.pointerId !== e.pointerId) return
     stopFollowing()
+    if (active.raf) {
+      cancelAnimationFrame(active.raf)
+      active.raf = 0
+    }
+    active.pendingX = null
+    scrollZoneRef.current = null
     rulerDragRef.current = null
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId)
@@ -674,6 +862,8 @@ export function Timeline({
             e.preventDefault()
             const active = clipDragRef.current
             stopFollowing()
+            cancelDragRafs()
+            scrollZoneRef.current = null
             clipDragRef.current = null
             setDragging(null)
             setWallHit(null)
@@ -688,6 +878,8 @@ export function Timeline({
             e.preventDefault()
             const active = rulerDragRef.current
             stopFollowing()
+            cancelDragRafs()
+            scrollZoneRef.current = null
             rulerDragRef.current = null
             if (rulerRef.current?.hasPointerCapture(active.pointerId)) {
               rulerRef.current.releasePointerCapture(active.pointerId)
@@ -795,9 +987,7 @@ export function Timeline({
             })}
           </div>
           {tracks.map((track, trackIndex) => {
-            const trackClips = currentClips
-              .filter((clip) => clip.track === track.id)
-              .sort((a, b) => a.start - b.start)
+            const trackClips = clipsByTrack.get(track.id) ?? []
             const startHit =
               wallHit?.kind === 'edge' && wallHit.trackId === track.id && wallHit.edge === 'start'
             const endHit = wallHit?.kind === 'edge' && wallHit.trackId === track.id && wallHit.edge === 'end'
@@ -889,7 +1079,10 @@ export function Timeline({
             )
           })}
           <div className="ir-timeline-playhead-layer" aria-hidden>
-            <div className="ir-timeline-playhead" style={{ left: (playhead / total) * 100 + '%' }} />
+            <div
+              className="ir-timeline-playhead"
+              style={{ '--ir-playhead': playhead / total } as CSSProperties}
+            />
           </div>
         </div>
       </div>

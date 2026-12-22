@@ -1,7 +1,12 @@
 import {
+  memo,
+  useCallback,
+  useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -43,38 +48,119 @@ function snapValue(value: number, min: number, max: number, step: number) {
   return snapped > max ? at(nearest - 1) : snapped
 }
 
-function position(e: ReactPointerEvent<HTMLElement>): Point {
-  const box = e.currentTarget.getBoundingClientRect()
-  const x = box.width > 0 ? clamp((e.clientX - box.left) / box.width) : 0
-  const y = box.height > 0 ? clamp((e.clientY - box.top) / box.height) : 0
+const DIAL_TICKS = Array.from({ length: 41 }, (_, i) => ({
+  i,
+  rotate: 'rotate(' + (-140 + 7 * i) + ' 60 60)',
+  y2: i % 5 === 0 ? 15 : 10,
+}))
+
+function pointInRect(rect: DOMRect, clientX: number, clientY: number): Point {
+  const x = rect.width > 0 ? clamp((clientX - rect.left) / rect.width) : 0
+  const y = rect.height > 0 ? clamp((clientY - rect.top) / rect.height) : 0
   return [x, y]
 }
 
-function release(e: ReactPointerEvent<HTMLElement>) {
-  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-    e.currentTarget.releasePointerCapture(e.pointerId)
-  }
-  delete e.currentTarget.dataset.dragging
-}
+// Native pointer capture keeps fast drags continuous outside the surface; cache the rect on
+// pointerdown and coalesce moves to one animation frame so layout is never read mid-drag.
+function useSurfaceDrag(
+  change: (point: Point, start: boolean, event: ReactPointerEvent<HTMLElement> | null) => void,
+  disabled?: boolean
+) {
+  const changeRef = useRef(change)
+  changeRef.current = change
+  const stateRef = useRef<{
+    pointerId: number
+    target: HTMLElement
+    rect: DOMRect
+    pending: Point | null
+    raf: number
+  } | null>(null)
 
-// Native pointer capture keeps fast drags continuous outside the surface.
-function drag(change: (point: Point, start: boolean) => void, disabled?: boolean) {
+  const stop = useCallback((flush: boolean) => {
+    const active = stateRef.current
+    if (!active) return
+    if (active.raf) {
+      cancelAnimationFrame(active.raf)
+      active.raf = 0
+    }
+    const pending = flush ? active.pending : null
+    active.pending = null
+    delete active.target.dataset.dragging
+    stateRef.current = null
+    if (pending) changeRef.current(pending, false, null)
+  }, [])
+
+  useEffect(() => {
+    if (!disabled) return
+    const active = stateRef.current
+    stop(false)
+    if (active && active.target.hasPointerCapture(active.pointerId)) {
+      try {
+        active.target.releasePointerCapture(active.pointerId)
+      } catch {
+        // Already released.
+      }
+    }
+  }, [disabled, stop])
+
+  useEffect(() => () => stop(false), [stop])
+
   return {
     onPointerDown(e: ReactPointerEvent<HTMLElement>) {
       if (disabled || e.button !== 0 || !e.isPrimary) return
-      e.currentTarget.setPointerCapture(e.pointerId)
-      holdSelection(e.currentTarget)
-      e.currentTarget.dataset.dragging = 'true'
-      change(position(e), true)
+      const target = e.currentTarget
+      try {
+        target.setPointerCapture(e.pointerId)
+      } catch {
+        // Synthetic pointer events cannot be captured.
+      }
+      holdSelection(target)
+      target.dataset.dragging = 'true'
+      const rect = target.getBoundingClientRect()
+      stateRef.current = {
+        pointerId: e.pointerId,
+        target,
+        rect,
+        pending: null,
+        raf: 0,
+      }
+      changeRef.current(pointInRect(rect, e.clientX, e.clientY), true, e)
     },
     onPointerMove(e: ReactPointerEvent<HTMLElement>) {
-      if (disabled || !e.isPrimary || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-      change(position(e), false)
+      const active = stateRef.current
+      if (disabled || !e.isPrimary || !active || active.pointerId !== e.pointerId) return
+      active.pending = pointInRect(active.rect, e.clientX, e.clientY)
+      if (!active.raf) {
+        active.raf = requestAnimationFrame(() => {
+          const current = stateRef.current
+          if (!current) return
+          current.raf = 0
+          const pt = current.pending
+          current.pending = null
+          if (pt) changeRef.current(pt, false, null)
+        })
+      }
     },
-    onPointerUp: release,
-    onPointerCancel: release,
+    onPointerUp(e: ReactPointerEvent<HTMLElement>) {
+      const active = stateRef.current
+      if (!active || active.pointerId !== e.pointerId) return
+      stop(true)
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    },
+    onPointerCancel(e: ReactPointerEvent<HTMLElement>) {
+      const active = stateRef.current
+      if (!active || active.pointerId !== e.pointerId) return
+      stop(false)
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    },
     onLostPointerCapture(e: ReactPointerEvent<HTMLElement>) {
-      delete e.currentTarget.dataset.dragging
+      const active = stateRef.current
+      if (!active || active.pointerId !== e.pointerId) return
+      stop(false)
     },
   }
 }
@@ -103,11 +189,12 @@ export function Dial({
   const t = span > 0 ? clamp((value - lo) / span) : 0
   const ratioRef = useRef(t)
   ratioRef.current = t
+  const latestRef = useRef(value)
+  latestRef.current = value
   const faceRef = useRef<HTMLDivElement>(null)
   const valueRef = useRef<HTMLSpanElement>(null)
   const announcedRef = useRef<-1 | 0 | 1>(0)
   const [notice, setNotice] = useState('')
-  const ticks = Array.from({ length: 41 }, (_, i) => i)
 
   function answerEnd(direction: -1 | 1) {
     if (high <= lo || announcedRef.current === direction) return
@@ -118,8 +205,10 @@ export function Dial({
   }
 
   function commitDial(next: number) {
-    if (value > lo && value < high) announcedRef.current = 0
-    if (next !== value) set(next)
+    const cur = latestRef.current
+    if (cur > lo && cur < high) announcedRef.current = 0
+    latestRef.current = next
+    if (next !== cur) set(next)
     if (high <= lo) return
     if (next <= lo) {
       answerEnd(-1)
@@ -145,19 +234,22 @@ export function Dial({
     commitDial(snapValue(lo + ratio * span, lo, hi, increment))
   }
 
+  const faceDrag = useSurfaceDrag(point, blocked)
+  const litThreshold = t * 40
+
   return (
     <div className="iris ir-dial" data-disabled={blocked || undefined}>
-      <div ref={faceRef} className="ir-dial-face" {...drag(point, blocked)}>
+      <div ref={faceRef} className="ir-dial-face" {...faceDrag}>
         <svg viewBox="0 0 120 120" aria-hidden>
-          {ticks.map((i) => (
+          {DIAL_TICKS.map((tick) => (
             <line
-              key={i}
-              transform={'rotate(' + (-140 + 7 * i) + ' 60 60)'}
+              key={tick.i}
+              transform={tick.rotate}
               x1={60}
               y1={5}
               x2={60}
-              y2={i % 5 === 0 ? 15 : 10}
-              stroke={i <= t * 40 ? 'var(--iris-text)' : 'var(--iris-rim)'}
+              y2={tick.y2}
+              stroke={tick.i <= litThreshold ? 'var(--iris-text)' : 'var(--iris-rim)'}
               strokeLinecap="round"
             />
           ))}
@@ -261,6 +353,10 @@ export function XYPad({ label, disabled, ...props }: XYPadProps) {
     else if (wx === 0 && wy === 0 && notice) setNotice('')
   }
 
+  const padDrag = useSurfaceDrag(([a, b]) => {
+    if (!disabled) commit([round(a), round(1 - b)])
+  }, disabled)
+
   return (
     <div
       className="iris ir-stack ir-studio-stack"
@@ -281,15 +377,14 @@ export function XYPad({ label, disabled, ...props }: XYPadProps) {
       <div
         ref={padRef}
         className="ir-pad"
+        style={{ '--x': x, '--y': y } as CSSProperties}
         data-wall-x={x <= 0 ? 'min' : x >= 1 ? 'max' : undefined}
         data-wall-y={y <= 0 ? 'min' : y >= 1 ? 'max' : undefined}
-        {...drag(([a, b]) => {
-          if (!disabled) commit([round(a), round(1 - b)])
-        }, disabled)}
+        {...padDrag}
       >
-        <i aria-hidden style={{ left: pct(x) }} />
-        <i aria-hidden style={{ bottom: pct(y) }} />
-        <b aria-hidden style={{ left: pct(x), bottom: pct(y) }} />
+        <i aria-hidden />
+        <i aria-hidden />
+        <b aria-hidden />
         {(['X', 'Y'] as const).map((axis, i) => (
           <input
             key={axis}
@@ -514,6 +609,23 @@ function time(seconds: number) {
   const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
   return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0')
 }
+const WaveformBars = memo(function WaveformBars({
+  peaks,
+  litCount,
+}: {
+  peaks: readonly number[]
+  litCount: number
+}) {
+  if (peaks.length === 0) return <span className="ir-wave-empty" aria-hidden />
+  return (
+    <>
+      {peaks.map((h, i) => (
+        <i key={i} aria-hidden data-lit={i < litCount} style={{ height: pct(h) }} />
+      ))}
+    </>
+  )
+})
+
 export function Waveform({ label, samples, duration, disabled, ...props }: WaveformProps) {
   const [raw, set] = useValue(props, 0)
   const end = Number.isFinite(duration) ? Math.max(0, duration) : 0
@@ -521,19 +633,26 @@ export function Waveform({ label, samples, duration, disabled, ...props }: Wavef
   const progress = end > 0 ? value / end : 0
   const blocked = Boolean(disabled || !end)
   const step = end >= 10 ? 1 : 0.1
-  const size = Math.min(100, samples.length)
-  const peaks = Array.from({ length: size }, (_, i) => {
-    let peak = 0
-    for (
-      let j = Math.floor((i * samples.length) / size);
-      j < Math.floor(((i + 1) * samples.length) / size);
-      j++
-    ) {
-      const sample = samples[j]
-      if (Number.isFinite(sample)) peak = Math.max(peak, Math.abs(sample))
-    }
-    return clamp(peak, 0.05, 1)
-  })
+  const peaks = useMemo(() => {
+    const size = Math.min(100, samples.length)
+    return Array.from({ length: size }, (_, i) => {
+      let peak = 0
+      for (
+        let j = Math.floor((i * samples.length) / size);
+        j < Math.floor(((i + 1) * samples.length) / size);
+        j++
+      ) {
+        const sample = samples[j]
+        if (Number.isFinite(sample)) peak = Math.max(peak, Math.abs(sample))
+      }
+      return clamp(peak, 0.05, 1)
+    })
+  }, [samples])
+  const litCount = peaks.length > 0 ? Math.floor(progress * peaks.length + 0.5) : 0
+  const waveDrag = useSurfaceDrag(([x]) => {
+    if (!blocked) set(round(x * end))
+  }, blocked)
+
   return (
     <div className="iris ir-stack ir-studio-stack" data-disabled={blocked || undefined}>
       <Readout label={label}>
@@ -541,18 +660,11 @@ export function Waveform({ label, samples, duration, disabled, ...props }: Wavef
       </Readout>
       <div
         className="ir-wave"
-        {...drag(([x]) => {
-          if (!blocked) set(round(x * end))
-        }, blocked)}
+        style={{ '--progress': progress } as CSSProperties}
+        {...waveDrag}
       >
-        {peaks.length > 0 ? (
-          peaks.map((h, i) => (
-            <i key={i} aria-hidden data-lit={(i + 0.5) / size <= progress} style={{ height: pct(h) }} />
-          ))
-        ) : (
-          <span className="ir-wave-empty" aria-hidden />
-        )}
-        <b aria-hidden style={{ left: pct(progress) }} />
+        <WaveformBars peaks={peaks} litCount={litCount} />
+        <b aria-hidden />
         <input
           type="range"
           className="ir-hidden-range"
@@ -581,19 +693,27 @@ export interface ComparisonProps extends ValueProps<number> {
 export function Comparison({ label, before, after, disabled, ...props }: ComparisonProps) {
   const [value, set] = useValue(props, 50)
   const pos = Math.round(clamp(Number.isFinite(value) ? value : 50, 0, 100))
+  const compareDrag = useSurfaceDrag(([x]) => {
+    if (!disabled) set(Math.round(x * 100))
+  }, disabled)
+
   return (
     <div
       className="iris ir-comparison"
       data-disabled={disabled || undefined}
-      {...drag(([x]) => {
-        if (!disabled) set(Math.round(x * 100))
-      }, disabled)}
+      {...compareDrag}
     >
       <div>{after}</div>
       <div style={{ clipPath: 'inset(0 ' + (100 - pos) + '% 0 0)' }}>{before}</div>
-      <i aria-hidden style={{ left: pos + '%' }} />
-      <span aria-hidden style={{ left: 'clamp(16px,' + pos + '%,100% - 16px)' }}>
-        <ArrowLeftRight size={16} />
+      <span
+        className="ir-comparison-overlay"
+        aria-hidden
+        style={{ '--pos': pos } as CSSProperties}
+      >
+        <i />
+        <span>
+          <ArrowLeftRight size={16} />
+        </span>
       </span>
       <input
         className="ir-hidden-range"
@@ -807,6 +927,19 @@ export function EasingEditor({ label, disabled, ...props }: EasingEditorProps) {
     set(next)
   }
 
+  const curveDrag = useSurfaceDrag(([x, y], start, e) => {
+    if (start && e) {
+      const target = e.target as HTMLElement
+      if (target.dataset.handle === '0' || target.dataset.handle === '2') {
+        handle.current = Number(target.dataset.handle)
+      } else {
+        const [ca, cb, cc, cd] = latestRef.current
+        handle.current = Math.hypot(x - ca, y - 1 + cb) < Math.hypot(x - cc, y - 1 + cd) ? 0 : 2
+      }
+    }
+    update(handle.current, x, 1 - y)
+  }, disabled)
+
   return (
     <div
       className="iris ir-stack ir-studio-stack"
@@ -815,21 +948,7 @@ export function EasingEditor({ label, disabled, ...props }: EasingEditorProps) {
       data-disabled={disabled || undefined}
     >
       <Readout label={label}>{clamped.map((v) => v.toFixed(2)).join(' ')}</Readout>
-      <div
-        className="ir-curve"
-        onPointerDownCapture={(e) => {
-          if (disabled || e.button !== 0 || !e.isPrimary) return
-          const target = e.target as HTMLElement
-          if (target.dataset.handle === '0' || target.dataset.handle === '2') {
-            handle.current = Number(target.dataset.handle)
-            return
-          }
-          const [x, y] = position(e)
-          const [ca, cb, cc, cd] = latestRef.current
-          handle.current = Math.hypot(x - ca, y - 1 + cb) < Math.hypot(x - cc, y - 1 + cd) ? 0 : 2
-        }}
-        {...drag(([x, y]) => update(handle.current, x, 1 - y), disabled)}
-      >
+      <div className="ir-curve" {...curveDrag}>
         <svg viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden>
           <path
             d="M0 100 L200 0"
@@ -868,7 +987,7 @@ export function EasingEditor({ label, disabled, ...props }: EasingEditorProps) {
             key={i}
             data-handle={i}
             disabled={disabled}
-            style={{ left: pct(clamped[i]), bottom: pct(clamped[i + 1]) }}
+            style={{ '--hx': clamped[i], '--hy': clamped[i + 1] } as CSSProperties}
             aria-label={
               (i ? 'End' : 'Start') +
               ' handle ' +

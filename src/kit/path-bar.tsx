@@ -72,12 +72,48 @@ function preserveNewFocus(event: Event) {
   if (activeElement && activeElement !== body && !panel.contains(activeElement)) event.preventDefault()
 }
 
+function readScopedAttr(el: Element | null | undefined, attr: string) {
+  if (!el) return null
+  const host = el.closest(`[${attr}]`)
+  const doc = el.ownerDocument
+  if (!host || host === doc.documentElement || host === doc.body) return null
+  return host.getAttribute(attr)
+}
+
+function applyScopedContext(target: HTMLElement | null, source: Element | null | undefined) {
+  if (!target) return
+  const theme = readScopedAttr(source, 'data-theme')
+  const motion = readScopedAttr(source, 'data-motion')
+  if (theme) target.setAttribute('data-theme', theme)
+  else target.removeAttribute('data-theme')
+  if (motion) target.setAttribute('data-motion', motion)
+  else target.removeAttribute('data-motion')
+}
+
 function prefersReducedMotion(el: HTMLElement | null) {
   if (typeof window === 'undefined') return true
   if (el?.closest('[data-motion="reduced"]') || document.documentElement.dataset.motion === 'reduced') {
     return true
   }
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+}
+
+function scrollChildIntoView(scroller: HTMLElement, target: HTMLElement, smooth: boolean) {
+  if (scroller.scrollWidth <= scroller.clientWidth) return
+  const sRect = scroller.getBoundingClientRect()
+  const tRect = target.getBoundingClientRect()
+  const pad = 4
+  let delta = 0
+  if (tRect.left < sRect.left + pad) {
+    delta = tRect.left - (sRect.left + pad)
+  } else if (tRect.right > sRect.right - pad) {
+    delta = tRect.right - (sRect.right - pad)
+  }
+  if (Math.abs(delta) < 1) return
+  scroller.scrollBy({
+    left: delta,
+    behavior: smooth && !prefersReducedMotion(scroller) ? 'smooth' : 'auto',
+  })
 }
 
 export function PathBar({
@@ -110,9 +146,19 @@ export function PathBar({
   const copyBtnRef = useRef<HTMLButtonElement>(null)
   const copyTimerRef = useRef(0)
   const pendingFocusRef = useRef<'edit' | 'last' | null>(null)
+  const composingRef = useRef(false)
+  const lastAnnouncementRef = useRef('')
+  const overflowRef = useRef({ start: false, end: false })
+  const hasMountedRef = useRef(false)
 
   const effectivePath = rawPath ?? segments.map((seg) => seg.label).join(separator)
   const segmentSignature = segments.map((seg) => seg.id + '\0' + seg.label).join('|')
+
+  function announce(message: string) {
+    const next = message === lastAnnouncementRef.current ? message + '\u200b' : message
+    lastAnnouncementRef.current = next
+    setAnnouncement(next)
+  }
 
   useEffect(() => () => window.clearTimeout(copyTimerRef.current), [])
 
@@ -121,32 +167,64 @@ export function PathBar({
     if (disabled && openMenu !== null) setOpenMenu(null)
   }, [disabled, editing, openMenu])
 
-  // Keep overflow fade flags synchronized with track scroll and width.
+  // Keep overflow fade flags synchronized with track scroll and width (rAF-coalesced).
   useLayoutEffect(() => {
     const track = trackRef.current
     if (!track || editing) {
-      setOverflow({ start: false, end: false })
+      if (overflowRef.current.start || overflowRef.current.end) {
+        overflowRef.current = { start: false, end: false }
+        setOverflow({ start: false, end: false })
+      }
       return
     }
-    const sync = () => {
-      const max = track.scrollWidth - track.clientWidth
-      if (max <= 1) {
-        setOverflow((prev) => (prev.start || prev.end ? { start: false, end: false } : prev))
+    let maxScroll = Math.max(0, track.scrollWidth - track.clientWidth)
+    let rafId = 0
+
+    const updateFlags = () => {
+      rafId = 0
+      if (maxScroll <= 1) {
+        if (overflowRef.current.start || overflowRef.current.end) {
+          overflowRef.current = { start: false, end: false }
+          setOverflow({ start: false, end: false })
+        }
         return
       }
       const pos = Math.abs(track.scrollLeft)
       const start = pos > 2
-      const end = max - pos > 2
-      const next = { start, end }
-      setOverflow((prev) => (prev.start === next.start && prev.end === next.end ? prev : next))
+      const end = maxScroll - pos > 2
+      if (overflowRef.current.start !== start || overflowRef.current.end !== end) {
+        overflowRef.current = { start, end }
+        setOverflow({ start, end })
+      }
     }
-    sync()
-    const observer = new ResizeObserver(sync)
+
+    const measureAndSync = () => {
+      maxScroll = Math.max(0, track.scrollWidth - track.clientWidth)
+      updateFlags()
+    }
+
+    const onScroll = () => {
+      if (rafId === 0) rafId = window.requestAnimationFrame(updateFlags)
+    }
+
+    const onWheel = (event: WheelEvent) => {
+      if (maxScroll <= 1) return
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      const before = track.scrollLeft
+      track.scrollLeft += event.deltaY
+      if (track.scrollLeft !== before) event.preventDefault()
+    }
+
+    measureAndSync()
+    const observer = new ResizeObserver(measureAndSync)
     observer.observe(track)
-    track.addEventListener('scroll', sync, { passive: true })
+    track.addEventListener('scroll', onScroll, { passive: true })
+    track.addEventListener('wheel', onWheel, { passive: false })
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
       observer.disconnect()
-      track.removeEventListener('scroll', sync)
+      track.removeEventListener('scroll', onScroll)
+      track.removeEventListener('wheel', onWheel)
     }
   }, [editing, segmentSignature])
 
@@ -154,12 +232,14 @@ export function PathBar({
   useLayoutEffect(() => {
     const track = trackRef.current
     if (!track || editing) return
+    const smooth = hasMountedRef.current
+    hasMountedRef.current = true
     const max = track.scrollWidth - track.clientWidth
     if (max <= 1) return
     const rtl = track.matches(':dir(rtl)')
     track.scrollTo({
       left: rtl ? -max : max,
-      behavior: prefersReducedMotion(track) ? 'auto' : 'smooth',
+      behavior: smooth && !prefersReducedMotion(track) ? 'smooth' : 'auto',
     })
   }, [segmentSignature, editing])
 
@@ -202,19 +282,21 @@ export function PathBar({
     const trimmed = draft.trim()
     if (!trimmed) {
       respond(rootRef.current, 'refuse')
-      setAnnouncement('Path cannot be empty')
+      announce('Path cannot be empty')
       inputRef.current?.focus({ preventScroll: true })
       return
     }
     pendingFocusRef.current = 'edit'
     setEditing(false)
     onPathSubmit?.(trimmed)
-    setAnnouncement(`Path set to ${trimmed}`)
+    announce(`Path set to ${trimmed}`)
   }
 
   function handleTrackClick(event: ReactMouseEvent<HTMLDivElement>) {
     if (!editable || disabled) return
-    if (event.target instanceof Element && event.target.closest('button')) return
+    const target = event.target
+    if (!(target instanceof Node) || !event.currentTarget.contains(target)) return
+    if (target instanceof Element && target.closest('button, .ir-path-bar-list')) return
     enterEdit()
   }
 
@@ -229,7 +311,7 @@ export function PathBar({
     }
     onCopy?.(effectivePath)
     setCopied(true)
-    setAnnouncement('Path copied')
+    announce('Path copied')
     respond(copyBtnRef.current, 'pop')
     window.clearTimeout(copyTimerRef.current)
     copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600)
@@ -273,12 +355,12 @@ export function PathBar({
         : event.key === 'End'
           ? stops[stops.length - 1]
           : stops[(index + step + stops.length) % stops.length]
-    next.focus()
-    next.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    next.focus({ preventScroll: true })
+    scrollChildIntoView(track, next, false)
   }
 
   function handleInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return
+    if (composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.key === 'Enter') {
       event.preventDefault()
       commitEdit()
@@ -324,6 +406,12 @@ export function PathBar({
             autoComplete="off"
             autoCapitalize="off"
             disabled={disabled}
+            onCompositionStart={() => {
+              composingRef.current = true
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false
+            }}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleInputKeyDown}
           />
@@ -369,6 +457,7 @@ export function PathBar({
                   const isCurrent = index === segments.length - 1
                   const segKey = `${segment.id}-${index}`
                   const hasSiblings = Boolean(segment.siblings && segment.siblings.length > 0)
+                  const siblingsHaveIcons = hasSiblings && segment.siblings!.some((item) => item.icon)
                   const segDisabled = disabled || Boolean(segment.disabled)
 
                   return (
@@ -413,6 +502,7 @@ export function PathBar({
                         </button>
                         {hasSiblings && (
                           <M.Root
+                            modal={false}
                             open={openMenu === segKey}
                             onOpenChange={(next) => setOpenMenu(next ? segKey : null)}
                           >
@@ -431,6 +521,7 @@ export function PathBar({
                             </M.Trigger>
                             <M.Portal>
                               <M.Content
+                                ref={(node) => applyScopedContext(node, rootRef.current)}
                                 className="iris ir-float ir-dropdown ir-path-bar-menu"
                                 aria-label={`Siblings of ${segment.label}`}
                                 align="start"
@@ -453,7 +544,7 @@ export function PathBar({
                                       disabled={sibling.disabled}
                                       onSelect={() => onSelectSibling?.(sibling, segment, index)}
                                     >
-                                      {segment.siblings!.some((item) => item.icon) && (
+                                      {siblingsHaveIcons && (
                                         <span className="ir-option-icon" aria-hidden="true">
                                           {sibling.icon}
                                         </span>

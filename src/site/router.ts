@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { docList } from '../catalog'
 
-const paths = new Set(['/', '/saved', '/components', ...docList.map((d) => d.route)])
+const docByRoute = new Map(docList.map((d) => [d.route, d]))
+const paths = new Set(['/', '/saved', '/components', ...docByRoute.keys()])
 const normalize = (path: string) => {
   const clean = path.replace(/\/+$/, '') || '/'
   return clean === '/docs' ? '/docs/getting-started' : clean
@@ -82,7 +83,7 @@ export function usePath() {
   }, [])
   useLayoutEffect(() => {
     const title =
-      docList.find((d) => d.route === path)?.name ??
+      docByRoute.get(path)?.name ??
       (path === '/'
         ? 'React UI kit'
         : path === '/components'

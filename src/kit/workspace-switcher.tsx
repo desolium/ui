@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import * as P from 'radix-ui/popover'
 import { Command } from 'cmdk'
 import Check from 'lucide-react/icons/check'
@@ -86,7 +86,11 @@ export function WorkspaceSwitcher({
 
   const isOpen = open && !disabled
   const isSearchable = searchable ?? options.length > 6
-  const selected = options.find((option) => option.value === value)
+  const monograms = useMemo(
+    () => new Map(options.map((option) => [option.value, option.icon ? '' : monogram(option.label)])),
+    [options]
+  )
+  const selected = useMemo(() => options.find((option) => option.value === value), [options, value])
   const initialHighlight =
     selected && !selected.disabled ? selected.value : options.find((option) => !option.disabled)?.value
 
@@ -140,7 +144,7 @@ export function WorkspaceSwitcher({
             data-swap={swapped || undefined}
           >
             <span className="ir-workspace-switcher-tile" aria-hidden="true">
-              {selected ? (selected.icon ?? monogram(selected.label)) : '?'}
+              {selected ? (selected.icon ?? monograms.get(selected.value) ?? '?') : '?'}
             </span>
             <span className="ir-workspace-switcher-copy">
               <span className="ir-workspace-switcher-name">{selected?.label ?? label}</span>
@@ -254,7 +258,7 @@ export function WorkspaceSwitcher({
                     >
                       <span className="ir-workspace-switcher-option-main">
                         <span className="ir-workspace-switcher-tile" aria-hidden="true">
-                          {option.icon ?? monogram(option.label)}
+                          {option.icon ?? monograms.get(option.value) ?? '?'}
                         </span>
                         <span className="ir-workspace-switcher-copy">
                           <span className="ir-workspace-switcher-name">

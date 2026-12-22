@@ -62,7 +62,7 @@ Tab moves to the selected radio button. Left and Right move focus and selection 
 
 ## Motion
 
-A tap or key press softens the chosen option. The highlight moves beneath the labels over 200 ms. Its edge softens by 2 px during travel and sharpens as it settles. A new selection redirects the same highlight from its current position. Reduced motion places it directly under the new choice.
+A tap or key press softens the chosen option. The highlight moves beneath the labels over 150 ms. Its edge softens by 1.4 px during travel and sharpens as it settles. A new selection redirects the same highlight from its current position. Reduced motion places it directly under the new choice.
 
 ## Related
 

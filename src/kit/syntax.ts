@@ -144,23 +144,39 @@ export function highlight(source: string, language: string): SyntaxToken[][] | n
   const family = FAMILY_OF.get(language.trim().toLowerCase())
   if (!family) return null
   const lines: SyntaxToken[][] = [[]]
+  function appendPart(part: string, kind?: SyntaxKind) {
+    if (!part) return
+    const line = lines[lines.length - 1]
+    const previous = line[line.length - 1]
+    if (previous && previous.kind === kind) previous.text += part
+    else line.push({ text: part, kind })
+  }
   function push(text: string, kind?: SyntaxKind) {
-    text.split('\n').forEach((part, i) => {
+    if (!text.includes('\n')) {
+      appendPart(text, kind)
+      return
+    }
+    const parts = text.split('\n')
+    for (let i = 0; i < parts.length; i++) {
       if (i) lines.push([])
-      if (!part) return
-      const line = lines[lines.length - 1]
-      const previous = line[line.length - 1]
-      if (previous && previous.kind === kind) previous.text += part
-      else line.push({ text: part, kind })
-    })
+      appendPart(parts[i], kind)
+    }
   }
   let from = 0
   for (const match of source.matchAll(patternOf(family))) {
-    const [text] = match
+    const text = match[0]
     if (!text) continue
-    const end = match.index + text.length
-    const [name] = Object.entries(match.groups!).find(([, value]) => value !== undefined)!
-    if (match.index > from) push(source.slice(from, match.index))
+    const idx = match.index
+    const end = idx + text.length
+    const groups = match.groups!
+    let name = ''
+    for (const key in groups) {
+      if (groups[key] !== undefined) {
+        name = key
+        break
+      }
+    }
+    if (idx > from) push(source.slice(from, idx))
     const kind =
       name === 'word'
         ? wordKind(family, source, text, end)

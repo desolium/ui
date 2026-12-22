@@ -44,7 +44,6 @@ const initialSteps: ChecklistItem[] = [
 
 export function Example() {
   const [items, setItems] = useState(initialSteps)
-  const [checkedSmoke, setCheckedSmoke] = useState(false)
 
   function toggle(id: string, done: boolean) {
     setItems((list) => list.map((item) => (item.id === id ? { ...item, done } : item)))
@@ -58,12 +57,8 @@ export function Example() {
           ? {
               ...item,
               action: {
-                label: checkedSmoke ? 'Verified' : 'Run check',
-                disabled: checkedSmoke,
-                onClick: () => {
-                  setCheckedSmoke(true)
-                  toggle('smoke', true)
-                },
+                label: 'Run check',
+                onClick: () => toggle('smoke', true),
               },
             }
           : item
@@ -94,7 +89,7 @@ Omit `onToggle` to let the checklist manage completion internally from each item
 
 ## Keyboard and accessibility
 
-Tab moves through the optional `"Hide completed"` button, each step's checkbox, any inline action button and each expandable detail chevron. Space toggles a focused checkbox and Enter or Space activates action and expand controls. Every checkbox uses `role="checkbox"` with `aria-checked`, links expanded descriptions through `aria-describedby`, and keeps sibling action and expand buttons outside the checkbox control. The slim progress bar exposes `role="progressbar"` with current completion values. When all required steps transition to complete, a labeled `"Ready"` status pill appears and a polite `role="status"` region announces completion once without repeating on initial mount.
+Tab moves through the optional `"Hide completed"` button, each step's checkbox, any inline action button and each expandable detail chevron. Space toggles a focused checkbox and Enter or Space activates action and expand controls. Every checkbox uses `role="checkbox"` with `aria-checked`, links expanded descriptions through `aria-describedby`, and keeps sibling action and expand buttons outside the checkbox control. When checking a row hides it under `"Hide completed"`, activating `"Show completed"` clears the empty state, or an inline action disappears after activation, focus moves cleanly to the next visible step or toggle so keyboard focus never drops to the document body. The slim progress bar exposes `role="progressbar"` with current completion values. When all required steps transition to complete, a labeled `"Ready"` status pill appears and a polite `role="status"` region announces completion once without repeating on initial mount.
 
 ## Motion
 

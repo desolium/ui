@@ -7,7 +7,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type WheelEvent as ReactWheelEvent,
 } from 'react'
 import ChevronLeft from 'lucide-react/icons/chevron-left'
 import ChevronRight from 'lucide-react/icons/chevron-right'
@@ -16,7 +15,7 @@ import Plus from 'lucide-react/icons/plus'
 import X from 'lucide-react/icons/x'
 import { pressFeedback } from './press'
 import { respond } from './respond'
-import { holdSelection, useValue, type ValueProps } from './shared'
+import { clamp, holdSelection, useValue, type ValueProps } from './shared'
 
 export interface TabBarItem {
   id: string
@@ -67,16 +66,31 @@ function reorderList<T>(list: readonly T[], from: number, to: number): T[] {
   return next
 }
 
-function partitionBounds(items: readonly TabBarItem[], pinned: boolean): [number, number] {
-  let first = -1
-  let last = -1
-  for (let i = 0; i < items.length; i++) {
-    if (Boolean(items[i].pinned) === pinned) {
-      if (first === -1) first = i
-      last = i
-    }
-  }
+function partitionBounds(items: readonly TabBarItem[], originIndex: number): [number, number] {
+  const pinned = Boolean(items[originIndex]?.pinned)
+  let first = originIndex
+  let last = originIndex
+  while (first > 0 && Boolean(items[first - 1].pinned) === pinned) first -= 1
+  while (last < items.length - 1 && Boolean(items[last + 1].pinned) === pinned) last += 1
   return [first, last]
+}
+
+function scrollChildIntoView(scroller: HTMLElement, target: HTMLElement, smooth: boolean) {
+  if (scroller.scrollWidth <= scroller.clientWidth) return
+  const sRect = scroller.getBoundingClientRect()
+  const tRect = target.getBoundingClientRect()
+  const pad = 4
+  let delta = 0
+  if (tRect.left < sRect.left + pad) {
+    delta = tRect.left - (sRect.left + pad)
+  } else if (tRect.right > sRect.right - pad) {
+    delta = tRect.right - (sRect.right - pad)
+  }
+  if (Math.abs(delta) < 1) return
+  scroller.scrollBy({
+    left: delta,
+    behavior: smooth && !prefersReducedMotion(scroller) ? 'smooth' : 'auto',
+  })
 }
 
 export function TabBar({
@@ -109,13 +123,14 @@ export function TabBar({
   const animationsRef = useRef(new Map<string, Animation>())
   const pendingFocusIdRef = useRef<string | null>(null)
   const suppressClickRef = useRef(false)
+  const suppressClickTimerRef = useRef(0)
   const lastAnnouncementRef = useRef('')
+  const overflowRef = useRef({ start: false, end: false })
+  const hasMountedRef = useRef(false)
   const dragCleanupRef = useRef<(() => void) | null>(null)
   const dragLiveRef = useRef<{
     id: string
-    anchorLeft: number
-    startX: number
-    lastClientX: number
+    translateX: number
   } | null>(null)
 
   const itemsRef = useRef(items)
@@ -137,61 +152,65 @@ export function TabBar({
     return item.closable ?? closable
   }
 
-  function snapshotPositions() {
+  function snapshotPositions(skipId?: string) {
     if (prefersReducedMotion(scrollRef.current)) {
       prevLeftsRef.current = null
       return
     }
     const map = new Map<string, number>()
     for (const [id, node] of itemRefs.current) {
+      if (id === skipId) continue
       map.set(id, node.getBoundingClientRect().left)
     }
     prevLeftsRef.current = map
   }
 
-  // FLIP-animate sibling tabs on reorder, keep the dragged tab pinned under
-  // the pointer across DOM slot swaps, and restore pending focus after close/reorder.
+  // FLIP-animate sibling tabs on reorder (read all positions first, then write
+  // transforms/animations), keep the dragged tab pinned under the pointer across
+  // DOM slot swaps, and restore pending focus after close/reorder.
   useLayoutEffect(() => {
-    const live = dragLiveRef.current
-    if (live && draggingId === live.id) {
-      const node = itemRefs.current.get(live.id)
-      if (node) {
-        const rect = node.getBoundingClientRect()
-        const prevDx = parseFloat(node.dataset.dx ?? '0') || 0
-        const naturalLeft = rect.left - prevDx
-        const desiredLeft = live.anchorLeft + (live.lastClientX - live.startX)
-        const nextDx = desiredLeft - naturalLeft
-        node.dataset.dx = String(nextDx)
-        node.style.transform = `translate3d(${nextDx}px, 0, 0)`
-      }
-    }
-
     const prev = prevLeftsRef.current
     prevLeftsRef.current = null
+    const deltas: Array<{ id: string; node: HTMLDivElement; dx: number }> = []
+
     if (prev && !prefersReducedMotion(scrollRef.current)) {
-      for (const [id, node] of itemRefs.current) {
+      for (const [id] of itemRefs.current) {
         if (id === draggingId) continue
-        const before = prev.get(id)
-        if (before === undefined) continue
         const existing = animationsRef.current.get(id)
         if (existing) {
           existing.cancel()
           animationsRef.current.delete(id)
         }
+      }
+      for (const [id, node] of itemRefs.current) {
+        if (id === draggingId) continue
+        const before = prev.get(id)
+        if (before === undefined) continue
         const after = node.getBoundingClientRect().left
         const dx = before - after
-        if (Math.abs(dx) < 0.5) continue
-        const anim = node.animate(
-          [{ transform: `translate3d(${dx}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
-          { duration: 200, easing: 'cubic-bezier(.2,.76,.2,1)' }
-        )
-        animationsRef.current.set(id, anim)
-        anim.onfinish = () => {
-          if (animationsRef.current.get(id) === anim) animationsRef.current.delete(id)
-        }
-        anim.oncancel = () => {
-          if (animationsRef.current.get(id) === anim) animationsRef.current.delete(id)
-        }
+        if (Math.abs(dx) >= 0.5) deltas.push({ id, node, dx })
+      }
+    }
+
+    const live = dragLiveRef.current
+    if (live && draggingId === live.id) {
+      const node = itemRefs.current.get(live.id)
+      if (node) {
+        node.style.transform = `translate3d(${live.translateX}px, 0, 0)`
+      }
+    }
+
+    for (const { id, node, dx } of deltas) {
+      const anim = node.animate(
+        [{ transform: `translate3d(${dx}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
+        { duration: 200, easing: 'cubic-bezier(.2,.76,.2,1)' }
+      )
+      animationsRef.current.set(id, anim)
+      anim.onfinish = () => {
+        if (animationsRef.current.get(id) === anim) animationsRef.current.delete(id)
+      }
+      anim.oncancel = () => {
+        if (animationsRef.current.get(id) === anim) animationsRef.current.delete(id)
       }
     }
 
@@ -202,54 +221,85 @@ export function TabBar({
         addRef.current?.focus({ preventScroll: true })
       } else {
         const target = tabRefs.current.get(focusId)
+        const scroller = scrollRef.current
         if (target && !target.disabled) {
           target.focus({ preventScroll: true })
-          target.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+          if (scroller) scrollChildIntoView(scroller, target, false)
         }
       }
     }
   }, [orderSignature, draggingId])
 
-  // Track horizontal overflow for scroll buttons and edge fade masks.
+  // Track horizontal overflow for scroll buttons and edge fade masks (rAF-coalesced),
+  // and map vertical wheel events onto horizontal scrolling when overflowing.
   useLayoutEffect(() => {
     const scroller = scrollRef.current
     if (!scroller) return
-    const sync = () => {
-      const max = scroller.scrollWidth - scroller.clientWidth
-      if (max <= 1) {
-        setOverflow((prev) => (prev.start || prev.end ? { start: false, end: false } : prev))
+    let maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+    let rafId = 0
+
+    const updateFlags = () => {
+      rafId = 0
+      if (maxScroll <= 1) {
+        if (overflowRef.current.start || overflowRef.current.end) {
+          overflowRef.current = { start: false, end: false }
+          setOverflow({ start: false, end: false })
+        }
         return
       }
       const pos = Math.abs(scroller.scrollLeft)
       const start = pos > 2
-      const end = max - pos > 2
-      setOverflow((prev) => (prev.start === start && prev.end === end ? prev : { start, end }))
+      const end = maxScroll - pos > 2
+      if (overflowRef.current.start !== start || overflowRef.current.end !== end) {
+        overflowRef.current = { start, end }
+        setOverflow({ start, end })
+      }
     }
-    sync()
-    const observer = new ResizeObserver(sync)
+
+    const measureAndSync = () => {
+      maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+      updateFlags()
+    }
+
+    const onScroll = () => {
+      if (rafId === 0) rafId = window.requestAnimationFrame(updateFlags)
+    }
+
+    const onWheel = (event: WheelEvent) => {
+      if (maxScroll <= 1) return
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      const before = scroller.scrollLeft
+      scroller.scrollLeft += event.deltaY
+      if (scroller.scrollLeft !== before) event.preventDefault()
+    }
+
+    measureAndSync()
+    const observer = new ResizeObserver(measureAndSync)
     observer.observe(scroller)
-    scroller.addEventListener('scroll', sync, { passive: true })
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    scroller.addEventListener('wheel', onWheel, { passive: false })
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
       observer.disconnect()
-      scroller.removeEventListener('scroll', sync)
+      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('wheel', onWheel)
     }
   }, [orderSignature])
 
-  // Scroll the active tab into view when selection changes.
+  // Scroll the active tab into view inside the tab strip without scrolling the page.
   useLayoutEffect(() => {
     if (draggingId) return
+    const smooth = hasMountedRef.current
+    hasMountedRef.current = true
     const tab = tabRefs.current.get(active)
     const scroller = scrollRef.current
-    if (!tab || !scroller || scroller.scrollWidth <= scroller.clientWidth) return
-    tab.scrollIntoView({
-      inline: 'nearest',
-      block: 'nearest',
-      behavior: prefersReducedMotion(scroller) ? 'auto' : 'smooth',
-    })
+    if (!tab || !scroller) return
+    scrollChildIntoView(scroller, tab, smooth)
   }, [active, draggingId])
 
   useEffect(() => {
     return () => {
+      window.clearTimeout(suppressClickTimerRef.current)
       dragCleanupRef.current?.()
       dragCleanupRef.current = null
       for (const anim of animationsRef.current.values()) anim.cancel()
@@ -272,22 +322,30 @@ export function TabBar({
     })
   }
 
-  function handleWheel(event: ReactWheelEvent<HTMLDivElement>) {
-    const scroller = scrollRef.current
-    if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
-    scroller.scrollLeft += event.deltaY
-  }
-
   function closeTab(item: TabBarItem, index: number, shiftFocus: boolean) {
     if (!isClosable(item)) return
+    let fallbackId: string | null = null
+    for (let i = index + 1; i < items.length; i++) {
+      if (!items[i].disabled) {
+        fallbackId = items[i].id
+        break
+      }
+    }
+    if (!fallbackId) {
+      for (let i = index - 1; i >= 0; i--) {
+        if (!items[i].disabled) {
+          fallbackId = items[i].id
+          break
+        }
+      }
+    }
+    if (valueProps.value === undefined && item.id === active) {
+      setActive(fallbackId ?? '')
+    }
     if (shiftFocus) {
-      const remaining = items.filter((entry, idx) => idx !== index && !entry.disabled)
-      if (remaining.length > 0) {
-        const nextIndex = Math.min(index, remaining.length - 1)
-        const nextId = remaining[nextIndex].id
-        setFocused(nextId)
-        pendingFocusIdRef.current = nextId
+      if (fallbackId) {
+        setFocused(fallbackId)
+        pendingFocusIdRef.current = fallbackId
       } else if (onAdd) {
         pendingFocusIdRef.current = '__add__'
       }
@@ -306,7 +364,7 @@ export function TabBar({
       if (!onReorder || item.disabled) return
       event.preventDefault()
       const step = (event.key === 'ArrowRight') !== rtl ? 1 : -1
-      const [minIdx, maxIdx] = partitionBounds(items, Boolean(item.pinned))
+      const [minIdx, maxIdx] = partitionBounds(items, index)
       const targetIdx = index + step
       if (targetIdx < minIdx || targetIdx > maxIdx) {
         respond(itemRefs.current.get(item.id), 'edgeX', step === 1 ? 1 : -1)
@@ -347,29 +405,68 @@ export function TabBar({
     setFocused(nextItem.id)
     setActive(nextItem.id)
     const nextEl = tabRefs.current.get(nextItem.id)
-    nextEl?.focus()
-    nextEl?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    if (nextEl) {
+      nextEl.focus({ preventScroll: true })
+      if (scroller) scrollChildIntoView(scroller, nextEl, false)
+    }
   }
 
   function startPointerDrag(event: ReactPointerEvent<HTMLDivElement>, item: TabBarItem, originIndex: number) {
     if (!onReorder || item.disabled || event.button !== 0 || !event.isPrimary) return
     if (event.target instanceof Element && event.target.closest('.ir-tab-bar-close')) return
     dragCleanupRef.current?.()
+    suppressClickRef.current = false
+    window.clearTimeout(suppressClickTimerRef.current)
 
     const node = itemRefs.current.get(item.id)
     const scroller = scrollRef.current
     if (!node || !scroller) return
 
-    holdSelection(event.currentTarget)
+    const releaseSelection = holdSelection(event.currentTarget)
 
     const pointerId = event.pointerId
     const startX = event.clientX
     const startScrollLeft = scroller.scrollLeft
+    let latestClientX = startX
     let activeDrag = false
+    let rafId = 0
     let working = itemsRef.current.map((entry) => ({ ...entry }))
     let currentIndex = originIndex
-    const [minIdx, maxIdx] = partitionBounds(working, Boolean(item.pinned))
-    let anchorLeft = node.getBoundingClientRect().left
+    const [minIdx, maxIdx] = partitionBounds(working, originIndex)
+
+    // Geometry cached once when the drag crosses threshold (no layout reads per frame).
+    let rtl = false
+    let gap = 2
+    let draggedWidth = 0
+    let partitionOrigin = 0
+    let partitionMaxRight = 0
+    let minDragLeft = 0
+    let maxDragLeft = 0
+    let anchorContentLeft = 0
+    const widths = new Map<string, number>()
+
+    const computeSlots = (order: readonly TabBarItem[]) => {
+      const lefts: number[] = []
+      const centers: number[] = []
+      if (!rtl) {
+        let cursor = partitionOrigin
+        for (let i = minIdx; i <= maxIdx; i++) {
+          const w = widths.get(order[i].id) ?? 0
+          lefts[i] = cursor
+          centers[i] = cursor + w / 2
+          cursor += w + gap
+        }
+      } else {
+        let cursor = partitionMaxRight
+        for (let i = minIdx; i <= maxIdx; i++) {
+          const w = widths.get(order[i].id) ?? 0
+          lefts[i] = cursor - w
+          centers[i] = cursor - w / 2
+          cursor -= w + gap
+        }
+      }
+      return { lefts, centers }
+    }
 
     const controller = new AbortController()
     const { signal } = controller
@@ -378,12 +475,16 @@ export function TabBar({
       const currentNode = itemRefs.current.get(item.id)
       if (currentNode) {
         currentNode.style.transform = ''
-        delete currentNode.dataset.dx
       }
     }
 
     const teardown = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId)
+        rafId = 0
+      }
       controller.abort()
+      releaseSelection()
       dragLiveRef.current = null
       clearTransform()
       if (node.hasPointerCapture(pointerId)) {
@@ -397,18 +498,77 @@ export function TabBar({
     }
     dragCleanupRef.current = teardown
 
+    const scheduleSuppressReset = () => {
+      window.clearTimeout(suppressClickTimerRef.current)
+      suppressClickTimerRef.current = window.setTimeout(() => {
+        suppressClickRef.current = false
+      }, 0)
+    }
+
+    const applyFrame = () => {
+      rafId = 0
+      if (!activeDrag) return
+      const currentNode = itemRefs.current.get(item.id)
+      if (!currentNode) return
+
+      const rawDesiredLeft =
+        anchorContentLeft + (latestClientX - startX) + (scroller.scrollLeft - startScrollLeft)
+      const desiredLeft = clamp(rawDesiredLeft, minDragLeft, maxDragLeft)
+      const desiredRight = desiredLeft + draggedWidth
+
+      let { lefts, centers } = computeSlots(working)
+      const hysteresis = Math.max(gap, 2) / 2
+      let swapped = false
+
+      while (true) {
+        let nextIndex = currentIndex
+        if (!rtl) {
+          if (currentIndex < maxIdx && desiredRight > centers[currentIndex + 1] + hysteresis) {
+            nextIndex = currentIndex + 1
+          } else if (currentIndex > minIdx && desiredLeft < centers[currentIndex - 1] - hysteresis) {
+            nextIndex = currentIndex - 1
+          }
+        } else {
+          if (currentIndex < maxIdx && desiredLeft < centers[currentIndex + 1] - hysteresis) {
+            nextIndex = currentIndex + 1
+          } else if (currentIndex > minIdx && desiredRight > centers[currentIndex - 1] + hysteresis) {
+            nextIndex = currentIndex - 1
+          }
+        }
+        if (nextIndex === currentIndex) break
+        if (!swapped) {
+          snapshotPositions(item.id)
+          swapped = true
+        }
+        working = reorderList(working, currentIndex, nextIndex)
+        currentIndex = nextIndex
+        ;({ lefts, centers } = computeSlots(working))
+      }
+
+      const translateX = desiredLeft - lefts[currentIndex]
+      dragLiveRef.current = { id: item.id, translateX }
+      if (swapped) {
+        setDragOrder(working)
+      } else {
+        currentNode.style.transform = `translate3d(${translateX}px, 0, 0)`
+      }
+    }
+
     const cancel = () => {
       if (activeDrag) snapshotPositions()
       teardown()
       if (!activeDrag) return
       setDraggingId(null)
       setDragOrder(null)
-      window.setTimeout(() => {
-        suppressClickRef.current = false
-      }, 0)
+      scheduleSuppressReset()
     }
 
     const finish = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId)
+        rafId = 0
+        applyFrame()
+      }
       if (activeDrag) snapshotPositions()
       teardown()
       if (!activeDrag) return
@@ -420,27 +580,51 @@ export function TabBar({
         onReorderRef.current?.(committed, originIndex, currentIndex)
         announce(`Moved ${item.label} to position ${currentIndex + 1} of ${committed.length}`)
       }
-      window.setTimeout(() => {
-        suppressClickRef.current = false
-      }, 0)
+      scheduleSuppressReset()
     }
 
     window.addEventListener(
       'pointermove',
       (ev) => {
         if (ev.pointerId !== pointerId) return
-        const dxTotal = ev.clientX - startX + (scroller.scrollLeft - startScrollLeft)
+        latestClientX = ev.clientX
         if (!activeDrag) {
+          const dxTotal = latestClientX - startX + (scroller.scrollLeft - startScrollLeft)
           if (Math.abs(dxTotal) < DRAG_THRESHOLD) return
+
+          // Single read pass before any DOM writes.
+          rtl = scroller.matches(':dir(rtl)')
+          const scrollerRect = scroller.getBoundingClientRect()
+          const scrollNow = scroller.scrollLeft
+          gap = parseFloat(getComputedStyle(scroller).columnGap) || 2
+          widths.clear()
+          let totalW = 0
+          for (let i = minIdx; i <= maxIdx; i++) {
+            const entry = working[i]
+            const el = itemRefs.current.get(entry.id)
+            const w = el ? el.getBoundingClientRect().width : 0
+            widths.set(entry.id, w)
+            totalW += w
+          }
+          totalW += gap * Math.max(0, maxIdx - minIdx)
+          const firstEl = itemRefs.current.get(working[minIdx].id)
+          const firstRect = firstEl?.getBoundingClientRect()
+          if (!firstRect) return
+          if (!rtl) {
+            partitionOrigin = firstRect.left - scrollerRect.left + scrollNow
+            partitionMaxRight = partitionOrigin + totalW
+          } else {
+            partitionMaxRight = firstRect.right - scrollerRect.left + scrollNow
+            partitionOrigin = partitionMaxRight - totalW
+          }
+          draggedWidth = widths.get(item.id) ?? 0
+          minDragLeft = partitionOrigin
+          maxDragLeft = Math.max(partitionOrigin, partitionMaxRight - draggedWidth)
+          const { lefts } = computeSlots(working)
+          anchorContentLeft = lefts[originIndex]
+
           activeDrag = true
           suppressClickRef.current = true
-          anchorLeft = node.getBoundingClientRect().left
-          dragLiveRef.current = {
-            id: item.id,
-            anchorLeft,
-            startX,
-            lastClientX: ev.clientX,
-          }
           setActive(item.id)
           setFocused(item.id)
           setDraggingId(item.id)
@@ -450,47 +634,12 @@ export function TabBar({
           } catch {
             // Pointer may have lifted before capture.
           }
-        } else if (dragLiveRef.current) {
-          dragLiveRef.current.lastClientX = ev.clientX
+          applyFrame()
+          return
         }
 
-        const currentNode = itemRefs.current.get(item.id)
-        if (!currentNode) return
-        const rect = currentNode.getBoundingClientRect()
-        const naturalLeft = rect.left - (parseFloat(currentNode.dataset.dx ?? '0') || 0)
-        const desiredLeft = anchorLeft + (ev.clientX - startX)
-        const translateX = desiredLeft - naturalLeft
-        currentNode.dataset.dx = String(translateX)
-        currentNode.style.transform = `translate3d(${translateX}px, 0, 0)`
-
-        const draggedCenter = desiredLeft + rect.width / 2
-        let targetIndex = currentIndex
-
-        for (let i = minIdx; i <= maxIdx; i++) {
-          if (i === currentIndex) continue
-          const sibling = working[i]
-          const siblingNode = itemRefs.current.get(sibling.id)
-          if (!siblingNode) continue
-          const sibRect = siblingNode.getBoundingClientRect()
-          const sibCenter = sibRect.left + sibRect.width / 2
-          const rtl = scroller.matches(':dir(rtl)')
-          if (i > currentIndex) {
-            if ((!rtl && draggedCenter > sibCenter) || (rtl && draggedCenter < sibCenter)) {
-              targetIndex = i
-            }
-          } else if (i < currentIndex) {
-            if ((!rtl && draggedCenter < sibCenter) || (rtl && draggedCenter > sibCenter)) {
-              targetIndex = i
-              break
-            }
-          }
-        }
-
-        if (targetIndex !== currentIndex) {
-          snapshotPositions()
-          working = reorderList(working, currentIndex, targetIndex)
-          currentIndex = targetIndex
-          setDragOrder(working)
+        if (rafId === 0) {
+          rafId = window.requestAnimationFrame(applyFrame)
         }
       },
       { signal }
@@ -583,7 +732,6 @@ export function TabBar({
         className="ir-tab-bar-scroll"
         data-overflow-start={overflow.start ? 'true' : undefined}
         data-overflow-end={overflow.end ? 'true' : undefined}
-        onWheel={handleWheel}
       >
         {renderedItems.map((item, index) => {
           const isSelected = active === item.id
@@ -637,7 +785,11 @@ export function TabBar({
                 title={item.label}
                 onFocus={() => setFocused(item.id)}
                 onClick={() => {
-                  if (suppressClickRef.current || item.disabled) return
+                  if (suppressClickRef.current) {
+                    suppressClickRef.current = false
+                    return
+                  }
+                  if (item.disabled) return
                   setActive(item.id)
                 }}
                 onKeyDown={(event) => handleTabKeyDown(event, item, index)}

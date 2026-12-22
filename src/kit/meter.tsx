@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import CircleX from 'lucide-react/icons/circle-x'
 import TriangleAlert from 'lucide-react/icons/triangle-alert'
 import { clamp } from './shared'
@@ -57,13 +57,6 @@ export function Meter({
   const labelId = `${baseId}-label`
   const hasDetail = detail !== undefined && detail !== null && detail !== false && detail !== ''
   const detailId = hasDetail ? `${baseId}-detail` : undefined
-  const [animated, setAnimated] = useState(false)
-
-  // Enable fill transitions only after the initial paint so first render stays still.
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setAnimated(true))
-    return () => window.cancelAnimationFrame(frame)
-  }, [])
 
   const safeMax = typeof max === 'number' && Number.isFinite(max) && max > 0 ? cleanNumber(max) : 0
   const safeWarnAt =
@@ -85,6 +78,16 @@ export function Meter({
     : typeof value === 'number' && Number.isFinite(value)
       ? cleanNumber(Math.max(0, value))
       : 0
+
+  // Enable fill transitions only after a value/max/segment change so initial mount stays still without a post-mount rerender.
+  const signature = normalizedSegments
+    ? `${safeMax}:${normalizedSegments.map((s) => `${s.label}=${s.value}`).join('|')}`
+    : `${safeMax}:${total}`
+  const [mountState, setMountState] = useState({ initial: signature, animated: false })
+  if (!mountState.animated && mountState.initial !== signature) {
+    setMountState({ initial: mountState.initial, animated: true })
+  }
+  const animated = mountState.animated
 
   const isFull = safeMax > 0 ? total >= safeMax : total > 0
   const isWarn =

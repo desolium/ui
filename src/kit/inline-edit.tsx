@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import CircleAlert from 'lucide-react/icons/circle-alert'
 import Pencil from 'lucide-react/icons/pencil'
 import { pressFeedback } from './press'
 import { respond } from './respond'
 import { useValue, type ValueProps } from './shared'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 const INSERT_TYPES = new Set([
   'insertText',
@@ -61,7 +63,7 @@ export function InlineEdit({
     }
   }, [disabled, editing])
 
-  useEffect(() => {
+  useBeforePaint(() => {
     closingRef.current = false
     if (active) {
       const input = inputRef.current
@@ -225,10 +227,12 @@ export function InlineEdit({
             repeatingRef.current = false
           }}
           onPaste={(event) => {
-            pasteLenRef.current = event.clipboardData.getData('text').replace(/[\r\n]/g, '').length
-            queueMicrotask(() => {
-              pasteLenRef.current = null
-            })
+            if (limit != null) {
+              pasteLenRef.current = event.clipboardData.getData('text').replace(/[\r\n]/g, '').length
+              queueMicrotask(() => {
+                pasteLenRef.current = null
+              })
+            }
           }}
           onBlur={() => {
             repeatingRef.current = false

@@ -1,6 +1,8 @@
 import {
+  memo,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -65,6 +67,46 @@ function formatWidth(width: number | string) {
   return typeof width === 'number' ? `${Math.max(0, width)}px` : width
 }
 
+const PropertyOptionMenu = memo(function PropertyOptionMenu({
+  options,
+  current,
+  withLead,
+  onChoose,
+}: {
+  options: readonly PropertyOption[]
+  current: string | undefined
+  withLead: boolean
+  onChoose: (next: string) => void
+}) {
+  return (
+    <M.RadioGroup value={current ?? ''} onValueChange={onChoose}>
+      {options.map((option) => (
+        <M.RadioItem
+          key={option.value}
+          value={option.value}
+          textValue={option.label}
+          className="ir-option ir-property-list-option"
+          {...pressFeedback}
+        >
+          {withLead && (
+            <span
+              className={option.tone ? 'ir-option-icon ir-tone' : 'ir-option-icon'}
+              data-tone={option.tone}
+              aria-hidden="true"
+            >
+              {option.icon ?? (option.tone ? <span className="ir-property-list-dot" /> : null)}
+            </span>
+          )}
+          <span className="ir-option-name">{option.label}</span>
+          <M.ItemIndicator className="ir-property-list-check">
+            <Check size={15} aria-hidden="true" />
+          </M.ItemIndicator>
+        </M.RadioItem>
+      ))}
+    </M.RadioGroup>
+  )
+})
+
 function PropertyOptionControl({
   item,
   labelId,
@@ -76,8 +118,16 @@ function PropertyOptionControl({
   const options = item.options ?? []
   const [local, setLocal] = useState<string | undefined>(undefined)
   const current = item.selected !== undefined ? item.selected : local
-  const active = options.find((option) => option.value === current)
-  const withLead = options.some((option) => Boolean(option.icon || option.tone))
+  const { optionMap, withLead } = useMemo(() => {
+    const map = new Map<string, PropertyOption>()
+    let hasLead = false
+    for (const option of options) {
+      map.set(option.value, option)
+      if (option.icon || option.tone) hasLead = true
+    }
+    return { optionMap: map, withLead: hasLead }
+  }, [options])
+  const active = current !== undefined ? optionMap.get(current) : undefined
 
   const [change, setChange] = useState({ count: 0, prev: current })
   if (change.prev !== current) {
@@ -94,7 +144,7 @@ function PropertyOptionControl({
   const isEmpty = !hasCustomValue && !active
 
   return (
-    <M.Root>
+    <M.Root modal={false}>
       <M.Trigger asChild>
         <button
           type="button"
@@ -153,31 +203,12 @@ function PropertyOptionControl({
           collisionPadding={16}
           onCloseAutoFocus={preserveNewFocus}
         >
-          <M.RadioGroup value={current ?? ''} onValueChange={choose}>
-            {options.map((option) => (
-              <M.RadioItem
-                key={option.value}
-                value={option.value}
-                textValue={option.label}
-                className="ir-option ir-property-list-option"
-                {...pressFeedback}
-              >
-                {withLead && (
-                  <span
-                    className={option.tone ? 'ir-option-icon ir-tone' : 'ir-option-icon'}
-                    data-tone={option.tone}
-                    aria-hidden="true"
-                  >
-                    {option.icon ?? (option.tone ? <span className="ir-property-list-dot" /> : null)}
-                  </span>
-                )}
-                <span className="ir-option-name">{option.label}</span>
-                <M.ItemIndicator className="ir-property-list-check">
-                  <Check size={15} aria-hidden="true" />
-                </M.ItemIndicator>
-              </M.RadioItem>
-            ))}
-          </M.RadioGroup>
+          <PropertyOptionMenu
+            options={options}
+            current={current}
+            withLead={withLead}
+            onChoose={choose}
+          />
         </M.Content>
       </M.Portal>
     </M.Root>

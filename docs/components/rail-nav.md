@@ -32,7 +32,7 @@ export function Example() {
         gap: 12,
         alignItems: 'stretch',
         width: '100%',
-        height: 268,
+        minHeight: 324,
       }}
     >
       <RailNav
@@ -114,7 +114,7 @@ Renders a named `<nav>` landmark using roving focus so Tab reaches the rail as a
 
 ## Motion
 
-The active indicator pill glides along the rail edge over 200 ms and softly blurs while traveling, tracking resizes and scroll offsets automatically. Pressing an item compresses and softens its icon inside a fixed 36 px target. Tooltips resolve from 6 px of blur over 120 ms on the opposite side of the rail. Reduced motion snaps the pill immediately and disables blur and press scaling.
+The active indicator pill glides along the rail edge over 200 ms and softly blurs while traveling, snapping directly into place without blur when the rail resizes or changes orientation. Pressing an item compresses and softens its icon inside a fixed 36 px target. Tooltips resolve from 6 px of blur over 120 ms on the opposite side of the rail. Reduced motion snaps the pill immediately and disables blur and press scaling.
 
 ## Related
 

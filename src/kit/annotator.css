@@ -57,7 +57,7 @@
   border-radius: var(--iris-control);
   border: 1px solid var(--iris-edge);
   background: var(--iris-layer);
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: border-color var(--iris-fast);
 }
 
 .ir-annotator-stage:has(:focus-visible:not([data-ir-pointer])),

@@ -41,11 +41,11 @@ The timer starts paused by default (`autoStart={false}`) so previews and dense s
 
 ## Keyboard and accessibility
 
-Tab moves through the Start/Pause and Reset buttons when `controls` is enabled; Enter or Space activates them. The `<time>` readout sets `role="timer"` with `aria-live="off"` and a valid ISO 8601 `dateTime` duration so screen readers never announce every passing second. Instead, a polite `role="status"` live region announces only milestone transitions once: starting, pausing with the current time, resetting, crossing `warnBelow` and finishing. Caution and completion colors appear strictly on labeled status pills paired with distinct icons while the digits and progress track remain monochrome.
+Tab moves through the Start/Pause and Reset buttons when `controls` is enabled; Enter or Space activates them. Activating Reset returns focus cleanly to Start before Reset disables so keyboard focus never drops to the document body. The `<time>` readout sets `role="timer"` with `aria-live="off"` and a valid ISO 8601 `dateTime` duration so screen readers never announce every passing second. Instead, a polite `role="status"` live region announces only milestone transitions once: starting, pausing with the current time, resetting, crossing `warnBelow` and finishing. Caution and completion colors appear strictly on labeled status pills paired with distinct icons while the digits and progress track remain monochrome.
 
 ## Motion
 
-At rest nothing animates and no interval runs. Pressing Start or Pause softens the icon and label inside a fixed-width button target and resolves the swapped label over 120 ms without shifting layout. The slim progress bar scales smoothly over 200 ms on each second tick, and the readout pops once with `respond(..., 'pop')` when the timer finishes. Reduced motion snaps every label swap and track update in a single frame.
+At rest nothing animates and no interval runs. While running, only the changed clock digits update on each second tick, and visual ticks pause automatically when the timer scrolls offscreen or the browser tab is hidden, catching up without drift on return. Pressing Start or Pause softens the icon and label inside a fixed-width button target and resolves the swapped label over 120 ms without shifting layout. The slim progress bar scales smoothly over 200 ms on each second tick, and the readout pops once with `respond(..., 'pop')` when the timer finishes. Reduced motion snaps every label swap and track update in a single frame.
 
 ## Related
 

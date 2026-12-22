@@ -24,9 +24,9 @@
 }
 .ir-color-picker-field {
   height: 100px;
+  container-type: size;
   border-radius: var(--iris-control);
   cursor: crosshair;
-  transition: box-shadow var(--iris-fast);
 }
 .ir-color-picker-plane {
   position: absolute;
@@ -45,9 +45,9 @@
 }
 .ir-color-picker-strip {
   height: 16px;
+  container-type: inline-size;
   border-radius: 16px;
   cursor: grab;
-  transition: box-shadow var(--iris-fast);
 }
 .ir-color-picker-strip[data-dragging='true'],
 .ir-color-picker-strip:active {
@@ -102,12 +102,16 @@
   z-index: 1;
 }
 .ir-color-picker-field .ir-color-picker-thumb {
+  left: 0;
+  bottom: 0;
   translate: -50% 50%;
+  transform: translate3d(calc(var(--ir-s, 0) * 100cqi), calc(var(--ir-v, 0) * -100cqb), 0);
 }
 .ir-color-picker-strip .ir-color-picker-thumb {
   top: 50%;
-  left: calc(8px + (100% - 16px) * var(--ir-pos, 0));
+  left: 0;
   translate: -50% -50%;
+  transform: translate3d(calc(8px + (100cqi - 16px) * var(--ir-pos, 0)), 0, 0);
   width: 16px;
   height: 16px;
 }
@@ -152,7 +156,7 @@
   border: 1px solid var(--iris-rim);
   border-radius: var(--iris-control);
   background: var(--iris-layer);
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: border-color var(--iris-fast);
 }
 .ir-color-picker-hex:not([data-disabled]):hover {
   border-color: rgb(var(--iris-mono-rgb) / .32);
@@ -206,7 +210,6 @@
   width: 24px;
   height: 24px;
   border-radius: var(--iris-small);
-  transition: box-shadow var(--iris-fast);
 }
 .ir-color-picker-chip {
   display: block;

@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -6,6 +7,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import Pause from 'lucide-react/icons/pause'
 import Play from 'lucide-react/icons/play'
@@ -60,6 +62,139 @@ function spokenTime(seconds: number) {
   return parts.join(' ')
 }
 
+interface TransportControlHandlers {
+  previous: () => void
+  skipBack: () => void
+  togglePlay: () => void
+  skipForward: () => void
+  next: () => void
+  toggleLoop: () => void
+}
+
+interface TransportControlsProps {
+  disabled?: boolean
+  hasDuration: boolean
+  isPlaying: boolean
+  hasLoop: boolean
+  isLooping: boolean
+  showPrevious: boolean
+  showNext: boolean
+  hasPrevious: boolean
+  hasNext: boolean
+  canRestart: boolean
+  step: number
+  skipUnit: string
+  skipBackRef: RefObject<HTMLButtonElement | null>
+  skipForwardRef: RefObject<HTMLButtonElement | null>
+  handlersRef: RefObject<TransportControlHandlers>
+}
+
+const TransportControls = memo(function TransportControls({
+  disabled,
+  hasDuration,
+  isPlaying,
+  hasLoop,
+  isLooping,
+  showPrevious,
+  showNext,
+  hasPrevious,
+  hasNext,
+  canRestart,
+  step,
+  skipUnit,
+  skipBackRef,
+  skipForwardRef,
+  handlersRef,
+}: TransportControlsProps) {
+  return (
+    <div className="ir-transport-controls">
+      <div className="ir-transport-main">
+        {showPrevious && (
+          <ActionKey
+            className="ir-transport-key"
+            disabled={disabled || (!hasPrevious && !canRestart)}
+            aria-label={canRestart ? 'Back to start' : 'Previous track'}
+            title={canRestart ? 'Back to start' : 'Previous track'}
+            onClick={() => handlersRef.current.previous()}
+          >
+            <SkipBack size={15} fill="currentColor" aria-hidden />
+          </ActionKey>
+        )}
+        <ActionKey
+          ref={skipBackRef}
+          className="ir-transport-key"
+          disabled={disabled || !hasDuration}
+          aria-label={`Skip back ${step} ${skipUnit}`}
+          title={`Skip back ${step} ${skipUnit}`}
+          onClick={() => handlersRef.current.skipBack()}
+        >
+          <RotateCcw size={16} aria-hidden />
+        </ActionKey>
+        <button
+          type="button"
+          {...pressFeedback}
+          className="ir-transport-play"
+          disabled={disabled}
+          aria-label={isPlaying ? 'Pause' : 'Play'}
+          onClick={() => handlersRef.current.togglePlay()}
+        >
+          <span className="ir-transport-play-content">
+            <span key={isPlaying ? 'pause' : 'play'} className="ir-change">
+              {isPlaying ? (
+                <Pause size={14} fill="currentColor" aria-hidden />
+              ) : (
+                <Play size={14} fill="currentColor" aria-hidden />
+              )}
+            </span>
+          </span>
+        </button>
+        <ActionKey
+          ref={skipForwardRef}
+          className="ir-transport-key"
+          disabled={disabled || !hasDuration}
+          aria-label={`Skip forward ${step} ${skipUnit}`}
+          title={`Skip forward ${step} ${skipUnit}`}
+          onClick={() => handlersRef.current.skipForward()}
+        >
+          <RotateCw size={16} aria-hidden />
+        </ActionKey>
+        {showNext && (
+          <ActionKey
+            className="ir-transport-key"
+            disabled={disabled || !hasNext}
+            aria-label="Next track"
+            title="Next track"
+            onClick={() => handlersRef.current.next()}
+          >
+            <SkipForward size={15} fill="currentColor" aria-hidden />
+          </ActionKey>
+        )}
+      </div>
+
+      {hasLoop && (
+        <ActionKey
+          className="ir-transport-loop"
+          disabled={disabled}
+          aria-label="Loop"
+          title="Loop"
+          aria-pressed={isLooping}
+          onClick={() => handlersRef.current.toggleLoop()}
+        >
+          <Repeat size={15} aria-hidden />
+        </ActionKey>
+      )}
+    </div>
+  )
+})
+
+interface ScrubDrag {
+  pointerId: number
+  left: number
+  width: number
+  pendingX: number | null
+  raf: number
+}
+
 export function Transport({
   label,
   duration,
@@ -91,7 +226,7 @@ export function Transport({
   const [edge, setEdge] = useState<'start' | 'end' | null>(null)
   const [notice, setNotice] = useState('')
 
-  const activePointer = useRef<number | null>(null)
+  const scrubDragRef = useRef<ScrubDrag | null>(null)
   const latestScrub = useRef<number | null>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const elapsedRef = useRef<HTMLSpanElement>(null)
@@ -150,22 +285,48 @@ export function Transport({
     }
   }, [committed, isPlaying, total, disabled, scrubbing])
 
+  function cancelScrubRaf() {
+    const active = scrubDragRef.current
+    if (active?.raf) {
+      cancelAnimationFrame(active.raf)
+      active.raf = 0
+    }
+  }
+
   useEffect(() => {
     if (!disabled) return
     clearEdge()
-    activePointer.current = null
+    cancelScrubRaf()
+    scrubDragRef.current = null
     latestScrub.current = null
     setScrubTime(null)
   }, [disabled])
 
-  useEffect(() => () => window.clearTimeout(edgeTimerRef.current), [])
+  useEffect(
+    () => () => {
+      window.clearTimeout(edgeTimerRef.current)
+      cancelScrubRaf()
+    },
+    []
+  )
 
-  function timeAt(clientX: number) {
-    const box = trackRef.current?.getBoundingClientRect()
-    if (!box || box.width <= 0 || total <= 0) return 0
-    const ratio = clamp((clientX - box.left) / box.width)
+  function timeInTrack(left: number, width: number, clientX: number) {
+    if (width <= 0 || total <= 0) return 0
+    const ratio = clamp((clientX - left) / width)
     return Math.round(ratio * total * 1000) / 1000
   }
+
+  function applyScrubPosition(next: number) {
+    if (latestScrub.current === next) return
+    latestScrub.current = next
+    setScrubTime(next)
+    if (next >= total) userEndHandledRef.current = true
+    setTime(next)
+    checkScrubWall(next)
+  }
+
+  const applyScrubRef = useRef(applyScrubPosition)
+  applyScrubRef.current = applyScrubPosition
 
   function checkScrubWall(next: number) {
     if (next <= 0) {
@@ -191,42 +352,53 @@ export function Transport({
 
   function onScrubDown(event: PointerEvent<HTMLDivElement>) {
     if (disabled || total <= 0 || event.button !== 0 || !event.isPrimary) return
+    const box = trackRef.current?.getBoundingClientRect()
+    if (!box || box.width <= 0) return
     event.preventDefault()
-    event.currentTarget.setPointerCapture(event.pointerId)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Synthetic pointer events cannot be captured.
+    }
     holdSelection(event.currentTarget)
     fromPointer(event.currentTarget)
     event.currentTarget.focus({ preventScroll: true })
-    activePointer.current = event.pointerId
+    scrubDragRef.current = {
+      pointerId: event.pointerId,
+      left: box.left,
+      width: box.width,
+      pendingX: null,
+      raf: 0,
+    }
     scrubWallRef.current = current <= 0 ? 'start' : current >= total ? 'end' : null
-    const next = timeAt(event.clientX)
-    latestScrub.current = next
-    setScrubTime(next)
-    if (next >= total) userEndHandledRef.current = true
-    setTime(next)
-    checkScrubWall(next)
+    latestScrub.current = null
+    applyScrubPosition(timeInTrack(box.left, box.width, event.clientX))
   }
 
   function onScrubMove(event: PointerEvent<HTMLDivElement>) {
-    if (
-      disabled ||
-      !event.isPrimary ||
-      activePointer.current !== event.pointerId ||
-      !event.currentTarget.hasPointerCapture(event.pointerId)
-    )
-      return
-    const next = timeAt(event.clientX)
-    latestScrub.current = next
-    setScrubTime(next)
-    if (next >= total) userEndHandledRef.current = true
-    setTime(next)
-    checkScrubWall(next)
+    const active = scrubDragRef.current
+    if (disabled || !event.isPrimary || !active || active.pointerId !== event.pointerId) return
+    active.pendingX = event.clientX
+    if (!active.raf) {
+      active.raf = requestAnimationFrame(() => {
+        const cur = scrubDragRef.current
+        if (!cur) return
+        cur.raf = 0
+        const x = cur.pendingX
+        cur.pendingX = null
+        if (x !== null) applyScrubRef.current(timeInTrack(cur.left, cur.width, x))
+      })
+    }
   }
 
   function finishScrub(event: PointerEvent<HTMLDivElement>, commit: boolean) {
-    if (activePointer.current !== event.pointerId) return
-    activePointer.current = null
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
+    const active = scrubDragRef.current
+    if (!active || active.pointerId !== event.pointerId) return
+    cancelScrubRaf()
+    const pendingX = commit ? active.pendingX : null
+    scrubDragRef.current = null
+    if (pendingX !== null) {
+      latestScrub.current = timeInTrack(active.left, active.width, pendingX)
     }
     const final = latestScrub.current
     latestScrub.current = null
@@ -234,6 +406,10 @@ export function Transport({
     if (commit && final !== null) {
       if (final >= total) userEndHandledRef.current = true
       setTime(final)
+      checkScrubWall(final)
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
     }
   }
 
@@ -358,6 +534,23 @@ export function Transport({
     onNext?.()
   }
 
+  const handlersRef = useRef<TransportControlHandlers>({
+    previous,
+    skipBack,
+    togglePlay: () => setPlaying(!isPlaying),
+    skipForward,
+    next,
+    toggleLoop: () => setLooping(!isLooping),
+  })
+  handlersRef.current = {
+    previous,
+    skipBack,
+    togglePlay: () => setPlaying(!isPlaying),
+    skipForward,
+    next,
+    toggleLoop: () => setLooping(!isLooping),
+  }
+
   function onContainerKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (
       disabled ||
@@ -433,83 +626,23 @@ export function Transport({
         </div>
       </div>
 
-      <div className="ir-transport-controls">
-        <div className="ir-transport-main">
-          {onPrevious && (
-            <ActionKey
-              className="ir-transport-key"
-              disabled={disabled || (!hasPrevious && !canRestart)}
-              aria-label={canRestart ? 'Back to start' : 'Previous track'}
-              title={canRestart ? 'Back to start' : 'Previous track'}
-              onClick={previous}
-            >
-              <SkipBack size={15} fill="currentColor" aria-hidden />
-            </ActionKey>
-          )}
-          <ActionKey
-            ref={skipBackRef}
-            className="ir-transport-key"
-            disabled={disabled || total <= 0}
-            aria-label={`Skip back ${step} ${skipUnit}`}
-            title={`Skip back ${step} ${skipUnit}`}
-            onClick={skipBack}
-          >
-            <RotateCcw size={16} aria-hidden />
-          </ActionKey>
-          <button
-            type="button"
-            {...pressFeedback}
-            className="ir-transport-play"
-            disabled={disabled}
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-            onClick={() => setPlaying(!isPlaying)}
-          >
-            <span className="ir-transport-play-content">
-              <span key={isPlaying ? 'pause' : 'play'} className="ir-change">
-                {isPlaying ? (
-                  <Pause size={14} fill="currentColor" aria-hidden />
-                ) : (
-                  <Play size={14} fill="currentColor" aria-hidden />
-                )}
-              </span>
-            </span>
-          </button>
-          <ActionKey
-            ref={skipForwardRef}
-            className="ir-transport-key"
-            disabled={disabled || total <= 0}
-            aria-label={`Skip forward ${step} ${skipUnit}`}
-            title={`Skip forward ${step} ${skipUnit}`}
-            onClick={skipForward}
-          >
-            <RotateCw size={16} aria-hidden />
-          </ActionKey>
-          {onNext && (
-            <ActionKey
-              className="ir-transport-key"
-              disabled={disabled || !hasNext}
-              aria-label="Next track"
-              title="Next track"
-              onClick={next}
-            >
-              <SkipForward size={15} fill="currentColor" aria-hidden />
-            </ActionKey>
-          )}
-        </div>
-
-        {hasLoop && (
-          <ActionKey
-            className="ir-transport-loop"
-            disabled={disabled}
-            aria-label="Loop"
-            title="Loop"
-            aria-pressed={isLooping}
-            onClick={() => setLooping(!isLooping)}
-          >
-            <Repeat size={15} aria-hidden />
-          </ActionKey>
-        )}
-      </div>
+      <TransportControls
+        disabled={disabled}
+        hasDuration={total > 0}
+        isPlaying={isPlaying}
+        hasLoop={hasLoop}
+        isLooping={isLooping}
+        showPrevious={Boolean(onPrevious)}
+        showNext={Boolean(onNext)}
+        hasPrevious={hasPrevious}
+        hasNext={hasNext}
+        canRestart={canRestart}
+        step={step}
+        skipUnit={skipUnit}
+        skipBackRef={skipBackRef}
+        skipForwardRef={skipForwardRef}
+        handlersRef={handlersRef}
+      />
 
       <span className="ir-sr" role="status">
         {notice}

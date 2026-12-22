@@ -283,14 +283,17 @@
   inset: 0 0 0 var(--ir-timeline-gutter);
   pointer-events: none;
   z-index: 4;
+  container-type: inline-size;
 }
 .ir-timeline-playhead {
   position: absolute;
   top: 0;
   bottom: 0;
+  left: 0;
   width: 1px;
   margin-left: -.5px;
   background: var(--iris-text);
+  transform: translate3d(calc(var(--ir-playhead, 0) * 100cqi), 0, 0);
 }
 .ir-timeline-playhead::before {
   content: "";

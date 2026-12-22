@@ -92,6 +92,7 @@
 
 .ir-sidebar-nav {
   flex: 1 1 auto;
+  contain: layout style;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -190,6 +191,7 @@
 
 .ir-sidebar-item {
   position: relative;
+  contain: layout style;
   display: flex;
   align-items: center;
   width: 100%;
@@ -200,7 +202,7 @@
   text-decoration: none;
   font: 480 13px/20px var(--iris-font);
   overflow: hidden;
-  transition: background-color var(--iris-fast), color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: background-color var(--iris-fast), color var(--iris-fast);
 }
 
 .ir-sidebar-item:not(:disabled, [aria-disabled='true']):is(:hover, :not([data-ir-pointer]):focus-visible) {

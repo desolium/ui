@@ -25,6 +25,10 @@
     linear-gradient(180deg, rgb(var(--iris-mono-rgb) / calc(.018 * var(--iris-sheen))), transparent);
 }
 
+.ir-task-progress[data-head-only='true'] .ir-task-progress-head {
+  border-radius: calc(var(--iris-surface) - 1px);
+}
+
 .ir-task-progress-top {
   display: flex;
   align-items: flex-start;
@@ -78,6 +82,15 @@
 .ir-task-progress-mark[data-status='building'] svg,
 .ir-task-progress-step-icon[data-status='building'] svg {
   animation: ir-task-spin 1.15s linear infinite;
+}
+
+.ir-task-progress-collapse:not([data-open='true']) .ir-task-progress-step-icon[data-status='building'] svg {
+  animation: none;
+}
+
+.ir-task-progress[data-paused='true'] .ir-task-progress-mark[data-status='building'] svg,
+.ir-task-progress[data-paused='true'] .ir-task-progress-step-icon[data-status='building'] svg {
+  animation-play-state: paused;
 }
 
 @keyframes ir-task-spin {
@@ -173,15 +186,12 @@
   background: linear-gradient(90deg, rgb(var(--iris-mono-rgb) / .58), var(--iris-text));
   transform-origin: left;
   transform: scaleX(var(--ir-task-pct, 0));
+  transition: transform var(--iris-move) var(--iris-ease);
 }
 
 .ir-task-progress-track:dir(rtl) .ir-task-progress-fill {
   background: linear-gradient(270deg, rgb(var(--iris-mono-rgb) / .58), var(--iris-text));
   transform-origin: right;
-}
-
-.ir-task-progress[data-animated='true'] .ir-task-progress-fill {
-  transition: transform var(--iris-move) var(--iris-ease);
 }
 
 .ir-task-progress-collapse {
@@ -265,7 +275,9 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 4px 8px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   margin-inline-start: auto;
   text-align: end;
 }
@@ -301,6 +313,7 @@
   align-items: center;
   justify-content: center;
   height: 32px;
+  max-width: 100%;
   padding-inline: 12px;
   border: 1px solid var(--iris-edge);
   border-radius: 7px;
@@ -314,6 +327,11 @@
     background-color var(--iris-fast),
     border-color var(--iris-fast),
     color var(--iris-fast);
+}
+
+.ir-task-progress-btn .ir-contact {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ir-task-progress-btn:enabled:hover {

@@ -1,21 +1,23 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 
-const releases = new WeakMap<HTMLElement, number>()
+const tapReleases = new WeakMap<HTMLElement, number>()
+const moveReleases = new WeakMap<HTMLElement, number>()
 const forwarding = new WeakSet<HTMLElement>()
 
 // Repeated presses redirect the existing CSS transitions. Only the latest
 // contact can release them, even when two events share a timestamp.
 export function pulse(target: HTMLElement, marker: 'irTap' | 'irMoving' = 'irTap') {
   if (target.matches(':disabled, [aria-disabled=true], [data-disabled]:not([data-disabled=false])')) return
-  window.clearTimeout(releases.get(target))
+  const map = marker === 'irMoving' ? moveReleases : tapReleases
+  window.clearTimeout(map.get(target))
   const timer = window.setTimeout(
     () => {
-      releases.delete(target)
+      map.delete(target)
       delete target.dataset[marker]
     },
-    marker === 'irTap' && target.matches('button, a') ? 100 : marker === 'irMoving' ? 60 : 84
+    marker === 'irTap' && target.matches('button, a') ? 56 : marker === 'irMoving' ? 40 : 48
   )
-  releases.set(target, timer)
+  map.set(target, timer)
   target.dataset[marker] = String(timer)
 }
 
@@ -54,8 +56,12 @@ function hold(target: HTMLElement, id: string | number) {
     const end = (event: PointerEvent) => {
       if (event.pointerId === id) release()
     }
-    // A fresh down also clears a lost release outside the window.
-    window.addEventListener('pointerdown', end, { capture: true, signal })
+    // A fresh primary press also clears a lost release outside the window,
+    // even on touch where each new touch gets a fresh pointerId.
+    const fresh = (event: PointerEvent) => {
+      if (event.pointerId === id || event.isPrimary) release()
+    }
+    window.addEventListener('pointerdown', fresh, { capture: true, signal })
     window.addEventListener('pointerup', end, { capture: true, signal })
     window.addEventListener('pointercancel', end, { capture: true, signal })
   }
@@ -106,7 +112,7 @@ function keyContact(event: ReactKeyboardEvent<HTMLElement>) {
 function pointerContact(event: ReactPointerEvent<HTMLElement>) {
   if (event.button !== 0 || event.isPrimary === false) return
   const target = event.currentTarget
-  fromPointer(target)
+  fromPointer(target instanceof HTMLLabelElement && target.control ? target.control : target)
   pulse(target)
   hold(target, event.pointerId)
 }

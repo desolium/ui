@@ -3,14 +3,23 @@ import Copy from 'lucide-react/icons/copy'
 import Check from 'lucide-react/icons/check'
 import { pressFeedback } from '../kit/press'
 
+// Safari only allows a clipboard write during the click itself, so hand it the pending text.
+function writeLater(source: Promise<string>) {
+  if (typeof ClipboardItem === 'undefined') return source.then((value) => navigator.clipboard.writeText(value))
+  const blob = source.then((value) => new Blob([value], { type: 'text/plain' }))
+  return navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
+}
+
 export default function CopyButton({
   text,
   label = 'Copy code',
   compact = false,
+  onPrefetch,
 }: {
-  text: string
+  text: string | (() => string | Promise<string>)
   label?: string
   compact?: boolean
+  onPrefetch?: () => void
 }) {
   const [copies, setCopies] = useState(0)
   // An open menu hides everything around each live region one by one, so only the
@@ -24,11 +33,14 @@ export default function CopyButton({
   }, [copies])
 
   async function copy() {
+    const source = typeof text === 'function' ? text() : text
     try {
-      await navigator.clipboard.writeText(text)
+      if (typeof source === 'string') await navigator.clipboard.writeText(source)
+      else await writeLater(source)
       setCopies((n) => n + 1)
     } catch {
-      window.prompt('Select and copy', text)
+      const value = await Promise.resolve(source).catch(() => '')
+      if (value) window.prompt('Select and copy', value)
     }
   }
 
@@ -38,10 +50,17 @@ export default function CopyButton({
       className={compact ? 'icon-action copy-icon' : 'copy-button'}
       onClick={copy}
       title={compact ? label : undefined}
-      onPointerEnter={() => setLive(true)}
-      onFocus={() => setLive(true)}
+      onPointerEnter={onPrefetch}
+      onPointerDown={() => {
+        onPrefetch?.()
+        if (!live) setLive(true)
+      }}
+      onFocus={() => {
+        onPrefetch?.()
+        setLive(true)
+      }}
       onBlur={() => setLive(false)}
-      aria-live={live ? 'polite' : undefined}
+      aria-live={live || copies > 0 ? 'polite' : undefined}
     >
       {copies ? <Check key={copies} size={15} /> : <Copy size={15} />}
       {compact ? (

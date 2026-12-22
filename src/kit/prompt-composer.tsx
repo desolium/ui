@@ -1,4 +1,6 @@
 import {
+  memo,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -7,6 +9,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import * as M from 'radix-ui/dropdown-menu'
 import ArrowUp from 'lucide-react/icons/arrow-up'
@@ -58,7 +61,50 @@ interface DepartingText {
   scrollTop: number
 }
 
-function ModelMenu({
+const ModelMenuItems = memo(function ModelMenuItems({
+  models,
+  value,
+  onSelect,
+}: {
+  models: readonly PromptModel[]
+  value: string
+  onSelect: (next: string) => void
+}) {
+  return (
+    <M.RadioGroup value={value} onValueChange={onSelect}>
+      {models.map((model) => (
+        <M.RadioItem
+          key={model.value}
+          {...pressFeedback}
+          className="ir-option ir-prompt-composer-option"
+          value={model.value}
+          textValue={model.label}
+          disabled={model.disabled}
+        >
+          <span className="ir-prompt-composer-option-text">
+            <span className="ir-cut">{model.label}</span>
+            {model.description && (
+              <span className="ir-cut ir-prompt-composer-option-note">{model.description}</span>
+            )}
+          </span>
+          <M.ItemIndicator className="ir-mark">
+            <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path
+                pathLength="1"
+                d="m3 8 3.5 3.5L13 5"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </M.ItemIndicator>
+        </M.RadioItem>
+      ))}
+    </M.RadioGroup>
+  )
+})
+
+const ModelMenu = memo(function ModelMenu({
   models,
   value,
   onChange,
@@ -77,8 +123,15 @@ function ModelMenu({
   if (modelState.prev !== value) {
     setModelState({ prev: value, changed: true })
   }
+  const handleSelect = useCallback(
+    (next: string) => {
+      picked.current = true
+      onChange(next)
+    },
+    [onChange]
+  )
   return (
-    <M.Root onOpenChange={(open) => open && (picked.current = false)}>
+    <M.Root modal={false} onOpenChange={(open) => open && (picked.current = false)}>
       <M.Trigger asChild>
         <button
           {...pressFeedback}
@@ -110,47 +163,54 @@ function ModelMenu({
             onPicked()
           }}
         >
-          <M.RadioGroup
-            value={value}
-            onValueChange={(next) => {
-              picked.current = true
-              onChange(next)
-            }}
-          >
-            {models.map((model) => (
-              <M.RadioItem
-                key={model.value}
-                {...pressFeedback}
-                className="ir-option ir-prompt-composer-option"
-                value={model.value}
-                textValue={model.label}
-                disabled={model.disabled}
-              >
-                <span className="ir-prompt-composer-option-text">
-                  <span className="ir-cut">{model.label}</span>
-                  {model.description && (
-                    <span className="ir-cut ir-prompt-composer-option-note">{model.description}</span>
-                  )}
-                </span>
-                <M.ItemIndicator className="ir-mark">
-                  <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path
-                      pathLength="1"
-                      d="m3 8 3.5 3.5L13 5"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </M.ItemIndicator>
-              </M.RadioItem>
-            ))}
-          </M.RadioGroup>
+          <ModelMenuItems models={models} value={value} onSelect={handleSelect} />
         </M.Content>
       </M.Portal>
     </M.Root>
   )
-}
+})
+
+const PromptContextChips = memo(function PromptContextChips({
+  context,
+  chipsRef,
+  canRemove,
+  disabled,
+  onRemove,
+}: {
+  context: readonly PromptContextItem[]
+  chipsRef: RefObject<HTMLDivElement | null>
+  canRemove: boolean
+  disabled?: boolean
+  onRemove: (id: string, index: number) => void
+}) {
+  return (
+    <div className="ir-prompt-composer-context" ref={chipsRef}>
+      {context.map((item, i) => (
+        <span key={item.id} className="ir-prompt-composer-chip">
+          {item.icon && (
+            <span className="ir-prompt-composer-chip-icon" aria-hidden>
+              {item.icon}
+            </span>
+          )}
+          <span className="ir-cut">{item.label}</span>
+          {item.detail && <span className="ir-prompt-composer-chip-detail">{item.detail}</span>}
+          {canRemove && (
+            <button
+              {...pressFeedback}
+              type="button"
+              className="ir-prompt-composer-chip-remove"
+              aria-label={'Remove ' + item.label}
+              disabled={disabled}
+              onClick={() => onRemove(item.id, i)}
+            >
+              <X size={12} aria-hidden />
+            </button>
+          )}
+        </span>
+      ))}
+    </div>
+  )
+})
 
 export function PromptComposer({
   label,
@@ -197,6 +257,13 @@ export function PromptComposer({
   const pendingFocus = useRef<{ id: string; index: number } | null>(null)
   const pickerRef = useRef<HTMLInputElement>(null)
   const shownRef = useRef<Set<string> | null>(null)
+  const metricsRef = useRef<{ line: number; pad: number; width: number } | null>(null)
+  const heightRef = useRef(0)
+  const lastSyncedRef = useRef<{ text: string; rows: number; width: number } | null>(null)
+  const setModelRef = useRef(setModel)
+  setModelRef.current = setModel
+  const onContextRemoveRef = useRef(onContextRemove)
+  onContextRemoveRef.current = onContextRemove
 
   function clearGhost() {
     window.clearTimeout(ghostTimerRef.current)
@@ -205,36 +272,75 @@ export function PromptComposer({
 
   useEffect(() => () => window.clearTimeout(ghostTimerRef.current), [])
 
-  function syncHeight(el: HTMLTextAreaElement | null, fromUserInput = false) {
+  function syncHeight(
+    el: HTMLTextAreaElement | null,
+    valueText: string,
+    fromUserInput = false,
+    forceMeasure = false
+  ) {
     if (!el) return
-    const style = getComputedStyle(el)
-    const line = parseFloat(style.lineHeight) || 20
-    const pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+    const width = el.clientWidth
+    if (!metricsRef.current || forceMeasure || metricsRef.current.width !== width) {
+      const style = getComputedStyle(el)
+      const line = parseFloat(style.lineHeight) || 20
+      const pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+      metricsRef.current = { line, pad, width }
+    }
+    const { line, pad } = metricsRef.current
     const minHeight = line + pad
     const maxHeight = line * rowsLimit + pad
-    const scrollTop = el.scrollTop
-    el.style.height = 'auto'
-    const needed = el.scrollHeight
+    let needed: number
+    let resetToAuto = false
+    let savedScrollTop = 0
+
+    if (valueText === '') {
+      needed = minHeight
+    } else if (
+      !forceMeasure &&
+      heightRef.current > 0 &&
+      (heightRef.current <= minHeight || el.scrollHeight > heightRef.current + 1)
+    ) {
+      needed = el.scrollHeight
+    } else {
+      savedScrollTop = el.scrollTop
+      el.style.height = 'auto'
+      resetToAuto = true
+      needed = el.scrollHeight
+    }
+
     const next = Math.min(maxHeight, Math.max(minHeight, needed))
-    el.style.height = next + 'px'
+    if (resetToAuto || heightRef.current !== next) {
+      el.style.height = next + 'px'
+      heightRef.current = next
+    }
     const nextOverflow = needed > maxHeight + 1
-    el.style.overflowY = nextOverflow ? 'auto' : 'hidden'
-    if (nextOverflow) el.scrollTop = scrollTop
+    if (nextOverflow !== wasOverflowingRef.current || !lastSyncedRef.current) {
+      el.style.overflowY = nextOverflow ? 'auto' : 'hidden'
+    }
+    if (resetToAuto && nextOverflow) el.scrollTop = savedScrollTop
     if (fromUserInput && nextOverflow && !wasOverflowingRef.current) {
       respond(composerRef.current, 'edgeY', 1)
     }
     wasOverflowingRef.current = nextOverflow
+    lastSyncedRef.current = { text: valueText, rows: rowsLimit, width }
     setOverflowing(nextOverflow)
   }
 
   useEffect(() => {
-    syncHeight(fieldRef.current, false)
+    const el = fieldRef.current
+    if (!el) return
+    const last = lastSyncedRef.current
+    if (last && last.text === text && last.rows === rowsLimit && last.width === el.clientWidth) return
+    syncHeight(el, text, false, false)
   }, [text, rowsLimit])
 
   useEffect(() => {
     const el = fieldRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => syncHeight(el, false))
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === metricsRef.current?.width) return
+      syncHeight(el, el.value, false, true)
+    })
     observer.observe(el)
     return () => observer.disconnect()
   }, [rowsLimit])
@@ -350,11 +456,22 @@ export function PromptComposer({
     fieldRef.current?.focus()
   }
 
-  function removeChip(id: string, index: number) {
-    if (disabled) return
-    pendingFocus.current = { id, index }
-    onContextRemove?.(id)
-  }
+  const removeChip = useCallback(
+    (id: string, index: number) => {
+      if (disabled) return
+      pendingFocus.current = { id, index }
+      onContextRemoveRef.current?.(id)
+    },
+    [disabled]
+  )
+
+  const handleModelChange = useCallback((next: string) => {
+    setModelRef.current(next)
+  }, [])
+
+  const handleModelPicked = useCallback(() => {
+    fieldRef.current?.focus()
+  }, [])
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing || composingRef.current || e.keyCode === 229) return
@@ -388,31 +505,13 @@ export function PromptComposer({
       {...dropZone}
     >
       {context && context.length > 0 && (
-        <div className="ir-prompt-composer-context" ref={chipsRef}>
-          {context.map((item, i) => (
-            <span key={item.id} className="ir-prompt-composer-chip">
-              {item.icon && (
-                <span className="ir-prompt-composer-chip-icon" aria-hidden>
-                  {item.icon}
-                </span>
-              )}
-              <span className="ir-cut">{item.label}</span>
-              {item.detail && <span className="ir-prompt-composer-chip-detail">{item.detail}</span>}
-              {onContextRemove && (
-                <button
-                  {...pressFeedback}
-                  type="button"
-                  className="ir-prompt-composer-chip-remove"
-                  aria-label={'Remove ' + item.label}
-                  disabled={disabled}
-                  onClick={() => removeChip(item.id, i)}
-                >
-                  <X size={12} aria-hidden />
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
+        <PromptContextChips
+          context={context}
+          chipsRef={chipsRef}
+          canRemove={Boolean(onContextRemove)}
+          disabled={disabled}
+          onRemove={removeChip}
+        />
       )}
       <div className="ir-prompt-composer-field">
         <textarea
@@ -436,9 +535,10 @@ export function PromptComposer({
           }}
           onChange={(e) => {
             if (ghost) clearGhost()
-            if (e.target.value.trim().length > 0) emptyRefusedRef.current = false
-            set(e.target.value)
-            syncHeight(e.target, true)
+            const next = e.target.value
+            if (next.trim().length > 0) emptyRefusedRef.current = false
+            set(next)
+            syncHeight(e.target, next, true, false)
           }}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
@@ -491,8 +591,8 @@ export function PromptComposer({
           <ModelMenu
             models={models}
             value={chosenModel}
-            onChange={setModel}
-            onPicked={() => fieldRef.current?.focus()}
+            onChange={handleModelChange}
+            onPicked={handleModelPicked}
             disabled={disabled}
           />
         )}

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -62,11 +63,22 @@ export interface MediaViewerProps {
   onDownload?: (item: MediaViewerItem) => void
 }
 
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
 interface ViewState {
   zoom: number
   tx: number
   ty: number
   smooth: boolean
+}
+
+interface ViewerMetrics {
+  cx: number
+  cy: number
+  clientWidth: number
+  clientHeight: number
+  imgW: number
+  imgH: number
 }
 
 const MIN_ZOOM = 1
@@ -162,9 +174,15 @@ export function MediaViewer({
     startY: number
     startTx: number
     startTy: number
+    lastX: number
+    lastY: number
     moved: boolean
+    dirty: boolean
   } | null>(null)
-  const pinchRef = useRef<{ dist: number; mx: number; my: number } | null>(null)
+  const pinchRef = useRef<{ dist: number; mx: number; my: number; dirty: boolean } | null>(null)
+  const wheelRef = useRef<{ delta: number; x: number; y: number } | null>(null)
+  const frameRef = useRef(0)
+  const metricsRef = useRef<ViewerMetrics | null>(null)
   const suppressClickRef = useRef(false)
   const downOnBackdropRef = useRef(false)
 
@@ -172,6 +190,40 @@ export function MediaViewer({
     viewportRef.current = node
     setViewportEl(node)
   }, [])
+
+  const measureMetrics = useCallback((): ViewerMetrics | null => {
+    const vp = viewportRef.current
+    const img = imgRef.current
+    if (!vp || !img) return null
+    const rect = vp.getBoundingClientRect()
+    const next: ViewerMetrics = {
+      cx: rect.left + rect.width / 2,
+      cy: rect.top + rect.height / 2,
+      clientWidth: vp.clientWidth,
+      clientHeight: vp.clientHeight,
+      imgW: img.offsetWidth,
+      imgH: img.offsetHeight,
+    }
+    metricsRef.current = next
+    return next
+  }, [])
+
+  const applyDomView = useCallback((next: ViewState) => {
+    const img = imgRef.current
+    if (!img) return
+    if (next.smooth) img.dataset.smooth = 'true'
+    else delete img.dataset.smooth
+    img.style.transform = `translate3d(${next.tx}px, ${next.ty}px, 0) scale(${next.zoom})`
+  }, [])
+
+  const cancelFrame = useCallback(() => {
+    if (frameRef.current) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = 0
+    }
+  }, [])
+
+  useEffect(() => cancelFrame, [cancelFrame])
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -211,50 +263,125 @@ export function MediaViewer({
     })
   }, [])
 
-  const clampPan = useCallback((tx: number, ty: number, zoom: number) => {
-    if (zoom <= MIN_ZOOM + 0.001) return { tx: 0, ty: 0 }
-    const vp = viewportRef.current
-    const img = imgRef.current
-    if (!vp || !img) return { tx: 0, ty: 0 }
-    const maxX = Math.max(0, (img.offsetWidth * zoom - vp.clientWidth) / 2)
-    const maxY = Math.max(0, (img.offsetHeight * zoom - vp.clientHeight) / 2)
-    return {
-      tx: clamp(tx, -maxX, maxX),
-      ty: clamp(ty, -maxY, maxY),
-    }
-  }, [])
+  const clampPan = useCallback(
+    (tx: number, ty: number, zoom: number, metrics = metricsRef.current ?? measureMetrics()) => {
+      if (zoom <= MIN_ZOOM + 0.001 || !metrics) return { tx: 0, ty: 0 }
+      const maxX = Math.max(0, (metrics.imgW * zoom - metrics.clientWidth) / 2)
+      const maxY = Math.max(0, (metrics.imgH * zoom - metrics.clientHeight) / 2)
+      return {
+        tx: clamp(tx, -maxX, maxX),
+        ty: clamp(ty, -maxY, maxY),
+      }
+    },
+    [measureMetrics]
+  )
 
   const commitView = useCallback(
-    (nextZoom: number, nextTx: number, nextTy: number, smooth: boolean) => {
+    (
+      nextZoom: number,
+      nextTx: number,
+      nextTy: number,
+      smooth: boolean,
+      syncState = true,
+      metrics?: ViewerMetrics | null
+    ) => {
+      const prev = viewRef.current
       const z = roundZoom(clamp(nextZoom, MIN_ZOOM, MAX_ZOOM))
       const snappedZoom = z <= MIN_ZOOM + 0.01 ? MIN_ZOOM : z
-      const { tx, ty } = clampPan(nextTx, nextTy, snappedZoom)
+      const { tx, ty } = clampPan(nextTx, nextTy, snappedZoom, metrics ?? undefined)
       const next: ViewState = { zoom: snappedZoom, tx, ty, smooth }
       viewRef.current = next
-      setView(next)
+      applyDomView(next)
+      if (syncState) {
+        if (
+          prev.zoom !== next.zoom ||
+          prev.tx !== next.tx ||
+          prev.ty !== next.ty ||
+          prev.smooth !== next.smooth
+        ) {
+          setView(next)
+        }
+      } else {
+        const prevPct = Math.round(prev.zoom * 100)
+        const nextPct = Math.round(next.zoom * 100)
+        const prevZoomed = prev.zoom > MIN_ZOOM + 0.01
+        const nextZoomed = next.zoom > MIN_ZOOM + 0.01
+        const prevAtMax = prev.zoom >= MAX_ZOOM - 0.01
+        const nextAtMax = next.zoom >= MAX_ZOOM - 0.01
+        if (prevPct !== nextPct || prevZoomed !== nextZoomed || prevAtMax !== nextAtMax) {
+          setView(next)
+        }
+      }
     },
-    [clampPan]
+    [applyDomView, clampPan]
   )
 
   const zoomAt = useCallback(
-    (nextZoom: number, clientX: number, clientY: number, smooth: boolean) => {
-      const vp = viewportRef.current
+    (nextZoom: number, clientX: number, clientY: number, smooth: boolean, syncState = true) => {
       const cur = viewRef.current
       const z = roundZoom(clamp(nextZoom, MIN_ZOOM, MAX_ZOOM))
-      if (!vp || z <= MIN_ZOOM + 0.01) {
-        commitView(MIN_ZOOM, 0, 0, smooth)
+      const metrics = metricsRef.current ?? measureMetrics()
+      if (!metrics || z <= MIN_ZOOM + 0.01) {
+        commitView(MIN_ZOOM, 0, 0, smooth, syncState, metrics)
         return
       }
-      const rect = vp.getBoundingClientRect()
-      const cx = rect.left + rect.width / 2
-      const cy = rect.top + rect.height / 2
       const ratio = z / cur.zoom
-      const nextTx = (clientX - cx) * (1 - ratio) + cur.tx * ratio
-      const nextTy = (clientY - cy) * (1 - ratio) + cur.ty * ratio
-      commitView(z, nextTx, nextTy, smooth)
+      const nextTx = (clientX - metrics.cx) * (1 - ratio) + cur.tx * ratio
+      const nextTy = (clientY - metrics.cy) * (1 - ratio) + cur.ty * ratio
+      commitView(z, nextTx, nextTy, smooth, syncState, metrics)
     },
-    [commitView]
+    [commitView, measureMetrics]
   )
+
+  const flushContinuous = useCallback(() => {
+    frameRef.current = 0
+    const wheel = wheelRef.current
+    if (wheel) {
+      wheelRef.current = null
+      const next = viewRef.current.zoom * Math.exp(-wheel.delta)
+      zoomAt(next, wheel.x, wheel.y, false, false)
+    }
+
+    const pinch = pinchRef.current
+    if (pointersRef.current.size === 2 && pinch?.dirty) {
+      pinch.dirty = false
+      const [a, b] = Array.from(pointersRef.current.values())
+      const dist = Math.hypot(b.x - a.x, b.y - a.y)
+      const mx = (a.x + b.x) / 2
+      const my = (a.y + b.y) / 2
+      if (pinch.dist > 0 && dist > 0) {
+        const cur = viewRef.current
+        const movedTx = cur.tx + (mx - pinch.mx)
+        const movedTy = cur.ty + (my - pinch.my)
+        viewRef.current = { ...cur, tx: movedTx, ty: movedTy }
+        zoomAt(cur.zoom * (dist / pinch.dist), mx, my, false, false)
+      }
+      pinch.dist = dist
+      pinch.mx = mx
+      pinch.my = my
+      return
+    }
+
+    const pan = panRef.current
+    if (pointersRef.current.size === 1 && pan?.dirty && viewRef.current.zoom > MIN_ZOOM) {
+      pan.dirty = false
+      const dx = pan.lastX - pan.startX
+      const dy = pan.lastY - pan.startY
+      commitView(viewRef.current.zoom, pan.startTx + dx, pan.startTy + dy, false, false)
+    }
+  }, [commitView, zoomAt])
+
+  const scheduleFrame = useCallback(() => {
+    if (!frameRef.current) {
+      frameRef.current = requestAnimationFrame(flushContinuous)
+    }
+  }, [flushContinuous])
+
+  useBeforePaint(() => {
+    if (isOpen && !activeBroken) {
+      applyDomView({ ...viewRef.current, smooth: viewRef.current.smooth && !dragging })
+    }
+  }, [isOpen, activeItem?.id, activeBroken, view, dragging, applyDomView])
 
   const stepZoom = useCallback(
     (direction: 1 | -1) => {
@@ -270,10 +397,9 @@ export function MediaViewer({
       const disablingIn = direction > 0 && next >= MAX_ZOOM - 0.01 && focused === zoomInRef.current
       const disablingOut = direction < 0 && next <= MIN_ZOOM + 0.01 && focused === zoomOutRef.current
       const apply = () => {
-        const vp = viewportRef.current
-        if (vp) {
-          const rect = vp.getBoundingClientRect()
-          zoomAt(next, rect.left + rect.width / 2, rect.top + rect.height / 2, true)
+        const metrics = measureMetrics()
+        if (metrics) {
+          zoomAt(next, metrics.cx, metrics.cy, true)
         } else {
           commitView(next, 0, 0, true)
         }
@@ -304,13 +430,17 @@ export function MediaViewer({
   }, [commitView])
 
   const resetInstant = useCallback(() => {
+    cancelFrame()
+    wheelRef.current = null
+    metricsRef.current = null
     pointersRef.current.clear()
     panRef.current = null
     pinchRef.current = null
     setDragging(false)
     viewRef.current = INITIAL_VIEW
+    applyDomView(INITIAL_VIEW)
     setView(INITIAL_VIEW)
-  }, [])
+  }, [applyDomView, cancelFrame])
 
   // Reset zoom and pan whenever the displayed image changes, fails to load or the viewer closes.
   useEffect(() => {
@@ -342,27 +472,36 @@ export function MediaViewer({
       event.preventDefault()
       const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY
       if (!delta) return
+      if (!metricsRef.current) measureMetrics()
       const sensitivity = event.ctrlKey ? 0.01 : 0.0025
-      const next = viewRef.current.zoom * Math.exp(-delta * sensitivity)
-      zoomAt(next, event.clientX, event.clientY, false)
+      const scaled = delta * sensitivity
+      if (wheelRef.current) {
+        wheelRef.current.delta += scaled
+        wheelRef.current.x = event.clientX
+        wheelRef.current.y = event.clientY
+      } else {
+        wheelRef.current = { delta: scaled, x: event.clientX, y: event.clientY }
+      }
+      scheduleFrame()
     }
 
     viewportEl.addEventListener('wheel', onWheel, { passive: false })
     return () => viewportEl.removeEventListener('wheel', onWheel)
-  }, [isOpen, viewportEl, activeBroken, zoomAt])
+  }, [isOpen, viewportEl, activeBroken, measureMetrics, scheduleFrame])
 
   // Keep pan offsets inside valid limits if the viewport resizes while zoomed.
   useEffect(() => {
     if (!isOpen || !viewportEl) return
     const observer = new ResizeObserver(() => {
+      const metrics = measureMetrics()
       const cur = viewRef.current
-      if (cur.zoom > MIN_ZOOM) {
-        commitView(cur.zoom, cur.tx, cur.ty, false)
+      if (cur.zoom > MIN_ZOOM && metrics) {
+        commitView(cur.zoom, cur.tx, cur.ty, false, true, metrics)
       }
     })
     observer.observe(viewportEl)
     return () => observer.disconnect()
-  }, [isOpen, viewportEl, commitView])
+  }, [isOpen, viewportEl, commitView, measureMetrics])
 
   // If stepping onto an unavailable image disables the focused zoom or download control,
   // return focus to the close button instead of dropping it to document.body.
@@ -462,12 +601,14 @@ export function MediaViewer({
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
 
     if (pointersRef.current.size === 2) {
+      measureMetrics()
       capturePointer(vp, event.pointerId)
       const [a, b] = Array.from(pointersRef.current.values())
       pinchRef.current = {
         dist: Math.hypot(b.x - a.x, b.y - a.y),
         mx: (a.x + b.x) / 2,
         my: (a.y + b.y) / 2,
+        dirty: false,
       }
       panRef.current = null
       setDragging(true)
@@ -475,6 +616,8 @@ export function MediaViewer({
     }
 
     if (pointersRef.current.size === 1 && viewRef.current.zoom > MIN_ZOOM) {
+      measureMetrics()
+      if (imgRef.current) delete imgRef.current.dataset.smooth
       capturePointer(vp, event.pointerId)
       holdSelection(vp)
       panRef.current = {
@@ -482,7 +625,10 @@ export function MediaViewer({
         startY: event.clientY,
         startTx: viewRef.current.tx,
         startTy: viewRef.current.ty,
+        lastX: event.clientX,
+        lastY: event.clientY,
         moved: false,
+        dirty: false,
       }
       setDragging(true)
     } else if (event.pointerType !== 'mouse') {
@@ -495,36 +641,30 @@ export function MediaViewer({
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
 
     if (pointersRef.current.size === 2 && pinchRef.current) {
-      const [a, b] = Array.from(pointersRef.current.values())
-      const dist = Math.hypot(b.x - a.x, b.y - a.y)
-      const mx = (a.x + b.x) / 2
-      const my = (a.y + b.y) / 2
-      const prev = pinchRef.current
-      if (prev.dist > 0 && dist > 0) {
-        const cur = viewRef.current
-        const movedTx = cur.tx + (mx - prev.mx)
-        const movedTy = cur.ty + (my - prev.my)
-        viewRef.current = { ...cur, tx: movedTx, ty: movedTy }
-        zoomAt(cur.zoom * (dist / prev.dist), mx, my, false)
-        suppressClickRef.current = true
-      }
-      pinchRef.current = { dist, mx, my }
+      pinchRef.current.dirty = true
+      suppressClickRef.current = true
+      scheduleFrame()
       return
     }
 
     const pan = panRef.current
     if (pointersRef.current.size === 1 && pan && viewRef.current.zoom > MIN_ZOOM) {
-      const dx = event.clientX - pan.startX
-      const dy = event.clientY - pan.startY
-      if (Math.hypot(dx, dy) > 3) {
+      pan.lastX = event.clientX
+      pan.lastY = event.clientY
+      if (!pan.moved && Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) > 3) {
         pan.moved = true
         suppressClickRef.current = true
       }
-      commitView(viewRef.current.zoom, pan.startTx + dx, pan.startTy + dy, false)
+      pan.dirty = true
+      scheduleFrame()
     }
   }
 
   function endPointer(event: ReactPointerEvent<HTMLDivElement>) {
+    if (frameRef.current) {
+      cancelFrame()
+      flushContinuous()
+    }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
@@ -540,12 +680,16 @@ export function MediaViewer({
         startY: remaining.y,
         startTx: viewRef.current.tx,
         startTy: viewRef.current.ty,
+        lastX: remaining.x,
+        lastY: remaining.y,
         moved: true,
+        dirty: false,
       }
       setDragging(true)
     } else {
       panRef.current = null
       setDragging(false)
+      setView(viewRef.current)
     }
   }
 
@@ -555,6 +699,7 @@ export function MediaViewer({
     if (viewRef.current.zoom > MIN_ZOOM + 0.01) {
       fit()
     } else {
+      measureMetrics()
       zoomAt(DOUBLE_CLICK_ZOOM, event.clientX, event.clientY, true)
     }
   }
@@ -755,12 +900,11 @@ export function MediaViewer({
                     src={activeItem.src}
                     alt={activeItem.alt}
                     draggable={false}
-                    data-smooth={(view.smooth && !dragging) || undefined}
-                    style={{
-                      transform: `translate3d(${view.tx}px, ${view.ty}px, 0) scale(${view.zoom})`,
-                    }}
                     onError={() => markBroken(activeItem.src)}
-                    onLoad={() => markLoaded(activeItem.src)}
+                    onLoad={() => {
+                      markLoaded(activeItem.src)
+                      measureMetrics()
+                    }}
                   />
                 ) : (
                   <div

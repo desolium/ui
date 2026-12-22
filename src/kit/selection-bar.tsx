@@ -46,14 +46,23 @@ function readScopedAttr(el: Element | null | undefined, attr: string) {
   return host.getAttribute(attr)
 }
 
+const scopedNodes = new WeakMap<HTMLElement, Element | null>()
+
+function setAttrIfChanged(target: HTMLElement, attr: string, value: string | null) {
+  if (value) {
+    if (target.getAttribute(attr) !== value) target.setAttribute(attr, value)
+  } else if (target.hasAttribute(attr)) {
+    target.removeAttribute(attr)
+  }
+}
+
 function applyScopedContext(target: HTMLElement | null, source: Element | null | undefined) {
   if (!target) return
-  const theme = readScopedAttr(source, 'data-theme')
-  const motion = readScopedAttr(source, 'data-motion')
-  if (theme) target.setAttribute('data-theme', theme)
-  else target.removeAttribute('data-theme')
-  if (motion) target.setAttribute('data-motion', motion)
-  else target.removeAttribute('data-motion')
+  const key = source ?? null
+  if (scopedNodes.has(target) && scopedNodes.get(target) === key) return
+  scopedNodes.set(target, key)
+  setAttrIfChanged(target, 'data-theme', readScopedAttr(source, 'data-theme'))
+  setAttrIfChanged(target, 'data-motion', readScopedAttr(source, 'data-motion'))
 }
 
 function prefersReduced(node: HTMLElement | null) {
@@ -75,22 +84,27 @@ export function SelectionBar({
 }: SelectionBarProps) {
   const isOpen = open ?? count > 0
   const [visible, setVisible] = useState(isOpen)
-  const [shownCount, setShownCount] = useState(count)
   const [announcement, setAnnouncement] = useState('')
 
   const barRef = useRef<HTMLDivElement>(null)
+  const lastOpenCountRef = useRef(count)
   const prevCount = useRef(count)
   const prevOpen = useRef(isOpen)
   const previousFocus = useRef<HTMLElement | null>(null)
   const hadFocusInside = useRef(false)
   const menuOpenRef = useRef(false)
 
+  // Keep the last active count visible while the bar fades out without extra renders.
+  const shownCount = isOpen ? count : lastOpenCountRef.current
   const displayCount = Number.isFinite(shownCount) ? Math.max(0, Math.round(shownCount)) : 0
 
-  // Keep the last active count visible while the bar fades out.
-  if (isOpen && shownCount !== count) {
-    setShownCount(count)
-  }
+  useBeforePaint(() => {
+    if (isOpen) {
+      lastOpenCountRef.current = count
+    } else if (barRef.current) {
+      delete barRef.current.dataset.interacting
+    }
+  }, [isOpen, count])
 
   useEffect(() => {
     if (isOpen) {
@@ -129,6 +143,8 @@ export function SelectionBar({
       }
     }
   }
+  const restoreFocusRef = useRef(restoreFocus)
+  restoreFocusRef.current = restoreFocus
 
   // If an action inside the bar closes it (e.g. Delete sets count to 0),
   // prevent focus from dropping to document.body when the bar becomes inert.
@@ -141,10 +157,10 @@ export function SelectionBar({
       const doc = barRef.current?.ownerDocument
       const active = doc?.activeElement
       if (!active || active === doc?.body || barRef.current?.contains(active)) {
-        restoreFocus()
+        restoreFocusRef.current()
       }
     }
-  })
+  }, [isOpen])
 
   function handleClear() {
     const bar = barRef.current
@@ -202,6 +218,16 @@ export function SelectionBar({
           className="iris ir-selection-bar"
           data-open={isOpen}
           inert={!isOpen}
+          onPointerDownCapture={(event) => {
+            if (isOpen && !event.currentTarget.hasAttribute('data-interacting')) {
+              event.currentTarget.dataset.interacting = ''
+            }
+          }}
+          onKeyDownCapture={(event) => {
+            if (isOpen && !event.currentTarget.hasAttribute('data-interacting')) {
+              event.currentTarget.dataset.interacting = ''
+            }
+          }}
           onFocusCapture={(event) => {
             hadFocusInside.current = true
             const from = event.relatedTarget
@@ -222,7 +248,7 @@ export function SelectionBar({
             {noun && <span className="ir-selection-bar-noun">{noun}</span>}
           </span>
           <span className="ir-selection-bar-sep" aria-hidden="true" />
-          <T.Provider delayDuration={300} skipDelayDuration={400}>
+          <T.Provider delayDuration={180} skipDelayDuration={400}>
             {actions.length > 0 && (
               <>
                 <div className="ir-selection-bar-actions">

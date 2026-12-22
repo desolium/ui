@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -41,7 +42,35 @@ interface ParsedColor {
 const HEX_SHORT = /^#([0-9a-f]{3,4})$/i
 const HEX_LONG = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i
 const RGB_FN =
-  /^rgba?\(\s*([\d.]+)%?\s*[,\s]\s*([\d.]+)%?\s*[,\s]\s*([\d.]+)%?(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i
+  /^rgba?\(\s*([\d.]+)(%?)\s*[,\s]\s*([\d.]+)(%?)\s*[,\s]\s*([\d.]+)(%?)(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i
+const HSL_FN =
+  /^hsla?\(\s*(-?[\d.]+)(deg|rad|grad|turn)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i
+const SLASH_ALPHA = /\/\s*([\d.]+)(%)?\s*\)/
+
+function parseAlpha(raw: string | undefined, isPercent: boolean) {
+  if (raw === undefined) return 1
+  return isPercent ? clamp(parseFloat(raw) / 100) : clamp(parseFloat(raw))
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const hue = ((h % 360) + 360) % 360
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1))
+  const m = l - c / 2
+  const [r, g, b] =
+    hue < 60
+      ? [c, x, 0]
+      : hue < 120
+        ? [x, c, 0]
+        : hue < 180
+          ? [0, c, x]
+          : hue < 240
+            ? [0, x, c]
+            : hue < 300
+              ? [x, 0, c]
+              : [c, 0, x]
+  return [(r + m) * 255, (g + m) * 255, (b + m) * 255]
+}
 
 function parseColor(raw: string): ParsedColor | null {
   const value = raw.trim().toLowerCase()
@@ -72,19 +101,28 @@ function parseColor(raw: string): ParsedColor | null {
 
   const rgbMatch = RGB_FN.exec(value)
   if (rgbMatch) {
-    const alphaRaw = rgbMatch[4]
-    const alpha =
-      alphaRaw === undefined
-        ? 1
-        : rgbMatch[5] === '%'
-          ? clamp(parseFloat(alphaRaw) / 100)
-          : clamp(parseFloat(alphaRaw))
+    const channel = (num: string, pct: string) =>
+      clamp(pct === '%' ? parseFloat(num) * 2.55 : parseFloat(num), 0, 255)
     return {
-      r: clamp(parseFloat(rgbMatch[1]), 0, 255),
-      g: clamp(parseFloat(rgbMatch[2]), 0, 255),
-      b: clamp(parseFloat(rgbMatch[3]), 0, 255),
-      a: alpha,
+      r: channel(rgbMatch[1], rgbMatch[2]),
+      g: channel(rgbMatch[3], rgbMatch[4]),
+      b: channel(rgbMatch[5], rgbMatch[6]),
+      a: parseAlpha(rgbMatch[7], rgbMatch[8] === '%'),
     }
+  }
+
+  const hslMatch = HSL_FN.exec(value)
+  if (hslMatch) {
+    let deg = parseFloat(hslMatch[1])
+    if (hslMatch[2] === 'rad') deg = (deg * 180) / Math.PI
+    else if (hslMatch[2] === 'grad') deg *= 0.9
+    else if (hslMatch[2] === 'turn') deg *= 360
+    const [r, g, b] = hslToRgb(
+      deg,
+      clamp(parseFloat(hslMatch[3]) / 100),
+      clamp(parseFloat(hslMatch[4]) / 100)
+    )
+    return { r, g, b, a: parseAlpha(hslMatch[5], hslMatch[6] === '%') }
   }
 
   return null
@@ -94,7 +132,13 @@ function isTranslucent(raw: string, parsed: ParsedColor | null) {
   const trimmed = raw.trim()
   if (seeThrough(trimmed)) return true
   if (parsed && parsed.a < 0.999) return true
-  return /\btransparent\b/i.test(trimmed)
+  if (/\btransparent\b/i.test(trimmed)) return true
+  const slash = SLASH_ALPHA.exec(trimmed)
+  if (slash) {
+    const alpha = parseAlpha(slash[1], slash[2] === '%')
+    if (alpha < 0.999) return true
+  }
+  return false
 }
 
 function relativeLuminance({ r, g, b }: ParsedColor) {
@@ -107,7 +151,7 @@ function relativeLuminance({ r, g, b }: ParsedColor) {
 
 function checkContrast(parsed: ParsedColor | null): 'dark' | 'light' | 'badge' {
   if (!parsed || parsed.a < 0.65) return 'badge'
-  return relativeLuminance(parsed) >= 0.42 ? 'dark' : 'light'
+  return relativeLuminance(parsed) >= 0.26 ? 'dark' : 'light'
 }
 
 function fillValue(raw: string) {
@@ -133,8 +177,26 @@ export function SwatchPicker({
   })
 
   const current = value !== undefined ? value : local
+  const parsedOptions = useMemo(
+    () =>
+      options.map((option) => {
+        const swatchColor = option.color ?? option.value
+        const parsed = parseColor(swatchColor)
+        return {
+          option,
+          clear: isTranslucent(swatchColor, parsed),
+          contrast: checkContrast(parsed),
+          fill: fillValue(swatchColor),
+          tooltip: option.detail ? `${option.label} (${option.detail})` : option.label,
+        }
+      }),
+    [options]
+  )
   const activeOption = options.find((option) => option.value === current) ?? null
-  const enabledOptions = options.filter((option) => !disabled && !option.disabled)
+  const enabledOptions = useMemo(
+    () => (disabled ? [] : options.filter((option) => !option.disabled)),
+    [options, disabled]
+  )
   const focusValue =
     activeOption && !disabled && !activeOption.disabled
       ? activeOption.value
@@ -156,30 +218,23 @@ export function SwatchPicker({
       : Math.max(1, Math.min(options.length || 1, 6))
 
   useEffect(() => {
-    if (value === undefined) return
     if (pendingPopRef.current !== null && pendingPopRef.current === current) {
       pendingPopRef.current = null
       window.clearTimeout(pendingTimerRef.current)
       respond(checkRefs.current.get(current), 'pop')
     }
-  }, [value, current])
+  }, [current])
 
   useEffect(() => () => window.clearTimeout(pendingTimerRef.current), [])
 
   function selectSwatch(option: SwatchOption) {
     if (disabled || option.disabled || option.value === current) return
-    if (value === undefined) {
-      setLocal(option.value)
-      window.requestAnimationFrame(() => {
-        respond(checkRefs.current.get(option.value), 'pop')
-      })
-    } else {
-      pendingPopRef.current = option.value
-      window.clearTimeout(pendingTimerRef.current)
-      pendingTimerRef.current = window.setTimeout(() => {
-        pendingPopRef.current = null
-      }, 0)
-    }
+    pendingPopRef.current = option.value
+    window.clearTimeout(pendingTimerRef.current)
+    pendingTimerRef.current = window.setTimeout(() => {
+      pendingPopRef.current = null
+    }, 0)
+    if (value === undefined) setLocal(option.value)
     onValueChange?.(option.value)
   }
 
@@ -286,7 +341,10 @@ export function SwatchPicker({
 
   const activeDetail =
     activeOption?.detail ??
-    (activeOption && activeOption.color && activeOption.color !== activeOption.label
+    (activeOption &&
+    activeOption.color &&
+    activeOption.color !== activeOption.label &&
+    !/gradient\(/i.test(activeOption.color)
       ? activeOption.color
       : undefined)
 
@@ -321,17 +379,14 @@ export function SwatchPicker({
         role="radiogroup"
         aria-labelledby={labelId}
         aria-disabled={disabled || undefined}
+        data-dense-cols={cols > 6 || undefined}
         data-wide-cols={cols > 4 || undefined}
+        data-mid-cols={cols > 3 || undefined}
         style={{ '--ir-swatch-cols': cols } as CSSProperties}
       >
-        {options.map((option) => {
-          const swatchColor = option.color ?? option.value
-          const parsed = parseColor(swatchColor)
-          const clear = isTranslucent(swatchColor, parsed)
-          const contrast = checkContrast(parsed)
+        {parsedOptions.map(({ option, clear, contrast, fill, tooltip }) => {
           const selected = option.value === current
           const itemDisabled = disabled || Boolean(option.disabled)
-          const tooltip = option.detail ? `${option.label} (${option.detail})` : option.label
 
           return (
             <button
@@ -355,7 +410,7 @@ export function SwatchPicker({
               <span
                 className="ir-swatch-picker-fill"
                 data-clear={clear || undefined}
-                style={{ '--ir-fill': fillValue(swatchColor) } as CSSProperties}
+                style={{ '--ir-fill': fill } as CSSProperties}
               >
                 {selected && (
                   <span

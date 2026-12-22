@@ -1,6 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type RefObject,
+} from 'react'
 import { softenSelection } from './choice'
 import { pressFeedback } from './press'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+const MARKER_BASE_HEIGHT = 20
 
 export interface TocItem {
   id: string
@@ -52,10 +63,12 @@ export function TableOfContents({
   const validLocal = items.some((item) => item.id === localId) ? localId : (items[0]?.id ?? '')
   const active = activeId ?? validLocal
 
-  const [marker, setMarker] = useState<{ top: number; height: number; animate: boolean } | null>(null)
   const navRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLOListElement>(null)
+  const markerRef = useRef<HTMLSpanElement>(null)
   const linksRef = useRef(new Map<string, HTMLAnchorElement>())
+  const markerReadyRef = useRef(false)
+  const lastMarkerRef = useRef<{ top: number; height: number } | null>(null)
 
   const activeRef = useRef(active)
   activeRef.current = active
@@ -86,30 +99,54 @@ export function TableOfContents({
     onActiveChangeRef.current?.(nextId)
   }
 
-  useEffect(() => {
-    const list = listRef.current
-    if (!list) return
-
-    function measure(animate: boolean) {
-      const link = linksRef.current.get(activeRef.current)
-      if (!link) {
-        setMarker(null)
-        return
-      }
-      const top = link.offsetTop + 6
-      const height = Math.max(12, link.offsetHeight - 12)
-      setMarker((prev) => {
-        if (prev && prev.top === top && prev.height === height) return prev
-        return { top, height, animate: Boolean(prev) && animate }
-      })
+  function placeMarker(animate: boolean) {
+    const markerEl = markerRef.current
+    if (!markerEl) return
+    const link = linksRef.current.get(activeRef.current)
+    if (!link) {
+      delete markerEl.dataset.ready
+      delete markerEl.dataset.animate
+      markerReadyRef.current = false
+      lastMarkerRef.current = null
+      return
     }
+    const top = link.offsetTop + 6
+    const height = Math.max(12, link.offsetHeight - 12)
+    const prev = lastMarkerRef.current
+    if (prev && prev.top === top && prev.height === height) return
+    if (markerReadyRef.current && animate) markerEl.dataset.animate = 'true'
+    else delete markerEl.dataset.animate
+    markerEl.style.setProperty('--ir-toc-y', `${top}px`)
+    markerEl.style.setProperty('--ir-toc-scale', (height / MARKER_BASE_HEIGHT).toFixed(4))
+    markerEl.dataset.ready = 'true'
+    markerReadyRef.current = true
+    lastMarkerRef.current = { top, height }
+  }
 
-    measure(true)
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => measure(false))
-    observer.observe(list)
-    return () => observer.disconnect()
+  // Update the marker before paint without causing a second React render of the list.
+  useBeforePaint(() => {
+    placeMarker(true)
   }, [active, layoutKey])
+
+  useBeforePaint(() => {
+    const list = listRef.current
+    if (!list || typeof ResizeObserver === 'undefined') return
+    let rafId = 0
+    const schedule = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0
+          placeMarker(false)
+        })
+      }
+    }
+    const observer = new ResizeObserver(schedule)
+    observer.observe(list)
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
+  }, [layoutKey])
 
   useEffect(() => {
     if (!itemsRef.current.length) return
@@ -118,6 +155,18 @@ export function TableOfContents({
     const target: EventTarget = scroller ?? window
 
     let rafId = 0
+    const sectionCache = new Map<string, HTMLElement>()
+
+    function resolveSection(id: string) {
+      const cached = sectionCache.get(id)
+      if (cached && cached.isConnected && (!scroller || scroller.contains(cached))) {
+        return cached
+      }
+      const found = findSection(id, scroller)
+      if (found) sectionCache.set(id, found)
+      else sectionCache.delete(id)
+      return found
+    }
 
     function currentScrollTop() {
       return scroller ? scroller.scrollTop : window.scrollY
@@ -147,7 +196,7 @@ export function TableOfContents({
 
       const present: { id: string; top: number }[] = []
       for (const item of itemsRef.current) {
-        const section = findSection(item.id, scroller)
+        const section = resolveSection(item.id)
         if (!section) continue
         present.push({ id: item.id, top: section.getBoundingClientRect().top - originTop })
       }
@@ -235,29 +284,35 @@ export function TableOfContents({
     clearLock()
 
     if (scroller) {
+      const currentTop = scroller.scrollTop
       const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
       const originTop = scroller.getBoundingClientRect().top + scroller.clientTop
-      const rawTop = scroller.scrollTop + (section.getBoundingClientRect().top - originTop) - offset
+      const rawTop = currentTop + (section.getBoundingClientRect().top - originTop) - offset
       const top = Math.max(0, Math.min(maxScroll, rawTop))
+      if (Math.abs(top - currentTop) > 2) {
+        lockRef.current = {
+          targetTop: top,
+          timer: window.setTimeout(() => {
+            lockRef.current = null
+          }, reduced ? 80 : 900),
+        }
+        scroller.scrollTo({ top, behavior })
+      }
+      return
+    }
+
+    const currentTop = window.scrollY
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    const top = Math.max(0, Math.min(maxScroll, currentTop + section.getBoundingClientRect().top - offset))
+    if (Math.abs(top - currentTop) > 2) {
       lockRef.current = {
         targetTop: top,
         timer: window.setTimeout(() => {
           lockRef.current = null
         }, reduced ? 80 : 900),
       }
-      scroller.scrollTo({ top, behavior })
-      return
+      window.scrollTo({ top, behavior })
     }
-
-    const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
-    const top = Math.max(0, Math.min(maxScroll, window.scrollY + section.getBoundingClientRect().top - offset))
-    lockRef.current = {
-      targetTop: top,
-      timer: window.setTimeout(() => {
-        lockRef.current = null
-      }, reduced ? 80 : 900),
-    }
-    window.scrollTo({ top, behavior })
     try {
       window.history.replaceState(window.history.state, '', '#' + encodeURIComponent(id))
     } catch {
@@ -269,11 +324,9 @@ export function TableOfContents({
     <nav ref={navRef} className="iris ir-table-of-contents" aria-label={label}>
       <div className="ir-table-of-contents-track">
         <span
+          ref={markerRef}
           className="ir-table-of-contents-marker"
           aria-hidden
-          data-ready={marker ? 'true' : undefined}
-          data-animate={marker?.animate ? 'true' : undefined}
-          style={marker ? { transform: 'translateY(' + marker.top + 'px)', height: marker.height } : undefined}
           onTransitionRun={softenSelection}
         >
           <span />

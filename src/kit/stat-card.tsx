@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import ArrowDown from 'lucide-react/icons/arrow-down'
 import ArrowRight from 'lucide-react/icons/arrow-right'
 import ArrowUp from 'lucide-react/icons/arrow-up'
@@ -36,11 +36,8 @@ function formatPercent(value: number) {
   return String(Object.is(rounded, -0) ? 0 : rounded)
 }
 
-function TrendLine({ values }: { values: readonly number[] }) {
+const TrendLine = memo(function TrendLine({ values }: { values: readonly number[] }) {
   const gradId = useId()
-  const finite = values.filter((v) => typeof v === 'number' && Number.isFinite(v))
-  if (!finite.length) return null
-
   const w = 120
   const h = 32
   const padY = 4
@@ -48,7 +45,40 @@ function TrendLine({ values }: { values: readonly number[] }) {
   const innerW = w - padX * 2
   const innerH = h - padY * 2
 
-  if (finite.length === 1) {
+  const paths = useMemo(() => {
+    const finite: number[] = []
+    let lo = Infinity
+    let hi = -Infinity
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i]
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        finite.push(v)
+        if (v < lo) lo = v
+        if (v > hi) hi = v
+      }
+    }
+    if (!finite.length) return null
+    if (finite.length === 1) return { single: true as const }
+    const span = hi - lo
+    const last = finite.length - 1
+    const parts = new Array<string>(finite.length)
+    let firstX = ''
+    let lastX = ''
+    for (let i = 0; i < finite.length; i++) {
+      const x = (padX + (i / last) * innerW).toFixed(2)
+      const y = (span === 0 ? h / 2 : padY + (1 - (finite[i] - lo) / span) * innerH).toFixed(2)
+      if (i === 0) firstX = x
+      if (i === last) lastX = x
+      parts[i] = (i ? 'L' : 'M') + x + ' ' + y
+    }
+    const line = parts.join(' ')
+    const area = `${line} L${lastX} ${h} L${firstX} ${h} Z`
+    return { single: false as const, line, area }
+  }, [values])
+
+  if (!paths) return null
+
+  if (paths.single) {
     return (
       <span className="ir-stat-card-trend" aria-hidden>
         <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
@@ -65,17 +95,6 @@ function TrendLine({ values }: { values: readonly number[] }) {
     )
   }
 
-  const lo = Math.min(...finite)
-  const hi = Math.max(...finite)
-  const span = hi - lo
-  const last = finite.length - 1
-  const coords = finite.map((v, i) => ({
-    x: padX + (i / last) * innerW,
-    y: span === 0 ? h / 2 : padY + (1 - (v - lo) / span) * innerH,
-  }))
-  const line = coords.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(2)).join(' ')
-  const area = `${line} L${coords[last].x.toFixed(2)} ${h} L${coords[0].x.toFixed(2)} ${h} Z`
-
   return (
     <span className="ir-stat-card-trend" aria-hidden>
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
@@ -86,12 +105,12 @@ function TrendLine({ values }: { values: readonly number[] }) {
             <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <path d={area} fill={`url(#${gradId})`} />
-        <path d={line} fill="none" className="ir-stat-card-trend-line" vectorEffect="non-scaling-stroke" />
+        <path d={paths.area} fill={`url(#${gradId})`} />
+        <path d={paths.line} fill="none" className="ir-stat-card-trend-line" vectorEffect="non-scaling-stroke" />
       </svg>
     </span>
   )
-}
+})
 
 export function StatCard({
   label,

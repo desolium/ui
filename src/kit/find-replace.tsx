@@ -131,13 +131,21 @@ export function FindReplace({
   const replaceBoxRef = useRef<HTMLDivElement>(null)
   const queryInputRef = useRef<HTMLInputElement>(null)
   const replaceInputRef = useRef<HTMLInputElement>(null)
-  const prevErrorRef = useRef<string | undefined>(undefined)
+  const composingRef = useRef(false)
+  const lastStatusRef = useRef('')
 
   const regexError = useMemo(
     () => (activeOptions.regex ? validateRegex(query) : undefined),
     [activeOptions.regex, query]
   )
   const activeError = error || regexError
+  const prevErrorRef = useRef<string | undefined>(activeError)
+
+  function announce(message: string) {
+    const next = message === lastStatusRef.current ? message + '\u200b' : message
+    lastStatusRef.current = next
+    setStatus(next)
+  }
 
   useEffect(() => {
     const hadError = !!prevErrorRef.current
@@ -157,24 +165,31 @@ export function FindReplace({
     onOptionsChange?.(next)
   }
 
+  const safeMatchCount =
+    matchCount !== undefined && Number.isFinite(matchCount)
+      ? Math.max(0, Math.floor(matchCount))
+      : undefined
   const hasQuery = query.length > 0
-  const hasMatches = matchCount === undefined ? hasQuery : matchCount > 0
-  const noResults = hasQuery && !activeError && matchCount === 0
+  const hasMatches = safeMatchCount === undefined ? hasQuery : safeMatchCount > 0
+  const noResults = hasQuery && !activeError && safeMatchCount === 0
   const canNavigate = !disabled && hasQuery && !activeError && hasMatches
   const canReplace = !disabled && hasQuery && !activeError && hasMatches
 
   const readoutText = useMemo(() => {
-    if (!hasQuery || activeError || matchCount === undefined) return ''
-    if (matchCount <= 0) return 'No results'
-    const active = currentMatch !== undefined ? clamp(Math.floor(currentMatch), 1, matchCount) : 1
-    return `${active} of ${matchCount}`
-  }, [hasQuery, activeError, matchCount, currentMatch])
+    if (!hasQuery || activeError || safeMatchCount === undefined) return ''
+    if (safeMatchCount <= 0) return 'No results'
+    const active =
+      currentMatch !== undefined && Number.isFinite(currentMatch)
+        ? clamp(Math.floor(currentMatch), 1, safeMatchCount)
+        : 1
+    return `${active} of ${safeMatchCount}`
+  }, [hasQuery, activeError, safeMatchCount, currentMatch])
 
   function triggerNext() {
     if (disabled) return
-    if (!hasQuery || activeError || noResults) {
+    if (!canNavigate) {
       respond(queryBoxRef.current, 'refuse')
-      if (noResults) setStatus('No matches found.')
+      if (noResults) announce('No matches found.')
       return
     }
     onNext?.()
@@ -182,9 +197,9 @@ export function FindReplace({
 
   function triggerPrevious() {
     if (disabled) return
-    if (!hasQuery || activeError || noResults) {
+    if (!canNavigate) {
       respond(queryBoxRef.current, 'refuse')
-      if (noResults) setStatus('No matches found.')
+      if (noResults) announce('No matches found.')
       return
     }
     onPrevious?.()
@@ -194,26 +209,32 @@ export function FindReplace({
     if (disabled) return
     if (!canReplace) {
       respond(queryBoxRef.current, 'refuse')
+      if (noResults) announce('No matches found.')
       return
     }
     onReplace?.(replacement)
     respond(replaceBoxRef.current, 'glow')
-    setStatus('Replaced match.')
+    announce('Replaced match.')
   }
 
   function triggerReplaceAll() {
     if (disabled) return
     if (!canReplace) {
       respond(queryBoxRef.current, 'refuse')
+      if (noResults) announce('No matches found.')
       return
     }
     onReplaceAll?.(replacement)
     respond(replaceBoxRef.current, 'glow')
-    setStatus(matchCount !== undefined ? `Replaced ${matchCount} ${matchCount === 1 ? 'match' : 'matches'}.` : 'Replaced all matches.')
+    announce(
+      safeMatchCount !== undefined
+        ? `Replaced ${safeMatchCount} ${safeMatchCount === 1 ? 'match' : 'matches'}.`
+        : 'Replaced all matches.'
+    )
   }
 
   function handleQueryKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (disabled || event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (disabled || composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.key === 'Enter') {
       event.preventDefault()
       if (event.shiftKey) triggerPrevious()
@@ -229,13 +250,13 @@ export function FindReplace({
         event.preventDefault()
         event.stopPropagation()
         setQuery('')
-        setStatus('Find query cleared.')
+        announce('Find query cleared.')
       }
     }
   }
 
   function handleReplaceKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (disabled || event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (disabled || composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.key === 'Enter') {
       event.preventDefault()
       if (event.metaKey || event.ctrlKey || event.shiftKey) triggerReplaceAll()
@@ -304,6 +325,12 @@ export function FindReplace({
             disabled={disabled}
             autoComplete="off"
             spellCheck={false}
+            onCompositionStart={() => {
+              composingRef.current = true
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false
+            }}
             onChange={(event) => setQuery(event.currentTarget.value)}
             onKeyDown={handleQueryKeyDown}
           />
@@ -434,6 +461,12 @@ export function FindReplace({
               disabled={disabled}
               autoComplete="off"
               spellCheck={false}
+              onCompositionStart={() => {
+                composingRef.current = true
+              }}
+              onCompositionEnd={() => {
+                composingRef.current = false
+              }}
               onChange={(event) => setReplacement(event.currentTarget.value)}
               onKeyDown={handleReplaceKeyDown}
             />

@@ -17,7 +17,6 @@
   text-align: start;
   transition:
     border-color var(--iris-fast),
-    box-shadow var(--iris-fast) var(--iris-ease),
     background-color var(--iris-fast);
 }
 
@@ -180,7 +179,7 @@
   padding-inline: 12px;
   gap: 8px;
   border-radius: calc(var(--iris-surface) - 4px) calc(var(--iris-surface) - 4px) 0 0;
-  transition: background-color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: background-color var(--iris-fast);
 }
 
 .ir-person-picker-query:focus-within {

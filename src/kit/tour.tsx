@@ -35,14 +35,23 @@ function readScopedAttr(el: Element | null | undefined, attr: string) {
   return host.getAttribute(attr)
 }
 
+const scopedNodes = new WeakMap<HTMLElement, Element | null>()
+
+function setAttrIfChanged(target: HTMLElement, attr: string, value: string | null) {
+  if (value) {
+    if (target.getAttribute(attr) !== value) target.setAttribute(attr, value)
+  } else if (target.hasAttribute(attr)) {
+    target.removeAttribute(attr)
+  }
+}
+
 function applyScopedContext(target: HTMLElement | null, source: Element | null | undefined) {
   if (!target) return
-  const theme = readScopedAttr(source, 'data-theme')
-  const motion = readScopedAttr(source, 'data-motion')
-  if (theme) target.setAttribute('data-theme', theme)
-  else target.removeAttribute('data-theme')
-  if (motion) target.setAttribute('data-motion', motion)
-  else target.removeAttribute('data-motion')
+  const key = source ?? null
+  if (scopedNodes.has(target) && scopedNodes.get(target) === key) return
+  scopedNodes.set(target, key)
+  setAttrIfChanged(target, 'data-theme', readScopedAttr(source, 'data-theme'))
+  setAttrIfChanged(target, 'data-motion', readScopedAttr(source, 'data-motion'))
 }
 
 export interface TourStep {
@@ -82,17 +91,19 @@ interface ActiveStep {
 
 const RING_PAD = 4
 
-function isUsableTarget(el: HTMLElement | null | undefined): el is HTMLElement {
-  if (!el || !el.isConnected) return false
+function readUsableRect(el: HTMLElement | null | undefined): DOMRect | null {
+  if (!el || !el.isConnected) return null
   const rect = el.getBoundingClientRect()
-  return rect.width > 0 || rect.height > 0
+  return rect.width > 0 || rect.height > 0 ? rect : null
 }
 
-function measureTarget(el: HTMLElement): TargetBox {
-  const rect = el.getBoundingClientRect()
+function readBaseRadius(el: HTMLElement): number {
   const style = el.ownerDocument.defaultView?.getComputedStyle(el)
   const parsed = style ? parseFloat(style.borderTopLeftRadius) : 0
-  const baseRadius = Number.isFinite(parsed) ? parsed : 9
+  return Number.isFinite(parsed) ? parsed : 9
+}
+
+function boxFromRect(rect: DOMRect, baseRadius: number): TargetBox {
   const maxRadius = Math.min(rect.width, rect.height) / 2
   const clamped = Math.min(baseRadius, maxRadius)
   return {
@@ -101,6 +112,21 @@ function measureTarget(el: HTMLElement): TargetBox {
     width: rect.width + RING_PAD * 2,
     height: rect.height + RING_PAD * 2,
     radius: clamped + RING_PAD,
+  }
+}
+
+function applyRingBox(ring: HTMLElement, box: TargetBox, prev: TargetBox | null) {
+  if (!prev || prev.left !== box.left || prev.top !== box.top) {
+    ring.style.transform = `translate3d(${box.left}px, ${box.top}px, 0)`
+  }
+  if (!prev || prev.width !== box.width) {
+    ring.style.width = `${box.width}px`
+  }
+  if (!prev || prev.height !== box.height) {
+    ring.style.height = `${box.height}px`
+  }
+  if (!prev || prev.radius !== box.radius) {
+    ring.style.borderRadius = `${box.radius}px`
   }
 }
 
@@ -152,6 +178,8 @@ export function Tour({
   const prevTargetRef = useRef<HTMLElement | null>(null)
   const directionRef = useRef<1 | -1>(1)
   const animateRingRef = useRef(false)
+  const appliedBoxRef = useRef<TargetBox | null>(null)
+  const baseRadiusRef = useRef(9)
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -169,10 +197,12 @@ export function Tour({
     [step, onStepChange]
   )
 
-  const getValidIndices = useCallback(() => {
-    const valid: number[] = []
+  const getValidTargets = useCallback(() => {
+    const valid: { index: number; el: HTMLElement; rect: DOMRect }[] = []
     for (let i = 0; i < steps.length; i++) {
-      if (isUsableTarget(steps[i].target?.current)) valid.push(i)
+      const el = steps[i].target?.current
+      const rect = readUsableRect(el)
+      if (el && rect) valid.push({ index: i, el, rect })
     }
     return valid
   }, [steps])
@@ -183,6 +213,7 @@ export function Tour({
     prevOpenRef.current = isOpen
     if (isOpen && !wasOpen) {
       animateRingRef.current = false
+      appliedBoxRef.current = null
       directionRef.current = 1
       prevTargetRef.current = null
       openerRef.current = null
@@ -193,6 +224,7 @@ export function Tour({
     }
     if (!isOpen && wasOpen) {
       animateRingRef.current = false
+      appliedBoxRef.current = null
       prevTargetRef.current = null
       anchorRef.current = null
       if (step === undefined && localStep !== defaultStep) {
@@ -201,11 +233,11 @@ export function Tour({
     }
   }, [isOpen, step, localStep, defaultStep])
 
-  // Resolve the active step (skipping missing targets) and measure its target.
+  // Resolve the active step (skipping missing targets) and measure its target in one pass.
   useBeforePaint(() => {
     if (!isOpen) return
 
-    const valid = getValidIndices()
+    const valid = getValidTargets()
     if (!valid.length) {
       anchorRef.current = null
       setActive(null)
@@ -213,27 +245,24 @@ export function Tour({
       return
     }
 
-    let resolvedIndex = valid[0]
-    if (valid.includes(rawStep)) {
-      resolvedIndex = rawStep
+    let resolvedEntry = valid[0]
+    const exact = valid.find((entry) => entry.index === rawStep)
+    if (exact) {
+      resolvedEntry = exact
     } else if (directionRef.current >= 0) {
-      resolvedIndex = valid.find((i) => i > rawStep) ?? valid[valid.length - 1]
+      resolvedEntry = valid.find((entry) => entry.index > rawStep) ?? valid[valid.length - 1]
     } else {
-      const earlier = valid.filter((i) => i < rawStep)
-      resolvedIndex = earlier.length ? earlier[earlier.length - 1] : valid[0]
+      const earlier = valid.filter((entry) => entry.index < rawStep)
+      resolvedEntry = earlier.length ? earlier[earlier.length - 1] : valid[0]
     }
 
+    const resolvedIndex = resolvedEntry.index
     if (resolvedIndex !== rawStep) {
       setStep(resolvedIndex)
     }
 
-    const targetEl = steps[resolvedIndex].target.current
-    if (!isUsableTarget(targetEl)) {
-      anchorRef.current = null
-      setActive(null)
-      setOpen(false)
-      return
-    }
+    const targetEl = resolvedEntry.el
+    let rect = resolvedEntry.rect
 
     if (prevTargetRef.current !== targetEl) {
       if (prevTargetRef.current !== null) {
@@ -241,24 +270,28 @@ export function Tour({
         if (ringRef.current) delete ringRef.current.dataset.sync
       }
       prevTargetRef.current = targetEl
-      const rect = targetEl.getBoundingClientRect()
+      baseRadiusRef.current = readBaseRadius(targetEl)
       const outOfView =
         rect.top < 16 ||
         rect.bottom > window.innerHeight - 16 ||
         rect.left < 16 ||
         rect.right > window.innerWidth - 16
       if (outOfView) {
+        const reduced = prefersReduced(targetEl)
         targetEl.scrollIntoView({
           block: 'nearest',
           inline: 'nearest',
-          behavior: prefersReduced(targetEl) ? 'auto' : 'smooth',
+          behavior: reduced ? 'auto' : 'smooth',
         })
+        if (reduced) {
+          rect = targetEl.getBoundingClientRect()
+        }
       }
     }
 
     anchorRef.current = targetEl
-    const box = measureTarget(targetEl)
-    const position = valid.indexOf(resolvedIndex) + 1
+    const box = boxFromRect(rect, baseRadiusRef.current)
+    const position = valid.indexOf(resolvedEntry) + 1
     setActive((prev) => {
       if (
         prev &&
@@ -272,42 +305,70 @@ export function Tour({
       }
       return { index: resolvedIndex, position, total: valid.length, targetEl, box }
     })
-  }, [isOpen, rawStep, steps, getValidIndices, setOpen, setStep])
+  }, [isOpen, rawStep, steps, getValidTargets, setOpen, setStep])
 
-  // Follow scroll and resize only while open, and clean up immediately on close.
+  // Apply the target ring transform/size imperatively so scroll-synced coordinates
+  // are never clobbered by unrelated parent re-renders.
+  const activeBox = active?.box ?? null
+  useBeforePaint(() => {
+    if (!isOpen || !activeBox || !ringRef.current) return
+    applyRingBox(ringRef.current, activeBox, appliedBoxRef.current)
+    appliedBoxRef.current = activeBox
+  }, [isOpen, activeBox])
+
+  // Follow scroll and resize at most once per frame while open, and clean up immediately on close.
   const activeTargetEl = isOpen ? (active?.targetEl ?? null) : null
   useBeforePaint(() => {
     if (!isOpen || !activeTargetEl) return
 
-    function syncInstant() {
+    let rafId = 0
+    let needRadius = false
+
+    function flushSyncRing() {
+      rafId = 0
       const ring = ringRef.current
-      if (!ring || !isUsableTarget(activeTargetEl)) return
-      const next = measureTarget(activeTargetEl)
+      if (!ring) return
+      const rect = readUsableRect(activeTargetEl)
+      if (!rect || !activeTargetEl) return
+      if (needRadius) {
+        needRadius = false
+        baseRadiusRef.current = readBaseRadius(activeTargetEl)
+      }
+      const next = boxFromRect(rect, baseRadiusRef.current)
+      // Skip no-op notifications (including ResizeObserver's initial fire) so step glides finish.
+      if (appliedBoxRef.current && sameBox(appliedBoxRef.current, next)) return
       ring.dataset.sync = 'instant'
-      ring.style.top = next.top + 'px'
-      ring.style.left = next.left + 'px'
-      ring.style.width = next.width + 'px'
-      ring.style.height = next.height + 'px'
-      ring.style.borderRadius = next.radius + 'px'
+      applyRingBox(ring, next, appliedBoxRef.current)
+      appliedBoxRef.current = next
     }
 
-    const observer = new ResizeObserver(syncInstant)
+    function scheduleScroll() {
+      if (!rafId) rafId = window.requestAnimationFrame(flushSyncRing)
+    }
+
+    function scheduleResize() {
+      needRadius = true
+      if (!rafId) rafId = window.requestAnimationFrame(flushSyncRing)
+    }
+
+    const observer = new ResizeObserver(scheduleResize)
     observer.observe(activeTargetEl)
     observer.observe(document.documentElement)
-    window.addEventListener('scroll', syncInstant, { capture: true, passive: true })
-    window.addEventListener('resize', syncInstant, { passive: true })
+    window.addEventListener('scroll', scheduleScroll, { capture: true, passive: true })
+    window.addEventListener('resize', scheduleResize, { passive: true })
 
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
       observer.disconnect()
-      window.removeEventListener('scroll', syncInstant, true)
-      window.removeEventListener('resize', syncInstant)
+      window.removeEventListener('scroll', scheduleScroll, true)
+      window.removeEventListener('resize', scheduleResize)
     }
   }, [isOpen, activeTargetEl])
 
   function moveBy(delta: 1 | -1) {
-    const valid = getValidIndices()
+    const valid = getValidTargets()
     if (!valid.length || !active) return
-    const currentPos = valid.indexOf(active.index)
+    const currentPos = valid.findIndex((entry) => entry.index === active.index)
     const nextPos = currentPos + delta
     if (nextPos < 0) return
     if (nextPos >= valid.length) {
@@ -323,7 +384,7 @@ export function Tour({
     if (nextPos === 0 && document.activeElement === backRef.current) {
       nextRef.current?.focus({ preventScroll: true })
     }
-    setStep(valid[nextPos])
+    setStep(valid[nextPos].index)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -335,9 +396,9 @@ export function Tour({
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       const rtl = event.currentTarget.matches(':dir(rtl)')
       const delta: 1 | -1 = (event.key === 'ArrowRight') !== rtl ? 1 : -1
-      const valid = getValidIndices()
+      const valid = getValidTargets()
       if (!active) return
-      const pos = valid.indexOf(active.index)
+      const pos = valid.findIndex((entry) => entry.index === active.index)
       const nextPos = pos + delta
       if (nextPos >= 0 && nextPos < valid.length) {
         event.preventDefault()
@@ -363,16 +424,15 @@ export function Tour({
             aria-hidden="true"
           >
             <div
-              ref={ringRef}
+              ref={(node) => {
+                ringRef.current = node
+                if (node && !appliedBoxRef.current) {
+                  applyRingBox(node, active.box, null)
+                  appliedBoxRef.current = active.box
+                }
+              }}
               className="ir-tour-ring"
               data-glide={animateRingRef.current || undefined}
-              style={{
-                top: active.box.top,
-                left: active.box.left,
-                width: active.box.width,
-                height: active.box.height,
-                borderRadius: active.box.radius,
-              }}
             />
           </div>
         </Portal.Root>
@@ -395,6 +455,18 @@ export function Tour({
               collisionPadding={16}
               className="iris ir-float ir-tour-card"
               onKeyDown={handleKeyDown}
+              onEscapeKeyDown={(event) => {
+                if (event.defaultPrevented) return
+                const opener = openerRef.current
+                const doc = cardRef.current?.ownerDocument ?? document
+                const current = doc.activeElement
+                if (current && current !== doc.body && !cardRef.current?.contains(current)) return
+                if (cardRef.current) cardRef.current.dataset.dismissed = ''
+                if (opener && opener.isConnected && !opener.matches(':disabled, [aria-disabled=true]')) {
+                  openerRef.current = null
+                  opener.focus({ preventScroll: true })
+                }
+              }}
               onPointerDownOutside={(event) => {
                 const target = event.target
                 if (target instanceof Node && openerRef.current?.contains(target)) {

@@ -105,12 +105,13 @@
 .ir-pad,
 .ir-curve {
   height: 112px;
+  container-type: size;
   border: 1px solid var(--iris-edge);
   background:
     radial-gradient(circle, var(--iris-rim) 0.8px, transparent 1px) center / 12px 12px,
     var(--iris-layer);
   border-radius: var(--iris-control);
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: border-color var(--iris-fast);
 }
 .ir-pad[data-wall-x='min'] {
   border-left-color: var(--iris-focus-edge);
@@ -126,17 +127,21 @@
 }
 .ir-pad i,
 .ir-wave b,
-.ir-comparison > i {
+.ir-comparison-overlay > i {
   position: absolute;
   inset: 0 auto 0 0;
   width: 1px;
   background: var(--iris-muted);
   pointer-events: none;
 }
+.ir-pad i {
+  transform: translate3d(calc(var(--x, 0.5) * 100cqi), 0, 0);
+}
 .ir-pad i + i {
   inset: auto 0 0 0;
   width: auto;
   height: 1px;
+  transform: translate3d(0, calc(var(--y, 0.5) * -100cqb), 0);
 }
 .ir-pad:has(input:first-of-type:focus-visible) i:first-child,
 .ir-pad:has(input:last-of-type:focus-visible) i + i {
@@ -144,10 +149,13 @@
 }
 .ir-pad b {
   pointer-events: none;
+  transform: translate3d(calc(var(--x, 0.5) * 100cqi), calc(var(--y, 0.5) * -100cqb), 0);
 }
 .ir-pad b,
 .ir-curve button {
   position: absolute;
+  left: 0;
+  bottom: 0;
   translate: -50% 50%;
   background: var(--iris-primary);
   width: 12px;
@@ -156,7 +164,9 @@
   box-shadow:
     0 0 0 3px var(--iris-layer),
     0 0 0 4px var(--iris-rim);
-  transition: box-shadow var(--iris-fast);
+}
+.ir-curve button {
+  transform: translate3d(calc(var(--hx, 0) * 100cqi), calc(var(--hy, 0) * -100cqb), 0);
 }
 .ir-studio-stack:not([data-disabled]) .ir-pad:is(:active, [data-dragging='true']) b,
 .ir-curve button:enabled:is(:hover, :focus-visible) {
@@ -223,7 +233,6 @@
     0 0 0 2px var(--iris-panel),
     0 2px 3px #0002;
   cursor: grab;
-  transition: box-shadow var(--iris-fast);
 }
 .ir-grip::after {
   content: "";
@@ -246,6 +255,7 @@
   height: 68px;
   padding-block: 4px;
   border-radius: var(--iris-small);
+  container-type: inline-size;
 }
 .ir-wave > i {
   flex: 1;
@@ -266,6 +276,7 @@
 .ir-wave b {
   inset-block: 4px;
   translate: -50% 0;
+  transform: translate3d(calc(var(--progress, 0) * 100cqi), 0, 0);
 }
 .ir-wave b::before {
   content: "";
@@ -283,7 +294,7 @@
   overflow: hidden;
   border-radius: var(--iris-control);
   border: 1px solid var(--iris-edge);
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: border-color var(--iris-fast);
 }
 .ir-comparison > div {
   grid-area: 1 / 1;
@@ -297,16 +308,25 @@
   height: 100%;
   object-fit: cover;
 }
-.ir-comparison > i {
+.ir-comparison-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  container-type: inline-size;
+}
+.ir-comparison-overlay > i {
   background: #fff;
   box-shadow: 0 0 0 1px #0004;
+  transform: translate3d(calc(var(--pos, 50) * 1cqi), 0, 0);
 }
-.ir-comparison > span {
+.ir-comparison-overlay > span {
   display: grid;
   place-items: center;
   position: absolute;
   top: 50%;
+  left: 0;
   translate: -50% -50%;
+  transform: translate3d(clamp(16px, calc(var(--pos, 50) * 1cqi), calc(100cqi - 16px)), 0, 0);
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -316,15 +336,14 @@
     0 0 0 1px #0003,
     0 2px 8px #0004;
   pointer-events: none;
-  transition: box-shadow var(--iris-fast);
 }
-.ir-comparison:not([data-disabled]):is(:hover, [data-dragging='true']) > span {
+.ir-comparison:not([data-disabled]):is(:hover, [data-dragging='true']) .ir-comparison-overlay > span {
   box-shadow:
     0 0 0 1px #0005,
     0 0 0 4px #fff4,
     0 2px 10px #0005;
 }
-.ir-comparison > span svg {
+.ir-comparison-overlay > span svg {
   width: 16px;
   height: 16px;
 }
@@ -440,10 +459,10 @@
   .ir-pad b,
   .ir-curve button,
   .ir-align [aria-checked='true'] i,
-  .ir-comparison > i {
+  .ir-comparison-overlay > i {
     background: Highlight;
   }
-  .ir-comparison > span {
+  .ir-comparison-overlay > span {
     background: Canvas;
     color: CanvasText;
     border: 1px solid Highlight;

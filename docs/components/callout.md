@@ -62,7 +62,7 @@ export function Example() {
 
 ## Motion
 
-A newly shown callout resolves from 4 px of blur and 4 px of vertical travel over 120 ms, then stays completely still at rest. The dismiss button uses independent press feedback so only the close glyph softens while the message stays sharp. Reduced motion skips the entrance transition and press blur.
+A newly shown callout resolves from 3 px of blur and 3 px of vertical travel over 120 ms, then stays completely still at rest. The dismiss button uses independent press feedback so only the close glyph softens while the message stays sharp. Reduced motion skips the entrance transition and press blur.
 
 ## Related
 

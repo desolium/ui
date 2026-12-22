@@ -1,4 +1,4 @@
-import { useState, type ComponentPropsWithRef, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { pressFeedback } from './press'
 
 export interface ValueProps<T> {
@@ -7,14 +7,39 @@ export interface ValueProps<T> {
   onValueChange?: (value: T) => void
 }
 
+const UNSET = Symbol('unset')
+
 export function useValue<T>({ value, defaultValue, onValueChange }: ValueProps<T>, fallback: T) {
   const [local, setLocal] = useState(defaultValue ?? fallback)
   const current = value ?? local
-  const change = (next: T) => {
-    if (Object.is(current, next)) return
-    if (value === undefined) setLocal(next)
-    onValueChange?.(next)
-  }
+  const latestRef = useRef(current)
+  latestRef.current = current
+  const pendingControlledRef = useRef<T | typeof UNSET>(UNSET)
+  pendingControlledRef.current = UNSET
+  const controlledRef = useRef(value !== undefined)
+  controlledRef.current = value !== undefined
+  const onChangeRef = useRef(onValueChange)
+  onChangeRef.current = onValueChange
+
+  const change = useCallback((next: T) => {
+    const baseline =
+      controlledRef.current && pendingControlledRef.current !== UNSET
+        ? pendingControlledRef.current
+        : latestRef.current
+    if (Object.is(baseline, next)) return
+    if (!controlledRef.current) {
+      latestRef.current = next
+      setLocal(next)
+    } else {
+      pendingControlledRef.current = next
+      queueMicrotask(() => {
+        if (Object.is(pendingControlledRef.current, next)) {
+          pendingControlledRef.current = UNSET
+        }
+      })
+    }
+    onChangeRef.current?.(next)
+  }, [])
   return [current, change] as const
 }
 

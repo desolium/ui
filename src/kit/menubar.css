@@ -22,7 +22,7 @@
   border-radius: 8px;
   font: 500 13.5px/20px var(--iris-font);
   color: var(--iris-body);
-  transition: background-color var(--iris-fast), color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: background-color var(--iris-fast), color var(--iris-fast);
 }
 .ir-menubar-trigger > span {
   display: inline-flex;
@@ -36,6 +36,9 @@
 .ir-menubar-trigger:enabled:is(:hover, :focus-visible) {
   background-color: var(--iris-wash);
   color: var(--iris-text);
+}
+.ir-menubar-trigger:enabled:hover {
+  transition-duration: var(--iris-contact-time);
 }
 .ir-menubar-trigger:enabled[data-state=open] {
   background:

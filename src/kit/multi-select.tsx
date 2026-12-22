@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react'
 import * as P from 'radix-ui/popover'
 import { Command } from 'cmdk'
 import ChevronsUpDown from 'lucide-react/icons/chevrons-up-down'
@@ -29,6 +39,168 @@ function preserveNewFocus(event: Event) {
   if (activeElement && activeElement !== body && !panel.contains(activeElement)) event.preventDefault()
 }
 
+const MultiSelectOption = memo(function MultiSelectOption({
+  option,
+  checked,
+  capped,
+  withIcon,
+  onRegister,
+  onToggle,
+}: {
+  option: Choice
+  checked: boolean
+  capped: boolean
+  withIcon: boolean
+  onRegister: (value: string, node: HTMLElement | null) => void
+  onToggle: (value: string) => void
+}) {
+  const keywords = useMemo(() => [option.label], [option.label])
+  const setRef = useCallback(
+    (node: HTMLElement | null) => onRegister(option.value, node),
+    [onRegister, option.value]
+  )
+  const handleSelect = useCallback(() => onToggle(option.value), [onToggle, option.value])
+
+  return (
+    <Command.Item
+      ref={setRef}
+      {...(capped ? {} : pressFeedback)}
+      className="ir-option ir-multi-select-option"
+      value={option.value}
+      keywords={keywords}
+      data-option={option.value}
+      data-checked={checked ? 'true' : undefined}
+      data-capped={capped ? 'true' : undefined}
+      disabled={!!option.disabled}
+      onSelect={handleSelect}
+    >
+      <span
+        className="ir-multi-select-check"
+        data-checked={checked ? 'true' : undefined}
+        aria-hidden
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <path
+            pathLength="1"
+            d="M2.25 6.25 4.75 8.75 9.75 3.5"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      <span className="ir-label">
+        {(option.icon || withIcon) && (
+          <span className="ir-option-icon" aria-hidden>
+            {option.icon}
+          </span>
+        )}
+        <span className="ir-multi-select-name">{option.label}</span>
+        {checked && <span className="ir-sr">, checked</span>}
+        {capped && <span className="ir-sr">, limit reached</span>}
+      </span>
+    </Command.Item>
+  )
+})
+
+function MultiSelectPanel({
+  label,
+  options,
+  selectedSet,
+  selectedCount,
+  limit,
+  atMax,
+  limitHit,
+  withIcon,
+  canClear,
+  session,
+  commandRef,
+  inputRef,
+  countRef,
+  onRegisterItem,
+  onToggle,
+  onInputKeyDown,
+  onClear,
+}: {
+  label: string
+  options: readonly Choice[]
+  selectedSet: ReadonlySet<string>
+  selectedCount: number
+  limit: number | undefined
+  atMax: boolean
+  limitHit: boolean
+  withIcon: boolean
+  canClear: boolean
+  session: number
+  commandRef: RefObject<HTMLDivElement | null>
+  inputRef: RefObject<HTMLInputElement | null>
+  countRef: RefObject<HTMLSpanElement | null>
+  onRegisterItem: (value: string, node: HTMLElement | null) => void
+  onToggle: (value: string) => void
+  onInputKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
+  onClear: () => void
+}) {
+  return (
+    <>
+      <Command key={session} ref={commandRef} className="ir-multi-select-command" label={label} loop>
+        <div
+          className="ir-query ir-multi-select-query"
+          {...pressFeedback}
+          onClick={() => inputRef.current?.focus()}
+        >
+          <Search size={16} aria-hidden />
+          <Command.Input
+            ref={inputRef}
+            placeholder={'Search ' + label.toLowerCase() + '…'}
+            onKeyDown={onInputKeyDown}
+          />
+        </div>
+        <Command.List className="ir-multi-select-list" label={label} aria-multiselectable="true">
+          <Command.Empty className="ir-multi-select-empty">No matches</Command.Empty>
+          {options.map((option) => {
+            const checked = selectedSet.has(option.value)
+            const capped = atMax && !checked && !option.disabled
+            return (
+              <MultiSelectOption
+                key={option.value}
+                option={option}
+                checked={checked}
+                capped={capped}
+                withIcon={withIcon}
+                onRegister={onRegisterItem}
+                onToggle={onToggle}
+              />
+            )
+          })}
+        </Command.List>
+      </Command>
+      {/* Keep Clear outside Command so Enter on Clear never toggles a list option. */}
+      <div className="ir-multi-select-footer">
+        <span
+          ref={countRef}
+          className="ir-value ir-multi-select-count"
+          data-limit={atMax || undefined}
+          role="status"
+          aria-atomic="true"
+        >
+          {limit != null
+            ? limitHit
+              ? selectedCount + '/' + limit + ' max reached'
+              : selectedCount + '/' + limit + ' selected'
+            : selectedCount + ' selected'}
+        </span>
+        <ActionKey
+          className="ir-multi-select-clear"
+          disabled={!canClear}
+          onClick={onClear}
+        >
+          Clear
+        </ActionKey>
+      </div>
+    </>
+  )
+}
+
 export function MultiSelect({
   label,
   options,
@@ -40,7 +212,7 @@ export function MultiSelect({
 }: MultiSelectProps) {
   const [raw, set] = useValue<string[]>(props, [])
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const [session, setSession] = useState(0)
   const [limitHit, setLimitHit] = useState(false)
   const commandRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -51,25 +223,38 @@ export function MultiSelect({
   useEffect(() => {
     if (disabled && open) {
       setOpen(false)
-      setQuery('')
     }
   }, [disabled, open])
 
-  const byValue = new Map(options.map((option) => [option.value, option]))
-  const selected: string[] = []
-  const chosen: Choice[] = []
-  for (const item of raw) {
-    const option = byValue.get(item)
-    if (option && !selected.includes(item)) {
-      selected.push(item)
-      chosen.push(option)
+  const { byValue, withIcon } = useMemo(() => {
+    const map = new Map<string, Choice>()
+    let hasIcon = false
+    for (const option of options) {
+      map.set(option.value, option)
+      if (option.icon) hasIcon = true
     }
-  }
+    return { byValue: map, withIcon: hasIcon }
+  }, [options])
+
+  const { selected, selectedSet, chosen, lockedSelected } = useMemo(() => {
+    const values: string[] = []
+    const setIds = new Set<string>()
+    const items: Choice[] = []
+    const locked: string[] = []
+    for (const item of raw) {
+      const option = byValue.get(item)
+      if (option && !setIds.has(item)) {
+        setIds.add(item)
+        values.push(item)
+        items.push(option)
+        if (option.disabled) locked.push(item)
+      }
+    }
+    return { selected: values, selectedSet: setIds, chosen: items, lockedSelected: locked }
+  }, [raw, byValue])
 
   const limit = max != null && Number.isFinite(max) ? Math.max(0, Math.floor(max)) : undefined
   const atMax = limit != null && selected.length >= limit
-  const withIcon = options.some((option) => option.icon)
-  const lockedSelected = selected.filter((item) => byValue.get(item)?.disabled)
   const canClear = selected.length > lockedSelected.length
 
   useEffect(() => {
@@ -78,18 +263,19 @@ export function MultiSelect({
 
   function onOpenChange(next: boolean) {
     if (disabled && next) return
+    if (next) setSession((s) => s + 1)
     setOpen(next)
     if (!next) {
-      setQuery('')
       setLimitHit(false)
       repeatingRef.current = false
     }
   }
 
-  function toggleOption(itemValue: string) {
+  const toggleOptionRef = useRef<(itemValue: string) => void>(() => {})
+  toggleOptionRef.current = (itemValue: string) => {
     const option = byValue.get(itemValue)
     if (disabled || !option || option.disabled) return
-    if (selected.includes(itemValue)) {
+    if (selectedSet.has(itemValue)) {
       setLimitHit(false)
       set(selected.filter((entry) => entry !== itemValue))
     } else if (!atMax) {
@@ -103,10 +289,21 @@ export function MultiSelect({
     inputRef.current?.focus({ preventScroll: true })
   }
 
-  function onInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  const handleToggleOption = useCallback((itemValue: string) => {
+    toggleOptionRef.current(itemValue)
+  }, [])
+
+  const registerItem = useCallback((itemValue: string, node: HTMLElement | null) => {
+    if (node) itemRefs.current.set(itemValue, node)
+    else itemRefs.current.delete(itemValue)
+  }, [])
+
+  const inputKeyDownRef = useRef<(event: KeyboardEvent<HTMLInputElement>) => void>(() => {})
+  inputKeyDownRef.current = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.altKey || event.ctrlKey || event.metaKey) return
-    if (event.key === ' ' && !query) {
+    const hasQuery = event.currentTarget.value.length > 0
+    if (event.key === ' ' && !hasQuery) {
       event.preventDefault()
       if (event.repeat) return
       const active = commandRef.current?.querySelector<HTMLElement>(
@@ -115,9 +312,9 @@ export function MultiSelect({
       const itemValue = active?.dataset.option
       if (itemValue !== undefined) {
         if (active && !active.dataset.capped) pulse(active)
-        toggleOption(itemValue)
+        toggleOptionRef.current(itemValue)
       }
-    } else if (event.key === 'Backspace' && !query && selected.length > 0) {
+    } else if (event.key === 'Backspace' && !hasQuery && selected.length > 0) {
       event.preventDefault()
       for (let i = selected.length - 1; i >= 0; i--) {
         if (!byValue.get(selected[i])?.disabled) {
@@ -128,6 +325,16 @@ export function MultiSelect({
       }
     }
   }
+
+  const handleInputKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
+    inputKeyDownRef.current(event)
+  }, [])
+
+  const handleClear = useCallback(() => {
+    setLimitHit(false)
+    set(lockedSelected)
+    inputRef.current?.focus({ preventScroll: true })
+  }, [lockedSelected, set])
 
   const visible = chosen.slice(0, 2)
   const overflow = chosen.length - visible.length
@@ -197,100 +404,25 @@ export function MultiSelect({
             }}
             onCloseAutoFocus={preserveNewFocus}
           >
-            <Command ref={commandRef} className="ir-multi-select-command" label={label} loop>
-              <div
-                className="ir-query ir-multi-select-query"
-                {...pressFeedback}
-                onClick={() => inputRef.current?.focus()}
-              >
-                <Search size={16} aria-hidden />
-                <Command.Input
-                  ref={inputRef}
-                  value={query}
-                  onValueChange={setQuery}
-                  placeholder={'Search ' + label.toLowerCase() + '…'}
-                  onKeyDown={onInputKeyDown}
-                />
-              </div>
-              <Command.List className="ir-multi-select-list" label={label} aria-multiselectable="true">
-                <Command.Empty className="ir-multi-select-empty">No matches</Command.Empty>
-                {options.map((option) => {
-                  const checked = selected.includes(option.value)
-                  const capped = atMax && !checked && !option.disabled
-                  return (
-                    <Command.Item
-                      key={option.value}
-                      ref={(node) => {
-                        if (node) itemRefs.current.set(option.value, node)
-                        else itemRefs.current.delete(option.value)
-                      }}
-                      {...(capped ? {} : pressFeedback)}
-                      className="ir-option ir-multi-select-option"
-                      value={option.value}
-                      keywords={[option.label]}
-                      data-option={option.value}
-                      data-checked={checked ? 'true' : undefined}
-                      data-capped={capped ? 'true' : undefined}
-                      disabled={!!option.disabled}
-                      onSelect={() => toggleOption(option.value)}
-                    >
-                      <span
-                        className="ir-multi-select-check"
-                        data-checked={checked ? 'true' : undefined}
-                        aria-hidden
-                      >
-                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                          <path
-                            pathLength="1"
-                            d="M2.25 6.25 4.75 8.75 9.75 3.5"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </span>
-                      <span className="ir-label">
-                        {(option.icon || withIcon) && (
-                          <span className="ir-option-icon" aria-hidden>
-                            {option.icon}
-                          </span>
-                        )}
-                        <span className="ir-multi-select-name">{option.label}</span>
-                        {checked && <span className="ir-sr">, checked</span>}
-                        {capped && <span className="ir-sr">, limit reached</span>}
-                      </span>
-                    </Command.Item>
-                  )
-                })}
-              </Command.List>
-            </Command>
-            {/* Keep Clear outside Command so Enter on Clear never toggles a list option. */}
-            <div className="ir-multi-select-footer">
-              <span
-                ref={countRef}
-                className="ir-value ir-multi-select-count"
-                data-limit={atMax || undefined}
-                role="status"
-                aria-atomic="true"
-              >
-                {limit != null
-                  ? limitHit
-                    ? selected.length + '/' + limit + ' max reached'
-                    : selected.length + '/' + limit + ' selected'
-                  : selected.length + ' selected'}
-              </span>
-              <ActionKey
-                className="ir-multi-select-clear"
-                disabled={!canClear}
-                onClick={() => {
-                  setLimitHit(false)
-                  set(lockedSelected)
-                  inputRef.current?.focus({ preventScroll: true })
-                }}
-              >
-                Clear
-              </ActionKey>
-            </div>
+            <MultiSelectPanel
+              label={label}
+              options={options}
+              selectedSet={selectedSet}
+              selectedCount={selected.length}
+              limit={limit}
+              atMax={atMax}
+              limitHit={limitHit}
+              withIcon={withIcon}
+              canClear={canClear}
+              session={session}
+              commandRef={commandRef}
+              inputRef={inputRef}
+              countRef={countRef}
+              onRegisterItem={registerItem}
+              onToggle={handleToggleOption}
+              onInputKeyDown={handleInputKeyDown}
+              onClear={handleClear}
+            />
           </P.Content>
         </P.Portal>
       </P.Root>

@@ -125,10 +125,7 @@
   background: var(--iris-rim);
   box-shadow: 0 0 0 1px var(--iris-layer);
   pointer-events: none;
-  transition:
-    background-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease),
-    transform var(--iris-fast) var(--iris-ease);
+  transition: background-color var(--iris-fast) var(--iris-ease);
 }
 
 .ir-split-view[data-orientation='vertical'] > .ir-split-view-divider > .ir-split-view-grip {

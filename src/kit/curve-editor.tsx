@@ -1,5 +1,8 @@
 import {
+  memo,
+  useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -35,6 +38,7 @@ export interface CurveEditorProps extends ValueProps<CurvePoint[]> {
 }
 
 const MIN_DX = 0.02
+const MAX_FITTING_POINTS = Math.floor(1 / MIN_DX) + 1
 const VIEW_W = 240
 const VIEW_H = 160
 
@@ -87,32 +91,53 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000
 const round2 = (n: number) => Math.round(n * 100) / 100
 const pct = (n: number) => (n * 100).toFixed(3) + '%'
 
-function normalizePoints(raw: readonly CurvePoint[], lockEndpoints: boolean): CurvePoint[] {
-  const source = raw.length >= 2 ? raw : DEFAULT_POINTS
+function normalizePoints(raw: readonly CurvePoint[] | undefined, lockEndpoints: boolean): CurvePoint[] {
+  const source = Array.isArray(raw) && raw.length >= 2 ? raw : DEFAULT_POINTS
   const sorted = source
     .map((p) => ({
-      x: round3(clamp(Number.isFinite(p.x) ? p.x : 0, 0, 1)),
-      y: round3(clamp(Number.isFinite(p.y) ? p.y : 0, 0, 1)),
+      x: round3(clamp(Number.isFinite(p?.x) ? p.x : 0, 0, 1)),
+      y: round3(clamp(Number.isFinite(p?.y) ? p.y : 0, 0, 1)),
     }))
     .sort((a, b) => a.x - b.x)
 
-  const out: CurvePoint[] = []
-  for (let i = 0; i < sorted.length; i++) {
-    const prev = out[out.length - 1]
-    if (!prev) {
-      out.push({ x: lockEndpoints ? 0 : sorted[i].x, y: sorted[i].y })
-      continue
+  let capped = sorted
+  if (sorted.length > MAX_FITTING_POINTS) {
+    const interiorMax = MAX_FITTING_POINTS - 2
+    capped = [sorted[0]]
+    for (let i = 1; i <= interiorMax; i++) {
+      const idx = Math.min(sorted.length - 2, Math.round((i * (sorted.length - 2)) / interiorMax))
+      capped.push(sorted[idx])
     }
-    const minX = prev.x + MIN_DX
-    if (minX <= 1) {
-      out.push({ x: round3(Math.max(sorted[i].x, minX)), y: sorted[i].y })
-    }
+    capped.push(sorted[sorted.length - 1])
   }
 
-  if (out.length < 2) return DEFAULT_POINTS.map((p) => ({ ...p }))
+  const out = capped.map((p) => ({ ...p }))
+  const m = out.length
+  if (m < 2) return DEFAULT_POINTS.map((p) => ({ ...p }))
+
   if (lockEndpoints) {
-    out[0] = { x: 0, y: out[0].y }
-    out[out.length - 1] = { x: 1, y: out[out.length - 1].y }
+    out[0].x = 0
+    out[m - 1].x = 1
+  }
+
+  // Forward pass guarantees minimum spacing MIN_DX between consecutive points.
+  for (let i = 1; i < m; i++) {
+    const minX = round3(out[i - 1].x + MIN_DX)
+    if (out[i].x < minX) out[i].x = minX
+  }
+
+  // Backward pass pulls points back inside [0, 1] so interior crowding never drops the right endpoint.
+  if (out[m - 1].x > 1) out[m - 1].x = 1
+  for (let i = m - 2; i >= 0; i--) {
+    const maxX = round3(out[i + 1].x - MIN_DX)
+    if (out[i].x > maxX) out[i].x = maxX
+  }
+
+  if (lockEndpoints) {
+    out[0].x = 0
+    out[m - 1].x = 1
+  } else {
+    out[0].x = round3(clamp(out[0].x, 0, Math.max(0, out[1].x - MIN_DX)))
   }
   return out
 }
@@ -199,6 +224,41 @@ function sameCurve(a: readonly CurvePoint[], b: readonly CurvePoint[]) {
   return true
 }
 
+const CurveGrid = memo(function CurveGrid() {
+  return (
+    <>
+      {[0.25, 0.5, 0.75].map((t) => (
+        <g key={t}>
+          <line
+            x1={t * VIEW_W}
+            y1="0"
+            x2={t * VIEW_W}
+            y2={VIEW_H}
+            className="ir-curve-editor-grid"
+            vectorEffect="non-scaling-stroke"
+          />
+          <line
+            x1="0"
+            y1={t * VIEW_H}
+            x2={VIEW_W}
+            y2={t * VIEW_H}
+            className="ir-curve-editor-grid"
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
+      ))}
+      <line
+        x1="0"
+        y1={VIEW_H}
+        x2={VIEW_W}
+        y2="0"
+        className="ir-curve-editor-diag"
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  )
+})
+
 export function CurveEditor({
   label,
   lockEndpoints = true,
@@ -208,8 +268,12 @@ export function CurveEditor({
   ...props
 }: CurveEditorProps) {
   const [raw, setPoints] = useValue<CurvePoint[]>(props, DEFAULT_POINTS)
-  const points = normalizePoints(raw, lockEndpoints)
-  const limit = Math.max(2, Math.floor(maxPoints))
+  const points = useMemo(() => normalizePoints(raw, lockEndpoints), [raw, lockEndpoints])
+  const limit = Number.isFinite(maxPoints)
+    ? Math.max(2, Math.floor(maxPoints))
+    : maxPoints === Infinity
+      ? MAX_FITTING_POINTS
+      : 12
 
   const [selectedIndex, setSelectedIndex] = useState<number>(() => (points.length > 2 ? 1 : 0))
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
@@ -219,6 +283,11 @@ export function CurveEditor({
   const readoutRef = useRef<HTMLSpanElement>(null)
   const pointRefs = useRef(new Map<number, HTMLButtonElement>())
   const dragIndexRef = useRef<number | null>(null)
+  const dragPointerIdRef = useRef<number | null>(null)
+  const canvasBoxRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null)
+  const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null)
+  const rafRef = useRef(0)
+  const releaseSelectionRef = useRef<(() => void) | null>(null)
   const latestRef = useRef(points)
   latestRef.current = points
   const gradientId = useId()
@@ -226,16 +295,61 @@ export function CurveEditor({
 
   const activeIndex = clamp(selectedIndex, 0, points.length - 1)
   const activePoint = points[activeIndex]
-  const presetList: readonly CurvePreset[] =
-    presets === false ? [] : presets === true ? BUILTIN_PRESETS : presets
+  const normalizedPresets = useMemo(() => {
+    const list: readonly CurvePreset[] =
+      presets === false ? [] : presets === true ? BUILTIN_PRESETS : presets
+    return list.map((preset) => ({
+      preset,
+      normalized: normalizePoints(preset.points, lockEndpoints),
+    }))
+  }, [presets, lockEndpoints])
+
+  function cancelPendingMove() {
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+    pendingPointerRef.current = null
+  }
+
+  function clearDrag() {
+    cancelPendingMove()
+    dragIndexRef.current = null
+    dragPointerIdRef.current = null
+    canvasBoxRef.current = null
+    releaseSelectionRef.current?.()
+    releaseSelectionRef.current = null
+    setDraggingIndex(null)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current)
+      releaseSelectionRef.current?.()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (disabled && dragIndexRef.current !== null) clearDrag()
+  }, [disabled])
 
   function emit(next: CurvePoint[]) {
-    latestRef.current = next
+    if (props.value === undefined) latestRef.current = next
     setPoints(next)
   }
 
-  function pointerToNormalized(clientX: number, clientY: number): CurvePoint {
-    const box = canvasRef.current?.getBoundingClientRect()
+  function measureCanvas() {
+    const rect = canvasRef.current?.getBoundingClientRect()
+    if (rect && rect.width > 0 && rect.height > 0) {
+      const box = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      canvasBoxRef.current = box
+      return box
+    }
+    return null
+  }
+
+  function pointerToNormalized(clientX: number, clientY: number, useCached: boolean): CurvePoint {
+    const box = (useCached ? canvasBoxRef.current : null) ?? measureCanvas()
     if (!box || box.width <= 0 || box.height <= 0) return { x: 0, y: 0 }
     const x = clamp((clientX - box.left) / box.width, 0, 1)
     const y = clamp(1 - (clientY - box.top) / box.height, 0, 1)
@@ -264,10 +378,30 @@ export function CurveEditor({
 
     const next = cur.map((pt, i) => (i === index ? { x, y } : pt))
     emit(next)
-    if (notice) setNotice('')
+    setNotice((prev) => (prev ? '' : prev))
   }
 
-  function removePoint(index: number, restoreFocus: boolean) {
+  const movePointRef = useRef(movePoint)
+  movePointRef.current = movePoint
+
+  function flushPendingMove() {
+    rafRef.current = 0
+    const idx = dragIndexRef.current
+    const pending = pendingPointerRef.current
+    pendingPointerRef.current = null
+    if (idx === null || !pending) return
+    const pos = pointerToNormalized(pending.clientX, pending.clientY, true)
+    movePointRef.current(idx, pos.x, pos.y)
+  }
+
+  function scheduleMove(clientX: number, clientY: number) {
+    pendingPointerRef.current = { clientX, clientY }
+    if (!rafRef.current) {
+      rafRef.current = window.requestAnimationFrame(flushPendingMove)
+    }
+  }
+
+  function removePoint(index: number, restoreFocus: boolean, viaPointer = false) {
     const cur = latestRef.current
     if (disabled) return
     if (index <= 0 || index >= cur.length - 1 || cur.length <= 2) {
@@ -277,13 +411,19 @@ export function CurveEditor({
     }
     const next = cur.filter((_, i) => i !== index)
     const nextIndex = Math.min(index, next.length - 1)
+    const nextStillDeletable = nextIndex > 0 && nextIndex < next.length - 1 && next.length > 2
+    const shouldFocusPoint = restoreFocus || !nextStillDeletable
     setNotice('')
-    if (restoreFocus) {
+    if (shouldFocusPoint) {
       flushSync(() => {
         setSelectedIndex(nextIndex)
         emit(next)
       })
-      pointRefs.current.get(nextIndex)?.focus({ preventScroll: true })
+      const target = pointRefs.current.get(nextIndex)
+      if (target) {
+        if (viaPointer) fromPointer(target)
+        target.focus({ preventScroll: true })
+      }
     } else {
       setSelectedIndex(nextIndex)
       emit(next)
@@ -292,25 +432,34 @@ export function CurveEditor({
 
   function insertAndDrag(e: ReactPointerEvent<HTMLDivElement>) {
     if (disabled || e.button !== 0 || !e.isPrimary) return
-    const pos = pointerToNormalized(e.clientX, e.clientY)
+    const box = measureCanvas()
+    const pos = pointerToNormalized(e.clientX, e.clientY, true)
     const cur = latestRef.current
 
-    // If pointer lands very close to an existing point, drag it instead of inserting a duplicate.
+    // If pointer lands within 12 px of an existing point, drag it instead of inserting a duplicate.
     let closest = -1
     let closestDist = Infinity
+    const w = box?.width ?? VIEW_W
+    const h = box?.height ?? VIEW_H
     for (let i = 0; i < cur.length; i++) {
-      const d = Math.hypot(cur[i].x - pos.x, cur[i].y - pos.y)
+      const d = Math.hypot((cur[i].x - pos.x) * w, (cur[i].y - pos.y) * h)
       if (d < closestDist) {
         closestDist = d
         closest = i
       }
     }
-    if (closest >= 0 && closestDist < 0.045) {
+    if (closest >= 0 && closestDist < 12) {
       dragIndexRef.current = closest
+      dragPointerIdRef.current = e.pointerId
       setSelectedIndex(closest)
       setDraggingIndex(closest)
-      e.currentTarget.setPointerCapture(e.pointerId)
-      holdSelection(e.currentTarget)
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch {
+        // Synthetic pointer events may not carry an active pointer id.
+      }
+      releaseSelectionRef.current?.()
+      releaseSelectionRef.current = holdSelection(e.currentTarget)
       movePoint(closest, pos.x, pos.y)
       return
     }
@@ -341,29 +490,48 @@ export function CurveEditor({
     const next = [...cur.slice(0, insertAt), inserted, ...cur.slice(insertAt)]
     setNotice('')
     dragIndexRef.current = insertAt
+    dragPointerIdRef.current = e.pointerId
     setSelectedIndex(insertAt)
     setDraggingIndex(insertAt)
     emit(next)
-    e.currentTarget.setPointerCapture(e.pointerId)
-    holdSelection(e.currentTarget)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Synthetic pointer events may not carry an active pointer id.
+    }
+    releaseSelectionRef.current?.()
+    releaseSelectionRef.current = holdSelection(e.currentTarget)
   }
 
   function handleCanvasMove(e: ReactPointerEvent<HTMLDivElement>) {
     const idx = dragIndexRef.current
-    if (disabled || idx === null || !e.isPrimary || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-    const pos = pointerToNormalized(e.clientX, e.clientY)
-    movePoint(idx, pos.x, pos.y)
+    if (disabled || idx === null || !e.isPrimary || dragPointerIdRef.current !== e.pointerId) return
+    scheduleMove(e.clientX, e.clientY)
   }
 
-  function finishCanvasDrag(e: ReactPointerEvent<HTMLDivElement>) {
+  function finishCanvasDrag(e: ReactPointerEvent<HTMLDivElement>, commitPending: boolean) {
     const idx = dragIndexRef.current
     if (idx === null) return
-    dragIndexRef.current = null
-    setDraggingIndex(null)
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId)
+    if (dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) return
+    if (commitPending && pendingPointerRef.current) {
+      const pending = pendingPointerRef.current
+      cancelPendingMove()
+      const pos = pointerToNormalized(pending.clientX, pending.clientY, true)
+      movePoint(idx, pos.x, pos.y)
     }
-    pointRefs.current.get(idx)?.focus({ preventScroll: true })
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    } catch {
+      // Ignore if capture was already released.
+    }
+    clearDrag()
+    const ptEl = pointRefs.current.get(idx)
+    if (ptEl) {
+      fromPointer(ptEl)
+      ptEl.focus({ preventScroll: true })
+    }
   }
 
   function handlePointKeyDown(index: number, e: ReactKeyboardEvent<HTMLButtonElement>) {
@@ -399,7 +567,7 @@ export function CurveEditor({
     }
   }
 
-  const { stroke, fill } = buildSplinePaths(points)
+  const { stroke, fill } = useMemo(() => buildSplinePaths(points), [points])
   const isLinear = sameCurve(points, DEFAULT_POINTS)
   const canDeleteSelected = !disabled && activeIndex > 0 && activeIndex < points.length - 1 && points.length > 2
 
@@ -430,52 +598,21 @@ export function CurveEditor({
           data-dragging={draggingIndex !== null || undefined}
           onPointerDown={insertAndDrag}
           onPointerMove={handleCanvasMove}
-          onPointerUp={finishCanvasDrag}
-          onPointerCancel={finishCanvasDrag}
+          onPointerUp={(e) => finishCanvasDrag(e, true)}
+          onPointerCancel={(e) => finishCanvasDrag(e, false)}
           onLostPointerCapture={() => {
-            dragIndexRef.current = null
-            setDraggingIndex(null)
+            if (dragIndexRef.current !== null) clearDrag()
           }}
         >
         <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none" aria-hidden>
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="rgb(var(--iris-mono-rgb) / 0.14)" />
-              <stop offset="100%" stopColor="rgb(var(--iris-mono-rgb) / 0)" />
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
             </linearGradient>
           </defs>
 
-          {/* 4x4 precision coordinate grid */}
-          {[0.25, 0.5, 0.75].map((t) => (
-            <g key={t}>
-              <line
-                x1={t * VIEW_W}
-                y1="0"
-                x2={t * VIEW_W}
-                y2={VIEW_H}
-                className="ir-curve-editor-grid"
-                vectorEffect="non-scaling-stroke"
-              />
-              <line
-                x1="0"
-                y1={t * VIEW_H}
-                x2={VIEW_W}
-                y2={t * VIEW_H}
-                className="ir-curve-editor-grid"
-                vectorEffect="non-scaling-stroke"
-              />
-            </g>
-          ))}
-
-          {/* Diagonal linear reference */}
-          <line
-            x1="0"
-            y1={VIEW_H}
-            x2={VIEW_W}
-            y2="0"
-            className="ir-curve-editor-diag"
-            vectorEffect="non-scaling-stroke"
-          />
+          <CurveGrid />
 
           {/* Selected point crosshairs */}
           <line
@@ -531,11 +668,18 @@ export function CurveEditor({
               onPointerDown={(e) => {
                 if (disabled || e.button !== 0 || !e.isPrimary) return
                 e.stopPropagation()
+                measureCanvas()
                 fromPointer(e.currentTarget)
                 e.currentTarget.focus({ preventScroll: true })
-                e.currentTarget.setPointerCapture(e.pointerId)
-                holdSelection(e.currentTarget)
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                } catch {
+                  // Synthetic pointer events may not carry an active pointer id.
+                }
+                releaseSelectionRef.current?.()
+                releaseSelectionRef.current = holdSelection(e.currentTarget)
                 dragIndexRef.current = index
+                dragPointerIdRef.current = e.pointerId
                 setSelectedIndex(index)
                 setDraggingIndex(index)
               }}
@@ -544,40 +688,46 @@ export function CurveEditor({
                   disabled ||
                   !e.isPrimary ||
                   dragIndexRef.current !== index ||
-                  !e.currentTarget.hasPointerCapture(e.pointerId)
+                  dragPointerIdRef.current !== e.pointerId
                 ) {
                   return
                 }
-                const pos = pointerToNormalized(e.clientX, e.clientY)
-                movePoint(index, pos.x, pos.y)
+                scheduleMove(e.clientX, e.clientY)
               }}
               onPointerUp={(e) => {
-                if (dragIndexRef.current === index) {
-                  dragIndexRef.current = null
-                  setDraggingIndex(null)
+                if (dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) return
+                if (dragIndexRef.current === index && pendingPointerRef.current) {
+                  const pending = pendingPointerRef.current
+                  cancelPendingMove()
+                  const pos = pointerToNormalized(pending.clientX, pending.clientY, true)
+                  movePoint(index, pos.x, pos.y)
                 }
-                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                  e.currentTarget.releasePointerCapture(e.pointerId)
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId)
+                  }
+                } catch {
+                  // Ignore if capture was already released.
                 }
+                if (dragIndexRef.current === index) clearDrag()
               }}
               onPointerCancel={(e) => {
-                if (dragIndexRef.current === index) {
-                  dragIndexRef.current = null
-                  setDraggingIndex(null)
+                if (dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) return
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId)
+                  }
+                } catch {
+                  // Ignore if capture was already released.
                 }
-                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                  e.currentTarget.releasePointerCapture(e.pointerId)
-                }
+                if (dragIndexRef.current === index) clearDrag()
               }}
               onLostPointerCapture={() => {
-                if (dragIndexRef.current === index) {
-                  dragIndexRef.current = null
-                  setDraggingIndex(null)
-                }
+                if (dragIndexRef.current === index) clearDrag()
               }}
               onDoubleClick={(e) => {
                 e.stopPropagation()
-                if (!disabled && !isEndpoint) removePoint(index, true)
+                if (!disabled && !isEndpoint) removePoint(index, true, true)
               }}
               onKeyDown={(e) => handlePointKeyDown(index, e)}
             />
@@ -587,11 +737,10 @@ export function CurveEditor({
       </div>
 
       <div className="ir-curve-editor-bar">
-        {presetList.length > 0 && (
+        {normalizedPresets.length > 0 && (
           <div className="ir-curve-editor-presets" role="group" aria-label="Curve presets">
-            {presetList.map((preset) => {
-              const normalizedPreset = normalizePoints(preset.points, lockEndpoints)
-              const active = sameCurve(points, normalizedPreset)
+            {normalizedPresets.map(({ preset, normalized }) => {
+              const active = sameCurve(points, normalized)
               return (
                 <button
                   key={preset.id}
@@ -601,7 +750,7 @@ export function CurveEditor({
                   disabled={disabled}
                   aria-pressed={active}
                   onClick={() => {
-                    const next = normalizedPreset.map((p) => ({ ...p }))
+                    const next = normalized.map((p) => ({ ...p }))
                     emit(next)
                     setSelectedIndex(next.length > 2 ? 1 : 0)
                     setNotice(`Applied ${preset.label} curve`)
@@ -619,7 +768,7 @@ export function CurveEditor({
             aria-label="Remove selected point"
             title="Remove point (Delete)"
             disabled={!canDeleteSelected}
-            onClick={() => removePoint(activeIndex, false)}
+            onClick={(e) => removePoint(activeIndex, false, e.detail !== 0)}
           >
             <Trash2 size={13} aria-hidden />
           </ActionKey>
@@ -639,7 +788,7 @@ export function CurveEditor({
         </div>
       </div>
 
-      <span className="ir-sr" role="status" aria-live="polite">
+      <span className="ir-sr" role="status" aria-live="polite" aria-atomic="true">
         {notice}
       </span>
     </div>

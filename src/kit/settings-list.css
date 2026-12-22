@@ -163,6 +163,7 @@
 .ir-settings-list-item:not([data-disabled]):is(:hover, :focus-within) .ir-settings-list-label,
 .ir-settings-list-item:not([data-disabled]):is(:hover, :focus-within) .ir-settings-list-icon {
   color: var(--iris-text);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-settings-list-control {
@@ -249,6 +250,7 @@
   background:
     radial-gradient(84% 150% at 22% 50%, rgb(var(--iris-mono-rgb) / calc(.065 * var(--iris-sheen))), transparent 74%),
     var(--iris-wash);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-settings-list-trigger:dir(rtl):enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
@@ -285,6 +287,7 @@
 
 .ir-settings-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) .ir-settings-list-value {
   color: var(--iris-body);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-settings-list-chevron {
@@ -300,6 +303,7 @@
 .ir-settings-list-trigger:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) .ir-settings-list-chevron {
   color: var(--iris-text);
   transform: translateX(calc(-2 * var(--iris-lift)));
+  transition-duration: var(--iris-contact-time), var(--iris-move);
 }
 
 .ir-settings-list-trigger:dir(rtl):enabled:is(:hover, :not([data-ir-pointer]):focus-visible) .ir-settings-list-chevron {

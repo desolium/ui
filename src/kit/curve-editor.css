@@ -35,12 +35,10 @@
   border: 1px solid var(--iris-edge);
   background: var(--iris-layer);
   direction: ltr;
-  transition:
-    border-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease);
+  transition: border-color var(--iris-fast) var(--iris-ease);
 }
 
-.ir-curve-editor-stage:has(:focus-visible),
+.ir-curve-editor-stage:has(:not([data-ir-pointer]):focus-visible),
 .ir-curve-editor:not([data-disabled]) .ir-curve-editor-stage[data-dragging='true'] {
   border-color: var(--iris-focus-edge);
   box-shadow: var(--iris-focus-halo);
@@ -53,6 +51,7 @@
   border: 1px solid var(--iris-line);
   border-radius: 4px;
   background: var(--iris-panel);
+  color: var(--iris-text);
   direction: ltr;
   touch-action: none;
   cursor: crosshair;
@@ -109,7 +108,7 @@
   cursor: grab;
   touch-action: none;
   z-index: 1;
-  transition: box-shadow var(--iris-fast), background-color var(--iris-fast);
+  transition: background-color var(--iris-fast);
 }
 
 /* Larger invisible hit target without visually crowding points. */
@@ -131,7 +130,7 @@
   z-index: 2;
 }
 
-.ir-curve-editor-point:enabled:is(:hover, :focus-visible) {
+.ir-curve-editor-point:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
   box-shadow:
     0 0 0 2px var(--iris-layer),
     0 0 0 4.5px var(--iris-rim),
@@ -183,6 +182,7 @@
   color: var(--iris-text);
   border-color: var(--iris-rim);
   background: var(--iris-wash);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-curve-editor-preset[aria-pressed='true'] {
@@ -196,7 +196,7 @@
 }
 
 @media (forced-colors: active) {
-  .ir-curve-editor-stage:has(:focus-visible) {
+  .ir-curve-editor-stage:has(:not([data-ir-pointer]):focus-visible) {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }

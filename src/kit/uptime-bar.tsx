@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { clamp, holdSelection } from './shared'
 
 export type UptimeStatus = 'operational' | 'degraded' | 'outage' | 'none'
@@ -87,7 +87,26 @@ function calculateSummary(days: readonly UptimeDay[], numberFormat: Intl.NumberF
   return `${numberFormat.format(safe)}% ${measure}`
 }
 
-function DayReading({
+const UptimeSlot = memo(function UptimeSlot({
+  status,
+  active,
+}: {
+  status: UptimeStatus
+  active: boolean
+}) {
+  return (
+    <span
+      className="ir-uptime-bar-slot"
+      data-status={status}
+      data-active={active || undefined}
+      aria-hidden
+    >
+      <i className="ir-uptime-bar-fill" />
+    </span>
+  )
+})
+
+const DayReading = memo(function DayReading({
   day,
   words,
   date,
@@ -119,7 +138,7 @@ function DayReading({
       {day.note && <p className="ir-uptime-bar-note">{day.note}</p>}
     </div>
   )
-}
+})
 
 export function UptimeBar({
   label,
@@ -130,15 +149,20 @@ export function UptimeBar({
   measure = 'uptime',
   plain,
 }: UptimeBarProps) {
-  const words: Record<UptimeStatus, string> = {
-    operational: labels?.operational ?? STATUS_LABEL.operational,
-    degraded: labels?.degraded ?? STATUS_LABEL.degraded,
-    outage: labels?.outage ?? STATUS_LABEL.outage,
-    none: labels?.none ?? STATUS_LABEL.none,
-  }
+  const words = useMemo<Record<UptimeStatus, string>>(
+    () => ({
+      operational: labels?.operational ?? STATUS_LABEL.operational,
+      degraded: labels?.degraded ?? STATUS_LABEL.degraded,
+      outage: labels?.outage ?? STATUS_LABEL.outage,
+      none: labels?.none ?? STATUS_LABEL.none,
+    }),
+    [labels?.operational, labels?.degraded, labels?.outage, labels?.none]
+  )
   const altId = useId()
   const rootRef = useRef<HTMLElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
+  const trackRectRef = useRef<DOMRect | null>(null)
+  const rtlRef = useRef<boolean | null>(null)
   const draggingRef = useRef(false)
   const pointerFocusRef = useRef(false)
 
@@ -149,23 +173,35 @@ export function UptimeBar({
   const [pinned, setPinned] = useState(false)
 
   const formatters = useMemo(() => {
-    return {
-      short: createDateFormatter(locale, { month: 'short', day: 'numeric' }),
-      full: createDateFormatter(locale, { month: 'short', day: 'numeric', year: 'numeric' }),
-      number: createNumberFormatter(locale),
+    const short = createDateFormatter(locale, { month: 'short', day: 'numeric' })
+    const full = createDateFormatter(locale, { month: 'short', day: 'numeric', year: 'numeric' })
+    const number = createNumberFormatter(locale)
+    const formatShortDate = (iso: string) => {
+      const parsed = parseUtcIso(iso)
+      return parsed ? short.format(parsed) : iso
     }
+    const formatFullDate = (iso: string) => {
+      const parsed = parseUtcIso(iso)
+      return parsed ? full.format(parsed) : iso
+    }
+    const formatPercent = (value: number) => number.format(value)
+    return { short, full, number, formatShortDate, formatFullDate, formatPercent }
   }, [locale])
 
   useEffect(() => {
     const node = trackRef.current
     if (!node) return
-    const measure = () => {
+    if (typeof ResizeObserver === 'undefined') {
       const width = Math.floor(node.getBoundingClientRect().width)
       if (width > 0) setTrackWidth((prev) => (prev === width ? prev : width))
+      return
     }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver((entries) => {
+      trackRectRef.current = null
+      rtlRef.current = null
+      const width = Math.floor(entries[0]?.contentRect.width ?? 0)
+      if (width > 0) setTrackWidth((prev) => (prev === width ? prev : width))
+    })
     observer.observe(node)
     return () => observer.disconnect()
   }, [days.length])
@@ -181,12 +217,15 @@ export function UptimeBar({
     return () => document.removeEventListener('pointerdown', handleOutside)
   }, [pinned])
 
-  const maxBars =
-    trackWidth !== null
-      ? Math.max(1, Math.floor((trackWidth + BAR_GAP) / (MIN_BAR_WIDTH + BAR_GAP)))
-      : days.length
-  const visibleCount = Math.min(days.length, maxBars)
-  const visibleDays = visibleCount < days.length ? days.slice(days.length - visibleCount) : days
+  const visibleDays = useMemo(() => {
+    const maxBars =
+      trackWidth !== null
+        ? Math.max(1, Math.floor((trackWidth + BAR_GAP) / (MIN_BAR_WIDTH + BAR_GAP)))
+        : days.length
+    const visibleCount = Math.min(days.length, maxBars)
+    return visibleCount < days.length ? days.slice(days.length - visibleCount) : days
+  }, [days, trackWidth])
+
   const last = visibleDays.length - 1
 
   const resolvedSelectedIndex = useMemo(() => {
@@ -207,42 +246,65 @@ export function UptimeBar({
     [summary, days, formatters.number, measure]
   )
 
-  const incidents = useMemo(
-    () => days.filter((day) => day.status === 'degraded' || day.status === 'outage'),
-    [days]
+  const tallest = useMemo(
+    () =>
+      visibleDays.reduce<UptimeDay | undefined>(
+        (best, day) => ((day.note?.length ?? 0) > (best?.note?.length ?? 0) ? day : best),
+        visibleDays[0]
+      ),
+    [visibleDays]
   )
 
-  function formatShortDate(iso: string) {
-    const parsed = parseUtcIso(iso)
-    return parsed ? formatters.short.format(parsed) : iso
-  }
-
-  function formatFullDate(iso: string) {
-    const parsed = parseUtcIso(iso)
-    return parsed ? formatters.full.format(parsed) : iso
-  }
+  const footDates = useMemo(() => {
+    if (!visibleDays.length) return { start: '', end: '' }
+    return {
+      start: formatters.formatShortDate(visibleDays[0].date),
+      end: visibleDays.length > 1 ? formatters.formatShortDate(visibleDays[visibleDays.length - 1].date) : '',
+    }
+  }, [visibleDays, formatters])
 
   function describeDay(day?: UptimeDay) {
     if (!day) return 'No data'
-    const parts = [formatFullDate(day.date), words[day.status]]
+    const parts = [formatters.formatFullDate(day.date), words[day.status]]
     if (typeof day.uptime === 'number' && Number.isFinite(day.uptime)) {
-      parts.push(`${formatters.number.format(clamp(day.uptime, 0, 100))}%`)
+      parts.push(`${formatters.formatPercent(clamp(day.uptime, 0, 100))}%`)
     }
     if (day.note) parts.push(day.note)
     return parts.join(', ')
   }
 
-  function indexFromEvent(event: PointerEvent<HTMLDivElement>) {
+  const incidentDescriptions = useMemo(() => {
+    const out: { key: string; text: string }[] = []
+    for (let i = 0; i < days.length; i++) {
+      const day = days[i]
+      if (day.status !== 'degraded' && day.status !== 'outage') continue
+      const parts = [formatters.formatFullDate(day.date), words[day.status]]
+      if (typeof day.uptime === 'number' && Number.isFinite(day.uptime)) {
+        parts.push(`${formatters.formatPercent(clamp(day.uptime, 0, 100))}%`)
+      }
+      if (day.note) parts.push(day.note)
+      out.push({ key: day.date + '-' + i, text: parts.join(', ') })
+    }
+    return out
+  }, [days, formatters, words])
+
+  function indexFromEvent(event: PointerEvent<HTMLDivElement>, refreshRect = false) {
     if (last <= 0) return 0
-    const rect = event.currentTarget.getBoundingClientRect()
+    const rect =
+      refreshRect || !trackRectRef.current
+        ? (trackRectRef.current = event.currentTarget.getBoundingClientRect())
+        : trackRectRef.current
+    if (refreshRect || rtlRef.current === null) {
+      rtlRef.current = event.currentTarget.matches(':dir(rtl)')
+    }
     const raw = clamp((event.clientX - rect.left) / Math.max(1, rect.width), 0, 0.999999)
-    const ratio = event.currentTarget.matches(':dir(rtl)') ? 1 - raw : raw
+    const ratio = rtlRef.current ? 1 - raw : raw
     return clamp(Math.floor(ratio * visibleDays.length), 0, last)
   }
 
   function selectIndex(index: number) {
     const day = visibleDays[index]
-    if (day) setSelectedDate(day.date)
+    if (day && day.date !== selectedDate) setSelectedDate(day.date)
   }
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
@@ -253,7 +315,7 @@ export function UptimeBar({
     draggingRef.current = true
     pointerFocusRef.current = true
     setFocused(false)
-    const next = indexFromEvent(event)
+    const next = indexFromEvent(event, true)
     selectIndex(next)
     setPinned(true)
     if (event.pointerType === 'mouse') setHoverIndex(next)
@@ -265,9 +327,9 @@ export function UptimeBar({
     const next = indexFromEvent(event)
     if (draggingRef.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
       selectIndex(next)
-      if (event.pointerType === 'mouse') setHoverIndex(next)
+      if (event.pointerType === 'mouse' && next !== hoverIndex) setHoverIndex(next)
     } else if (event.pointerType === 'mouse' && !event.buttons) {
-      setHoverIndex(next)
+      if (next !== hoverIndex) setHoverIndex(next)
     }
   }
 
@@ -275,6 +337,7 @@ export function UptimeBar({
     if (!event.isPrimary) return
     draggingRef.current = false
     pointerFocusRef.current = false
+    trackRectRef.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
@@ -283,6 +346,7 @@ export function UptimeBar({
   function handlePointerCancel(event: PointerEvent<HTMLDivElement>) {
     draggingRef.current = false
     pointerFocusRef.current = false
+    trackRectRef.current = null
     setHoverIndex(null)
     setPinned(false)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -291,6 +355,8 @@ export function UptimeBar({
   }
 
   function handlePointerLeave(event: PointerEvent<HTMLDivElement>) {
+    trackRectRef.current = null
+    rtlRef.current = null
     if (draggingRef.current) return
     if (event.pointerType === 'mouse') setHoverIndex(null)
   }
@@ -324,12 +390,6 @@ export function UptimeBar({
       ? `${visibleDays.length} of ${days.length} days`
       : `${days.length} ${days.length === 1 ? 'day' : 'days'}`
 
-  const formats = { words, date: formatFullDate, percent: (value: number) => formatters.number.format(value) }
-  const tallest = visibleDays.reduce<UptimeDay | undefined>(
-    (best, day) => ((day.note?.length ?? 0) > (best?.note?.length ?? 0) ? day : best),
-    visibleDays[0]
-  )
-
   return (
     <figure ref={rootRef} className="iris ir-uptime-bar" data-plain={plain || undefined} aria-label={label}>
       <div className="ir-uptime-bar-head">
@@ -352,6 +412,10 @@ export function UptimeBar({
             aria-valuetext={describeDay(activeDay)}
             data-inspecting={inspecting || undefined}
             style={{ gridTemplateColumns: `repeat(${visibleDays.length}, minmax(0, 1fr))` }}
+            onPointerEnter={(e) => {
+              trackRectRef.current = e.currentTarget.getBoundingClientRect()
+              rtlRef.current = e.currentTarget.matches(':dir(rtl)')
+            }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -359,6 +423,7 @@ export function UptimeBar({
             onLostPointerCapture={() => {
               draggingRef.current = false
               pointerFocusRef.current = false
+              trackRectRef.current = null
             }}
             onPointerLeave={handlePointerLeave}
             onFocus={() => {
@@ -377,29 +442,31 @@ export function UptimeBar({
             onKeyDown={handleKeyDown}
           >
             {visibleDays.map((day, i) => (
-              <span
+              <UptimeSlot
                 key={day.date + '-' + i}
-                className="ir-uptime-bar-slot"
-                data-status={day.status}
-                data-active={(inspecting && i === activeIndex) || undefined}
-                aria-hidden
-              >
-                <i className="ir-uptime-bar-fill" />
-              </span>
+                status={day.status}
+                active={inspecting && i === activeIndex}
+              />
             ))}
           </div>
 
           <div className="ir-uptime-bar-readout" aria-hidden>
             {/* A reading takes the place of the dates and the legend. The tallest one
                 holds the space, so a long note never resizes the bar under the pointer. */}
-            {tallest && <DayReading day={tallest} {...formats} hidden />}
+            {tallest && (
+              <DayReading
+                day={tallest}
+                words={words}
+                date={formatters.formatFullDate}
+                percent={formatters.formatPercent}
+                hidden
+              />
+            )}
             <div className="ir-uptime-bar-foot" data-hidden={inspecting || undefined}>
               <div className="ir-uptime-bar-caption">
-                <span>{formatShortDate(visibleDays[0].date)}</span>
+                <span>{footDates.start}</span>
                 <span className="ir-uptime-bar-caption-count">{countCaption}</span>
-                <span className="ir-uptime-bar-caption-end">
-                  {visibleDays.length > 1 ? formatShortDate(visibleDays[visibleDays.length - 1].date) : ''}
-                </span>
+                <span className="ir-uptime-bar-caption-end">{footDates.end}</span>
               </div>
               <div className="ir-uptime-bar-legend">
                 {(['operational', 'degraded', 'outage'] as const).map((status) => (
@@ -412,7 +479,14 @@ export function UptimeBar({
                 ))}
               </div>
             </div>
-            {inspecting && activeDay && <DayReading day={activeDay} {...formats} />}
+            {inspecting && activeDay && (
+              <DayReading
+                day={activeDay}
+                words={words}
+                date={formatters.formatFullDate}
+                percent={formatters.formatPercent}
+              />
+            )}
           </div>
         </>
       ) : (
@@ -423,14 +497,14 @@ export function UptimeBar({
         <p>
           {label}: {resolvedSummary}. Showing {visibleDays.length} of {days.length}{' '}
           {days.length === 1 ? 'day' : 'days'}.{' '}
-          {incidents.length === 0
+          {incidentDescriptions.length === 0
             ? 'No incidents recorded.'
-            : `${incidents.length} ${incidents.length === 1 ? 'incident' : 'incidents'} recorded.`}
+            : `${incidentDescriptions.length} ${incidentDescriptions.length === 1 ? 'incident' : 'incidents'} recorded.`}
         </p>
-        {incidents.length > 0 && (
+        {incidentDescriptions.length > 0 && (
           <ul>
-            {incidents.map((day, i) => (
-              <li key={day.date + '-' + i}>{describeDay(day)}</li>
+            {incidentDescriptions.map((incident) => (
+              <li key={incident.key}>{incident.text}</li>
             ))}
           </ul>
         )}

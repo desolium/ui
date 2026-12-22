@@ -81,7 +81,7 @@ The numeric input exposes `role="spinbutton"` with `aria-valuenow`, optional `ar
 
 ## Motion
 
-Focus lights the outer field contour with a single edge and soft halo while keeping typed figures and the caret sharp. Scrubbing updates the readout on every pointer event with zero easing; pushing past `min` or `max` leans the field 3 px toward the blocked side and briefly marks that inner edge, while an invalid commit or newly appearing `error` answers with a short sideways refusal. The inline unit trigger compresses softly on press and rotates its chevron as the floating menu resolves from 6 px of blur over 220 ms. Reduced motion skips leaning, refusal, chevron rotation, press softening and menu blur while preserving direct tracking, edge indicators and status announcements.
+Focus lights the outer field contour with a single edge and soft halo while keeping typed figures and the caret sharp. Scrubbing updates the readout on every frame with zero easing; pushing past `min` or `max` leans the field 3 px toward the blocked side and briefly marks that inner edge, while an invalid commit or newly appearing `error` answers with a short sideways refusal. The inline unit trigger compresses softly on press and rotates its chevron as the floating menu resolves from 6 px of blur over 220 ms. Reduced motion skips leaning, refusal, chevron rotation, press softening and menu blur while preserving direct tracking, edge indicators and status announcements.
 
 ## Related
 

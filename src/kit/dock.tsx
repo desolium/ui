@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useValue, type ValueProps } from './shared'
 import { pressFeedback } from './press'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export interface DockItem {
   value: string
@@ -26,14 +28,27 @@ function reducedMotion(el: HTMLElement | null) {
 export function Dock({ label, items = [], magnify = 1.35, ...props }: DockProps) {
   const firstEnabled = items.find((item) => !item.disabled)?.value ?? ''
   const [active, setActive] = useValue(props, firstEnabled)
-  const [focused, setFocused] = useState(active || firstEnabled)
+  const focusedRef = useRef(active || firstEnabled)
+  const tabStopRef = useRef(0)
   const id = useId()
   const bar = useRef<HTMLDivElement>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const blurCleanup = useRef<(() => void) | null>(null)
+  const rafRef = useRef(0)
+  const pointerRef = useRef<{ x: number; y: number } | null>(null)
+  const magnifyingRef = useRef(false)
+  const lastXRef = useRef<number | null>(null)
   const maxScale = Number.isFinite(magnify) ? Math.max(1, magnify) : 1.35
 
   function reset() {
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+    pointerRef.current = null
+    if (!magnifyingRef.current) return
+    magnifyingRef.current = false
+    lastXRef.current = null
     blurCleanup.current?.()
     blurCleanup.current = null
     const el = bar.current
@@ -49,10 +64,11 @@ export function Dock({ label, items = [], magnify = 1.35, ...props }: DockProps)
     }
   }
 
-  function update(clientX: number, clientY: number, pointerType: string) {
-    if (pointerType !== 'mouse' && pointerType !== 'pen') return
+  function flushMagnify() {
+    rafRef.current = 0
+    const point = pointerRef.current
     const el = bar.current
-    if (!el || maxScale <= 1 || reducedMotion(el)) {
+    if (!point || !el || maxScale <= 1 || reducedMotion(el)) {
       reset()
       return
     }
@@ -61,22 +77,35 @@ export function Dock({ label, items = [], magnify = 1.35, ...props }: DockProps)
       window.addEventListener('blur', onBlur)
       blurCleanup.current = () => window.removeEventListener('blur', onBlur)
     }
+    // Batch all geometry reads before mutating any styles to avoid layout thrashing.
     const barRect = el.getBoundingClientRect()
-    el.dataset.magnify = 'active'
-    el.style.setProperty('--ir-dock-x', `${Math.round(clientX - barRect.left)}px`)
+    const count = buttons.current.length
+    const rects: (DOMRect | null)[] = new Array(count)
+    for (let i = 0; i < count; i++) {
+      const btn = buttons.current[i]
+      rects[i] = btn && !btn.disabled ? btn.getBoundingClientRect() : null
+    }
+
+    magnifyingRef.current = true
+    if (el.dataset.magnify !== 'active') el.dataset.magnify = 'active'
+    const dockX = Math.round(point.x - barRect.left)
+    if (lastXRef.current !== dockX) {
+      lastXRef.current = dockX
+      el.style.setProperty('--ir-dock-x', `${dockX}px`)
+    }
     const radius = 76
-    for (let i = 0; i < items.length; i++) {
+    for (let i = 0; i < count; i++) {
       const btn = buttons.current[i]
       if (!btn) continue
-      if (btn.disabled) {
+      const rect = rects[i]
+      if (!rect) {
         btn.style.setProperty('--ir-dock-scale', '1')
         btn.style.setProperty('--ir-dock-lift', '0')
         btn.style.removeProperty('--ir-dock-z')
         continue
       }
-      const rect = btn.getBoundingClientRect()
-      const dx = Math.abs(clientX - (rect.left + rect.width / 2))
-      const dy = Math.abs(clientY - (rect.top + rect.height / 2))
+      const dx = Math.abs(point.x - (rect.left + rect.width / 2))
+      const dy = Math.abs(point.y - (rect.top + rect.height / 2))
       const dist = dy > rect.height / 2 ? Math.hypot(dx, dy) : dx
       const falloff = dist < radius ? 0.5 * (1 + Math.cos((Math.PI * dist) / radius)) : 0
       const scale = 1 + (maxScale - 1) * falloff
@@ -88,18 +117,44 @@ export function Dock({ label, items = [], magnify = 1.35, ...props }: DockProps)
     }
   }
 
-  useEffect(() => {
+  function update(clientX: number, clientY: number, pointerType: string) {
+    if (pointerType !== 'mouse' && pointerType !== 'pen') return
+    if (maxScale <= 1) {
+      reset()
+      return
+    }
+    pointerRef.current = { x: clientX, y: clientY }
+    if (!rafRef.current) {
+      rafRef.current = window.requestAnimationFrame(flushMagnify)
+    }
+  }
+
+  let tabStop = items.findIndex((item) => !item.disabled && item.value === focusedRef.current)
+  if (tabStop < 0) tabStop = items.findIndex((item) => !item.disabled && item.value === active)
+  if (tabStop < 0) tabStop = items.findIndex((item) => !item.disabled)
+
+  useBeforePaint(() => {
     buttons.current.length = items.length
+    tabStopRef.current = tabStop
+    if (tabStop >= 0 && items[tabStop]) focusedRef.current = items[tabStop].value
     if (maxScale <= 1) reset()
-  }, [items.length, maxScale])
+  }, [items, tabStop, maxScale])
 
   useEffect(() => () => reset(), [])
 
   if (!items.length) return null
 
-  let tabStop = items.findIndex((item) => !item.disabled && item.value === focused)
-  if (tabStop < 0) tabStop = items.findIndex((item) => !item.disabled && item.value === active)
-  if (tabStop < 0) tabStop = items.findIndex((item) => !item.disabled)
+  function setTabStop(index: number, value: string) {
+    focusedRef.current = value
+    const prev = tabStopRef.current
+    if (prev !== index) {
+      const prevBtn = buttons.current[prev]
+      if (prevBtn) prevBtn.tabIndex = -1
+      const nextBtn = buttons.current[index]
+      if (nextBtn) nextBtn.tabIndex = 0
+      tabStopRef.current = index
+    }
+  }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
@@ -118,7 +173,7 @@ export function Dock({ label, items = [], magnify = 1.35, ...props }: DockProps)
         : e.key === 'End'
           ? enabled[enabled.length - 1]
           : enabled[(pos + step + enabled.length) % enabled.length]
-    setFocused(items[next].value)
+    setTabStop(next, items[next].value)
     buttons.current[next]?.focus()
   }
 
@@ -152,7 +207,7 @@ export function Dock({ label, items = [], magnify = 1.35, ...props }: DockProps)
             aria-label={item.label}
             aria-describedby={badgeId}
             aria-pressed={selected}
-            onFocus={() => setFocused(item.value)}
+            onFocus={() => setTabStop(i, item.value)}
             onClick={() => setActive(item.value)}
           >
             <span className="ir-dock-face">
@@ -160,9 +215,16 @@ export function Dock({ label, items = [], magnify = 1.35, ...props }: DockProps)
                 {item.icon}
               </span>
               {hasBadge && (
-                <span id={badgeId} className="ir-dock-badge">
-                  {item.badge! > 99 ? '99+' : item.badge}
-                </span>
+                <>
+                  <span
+                    className="ir-dock-badge"
+                    aria-hidden="true"
+                    data-badge={item.badge! > 99 ? '99+' : String(item.badge)}
+                  />
+                  <span id={badgeId} className="ir-sr">
+                    {item.badge! > 99 ? '99+' : item.badge}
+                  </span>
+                </>
               )}
             </span>
             <span className="ir-dock-dot" aria-hidden />

@@ -150,27 +150,36 @@ export function FloatingPanel({
   const [localCollapsed, setLocalCollapsed] = useState(defaultCollapsed)
   const isCollapsed = collapsed ?? localCollapsed
   const [localPos, setLocalPos] = useState<FloatingPanelPosition>(() => ({
-    x: Math.round(defaultPosition.x),
-    y: Math.round(defaultPosition.y),
+    x: Number.isFinite(defaultPosition.x) ? Math.round(defaultPosition.x) : 16,
+    y: Number.isFinite(defaultPosition.y) ? Math.round(defaultPosition.y) : 16,
   }))
-  const [bounds, setBounds] = useState<Bounds | null>(null)
+  const [, setClampTick] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [announcement, setAnnouncement] = useState('')
 
   const panelRef = useRef<HTMLElement>(null)
+  const boundsRef = useRef<Bounds | null>(null)
+  const draggingRef = useRef(false)
   const dragCleanupRef = useRef<(() => void) | null>(null)
   const prevOpenRef = useRef(isOpen)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const hadFocusInsideRef = useRef(false)
+  const closedByPointerRef = useRef(false)
   const lastAnnouncementRef = useRef('')
 
   const rawPos = position ?? localPos
-  const displayPos: FloatingPanelPosition = bounds
+  const safeRawX = Number.isFinite(rawPos.x) ? rawPos.x : 0
+  const safeRawY = Number.isFinite(rawPos.y) ? rawPos.y : 0
+  const rawPosRef = useRef<FloatingPanelPosition>({ x: safeRawX, y: safeRawY })
+  rawPosRef.current = { x: safeRawX, y: safeRawY }
+
+  const activeBounds = boundsRef.current
+  const displayPos: FloatingPanelPosition = activeBounds
     ? {
-        x: Math.round(clamp(rawPos.x, bounds.minX, bounds.maxX)),
-        y: Math.round(clamp(rawPos.y, bounds.minY, bounds.maxY)),
+        x: Math.round(clamp(safeRawX, activeBounds.minX, activeBounds.maxX)),
+        y: Math.round(clamp(safeRawY, activeBounds.minY, activeBounds.maxY)),
       }
-    : { x: Math.round(rawPos.x), y: Math.round(rawPos.y) }
+    : { x: Math.round(safeRawX), y: Math.round(safeRawY) }
 
   const displayPosRef = useRef(displayPos)
   displayPosRef.current = displayPos
@@ -203,35 +212,40 @@ export function FloatingPanel({
     announce(next ? `${title} collapsed` : `${title} expanded`)
   }
 
-  const restoreFocus = useCallback(() => {
-    const panel = panelRef.current
-    const doc = panel?.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
-    if (!doc) return
-    const candidates = [
-      returnFocus?.current ?? null,
-      previousFocusRef.current,
-      findFallbackFocus(panel),
-    ]
-    for (const candidate of candidates) {
-      if (
-        candidate &&
-        candidate.isConnected &&
-        (!panel || !panel.contains(candidate)) &&
-        !candidate.matches(':disabled, [aria-disabled=true]')
-      ) {
-        candidate.focus({ preventScroll: true })
-        return
+  const restoreFocus = useCallback(
+    (byPointer = false) => {
+      const panel = panelRef.current
+      const doc = panel?.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
+      if (!doc) return
+      const candidates = [
+        returnFocus?.current ?? null,
+        previousFocusRef.current,
+        findFallbackFocus(panel),
+      ]
+      for (const candidate of candidates) {
+        if (
+          candidate &&
+          candidate.isConnected &&
+          (!panel || !panel.contains(candidate)) &&
+          !candidate.matches(':disabled, [aria-disabled=true]')
+        ) {
+          if (byPointer) fromPointer(candidate)
+          candidate.focus({ preventScroll: true })
+          return
+        }
       }
-    }
-  }, [returnFocus])
+    },
+    [returnFocus]
+  )
 
   function handleClose() {
     if (!closable) return
     const panel = panelRef.current
     const doc = panel?.ownerDocument
-    if (panel && doc?.activeElement && panel.contains(doc.activeElement)) {
-      hadFocusInsideRef.current = false
-      restoreFocus()
+    const active = doc?.activeElement
+    if (panel && active instanceof HTMLElement && panel.contains(active)) {
+      hadFocusInsideRef.current = true
+      closedByPointerRef.current = active.hasAttribute('data-ir-pointer')
     }
     changeOpen(false)
   }
@@ -244,6 +258,7 @@ export function FloatingPanel({
     }
     dragCleanupRef.current?.()
     dragCleanupRef.current = null
+    draggingRef.current = false
     setDragging(false)
     if (!visible) return
     if (prefersReducedMotion(panelRef.current)) {
@@ -254,21 +269,26 @@ export function FloatingPanel({
     return () => window.clearTimeout(timer)
   }, [isOpen, visible])
 
-  // Restore focus if the panel is closed externally while focus is inside.
+  // Restore focus after close commits so newly mounted returnFocus targets exist.
   useLayoutEffect(() => {
     const wasOpen = prevOpenRef.current
     prevOpenRef.current = isOpen
     if (wasOpen && !isOpen && hadFocusInsideRef.current) {
       hadFocusInsideRef.current = false
-      const doc = panelRef.current?.ownerDocument
+      const byPointer = closedByPointerRef.current
+      closedByPointerRef.current = false
+      const doc = panelRef.current?.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
       const active = doc?.activeElement
       if (!active || active === doc?.body || panelRef.current?.contains(active)) {
-        restoreFocus()
+        restoreFocus(byPointer)
       }
+    } else if (!wasOpen && isOpen) {
+      closedByPointerRef.current = false
+      if (panelRef.current) delete panelRef.current.dataset.interacting
     }
   }, [isOpen, restoreFocus])
 
-  // Keep bounds synchronized with panel size (including collapse/expand) and container/viewport size.
+  // Keep bounds synchronized without re-rendering unless the clamped position actually changes.
   useLayoutEffect(() => {
     if (!isOpen && !visible) return
     const panel = panelRef.current
@@ -276,15 +296,15 @@ export function FloatingPanel({
 
     const sync = () => {
       const next = getBounds(panel, contained, margin)
-      setBounds((prev) =>
-        prev &&
-        prev.minX === next.minX &&
-        prev.maxX === next.maxX &&
-        prev.minY === next.minY &&
-        prev.maxY === next.maxY
-          ? prev
-          : next
-      )
+      boundsRef.current = next
+      if (draggingRef.current) return
+      const raw = rawPosRef.current
+      const clampedX = Math.round(clamp(raw.x, next.minX, next.maxX))
+      const clampedY = Math.round(clamp(raw.y, next.minY, next.maxY))
+      const prev = displayPosRef.current
+      if (clampedX !== prev.x || clampedY !== prev.y) {
+        setClampTick((t) => t + 1)
+      }
     }
 
     sync()
@@ -323,22 +343,56 @@ export function FloatingPanel({
 
     dragCleanupRef.current?.()
     fromPointer(event.currentTarget)
-    holdSelection(event.currentTarget)
-    markInteracting()
+    const releaseSelection = holdSelection(event.currentTarget)
 
+    // Cache bounds once on pointerdown before mutating any DOM attributes or state.
     const handle = event.currentTarget
     const pointerId = event.pointerId
     const startClientX = event.clientX
     const startClientY = event.clientY
     const startPos = { ...displayPosRef.current }
+    const limits = getBounds(panel, contained, margin)
+    boundsRef.current = limits
+
+    markInteracting()
+
     let activeDrag = false
-    let limits = getBounds(panel, contained, margin)
+    let lastX = startPos.x
+    let lastY = startPos.y
+    let pendingClientX = startClientX
+    let pendingClientY = startClientY
+    let rafId = 0
 
     const controller = new AbortController()
     const { signal } = controller
 
+    const applyPosition = (clientX: number, clientY: number) => {
+      const dx = clientX - startClientX
+      const dy = clientY - startClientY
+      const nextX = Math.round(clamp(startPos.x + dx, limits.minX, limits.maxX))
+      const nextY = Math.round(clamp(startPos.y + dy, limits.minY, limits.maxY))
+      if (nextX === lastX && nextY === lastY) return
+      lastX = nextX
+      lastY = nextY
+      const node = panelRef.current
+      if (node) {
+        node.style.transform = `translate3d(${nextX}px, ${nextY}px, 0)`
+      }
+      commitPosition({ x: nextX, y: nextY })
+    }
+
+    const flushFrame = () => {
+      rafId = 0
+      applyPosition(pendingClientX, pendingClientY)
+    }
+
     const teardown = () => {
       controller.abort()
+      releaseSelection()
+      if (rafId) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
       if (handle.hasPointerCapture(pointerId)) {
         try {
           handle.releasePointerCapture(pointerId)
@@ -353,6 +407,7 @@ export function FloatingPanel({
     const cancel = () => {
       teardown()
       if (!activeDrag) return
+      draggingRef.current = false
       setDragging(false)
       if (panelRef.current) {
         panelRef.current.style.transform = `translate3d(${startPos.x}px, ${startPos.y}px, 0)`
@@ -360,9 +415,17 @@ export function FloatingPanel({
       commitPosition(startPos)
     }
 
-    const finish = () => {
+    const finish = (endClientX: number, endClientY: number) => {
+      if (rafId) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+      if (activeDrag) {
+        applyPosition(endClientX, endClientY)
+      }
       teardown()
       if (!activeDrag) return
+      draggingRef.current = false
       setDragging(false)
     }
 
@@ -370,27 +433,29 @@ export function FloatingPanel({
       'pointermove',
       (ev) => {
         if (ev.pointerId !== pointerId) return
-        const dx = ev.clientX - startClientX
-        const dy = ev.clientY - startClientY
         if (!activeDrag) {
+          const dx = ev.clientX - startClientX
+          const dy = ev.clientY - startClientY
           if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return
           activeDrag = true
-          limits = getBounds(panel, contained, margin)
+          draggingRef.current = true
           setDragging(true)
           try {
             handle.setPointerCapture(pointerId)
           } catch {
             // Pointer may have lifted before capture.
           }
+          pendingClientX = ev.clientX
+          pendingClientY = ev.clientY
+          applyPosition(pendingClientX, pendingClientY)
+          return
         }
 
-        const nextX = Math.round(clamp(startPos.x + dx, limits.minX, limits.maxX))
-        const nextY = Math.round(clamp(startPos.y + dy, limits.minY, limits.maxY))
-        const node = panelRef.current
-        if (node) {
-          node.style.transform = `translate3d(${nextX}px, ${nextY}px, 0)`
+        pendingClientX = ev.clientX
+        pendingClientY = ev.clientY
+        if (!rafId) {
+          rafId = requestAnimationFrame(flushFrame)
         }
-        commitPosition({ x: nextX, y: nextY })
       },
       { signal }
     )
@@ -399,7 +464,7 @@ export function FloatingPanel({
       'pointerup',
       (ev) => {
         if (ev.pointerId !== pointerId) return
-        if (activeDrag) finish()
+        if (activeDrag) finish(ev.clientX, ev.clientY)
         else teardown()
       },
       { signal }
@@ -443,10 +508,16 @@ export function FloatingPanel({
     if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault()
       const limits = getBounds(panel, contained, margin)
+      boundsRef.current = limits
       const target =
         event.key === 'Home'
           ? { x: limits.minX, y: limits.minY }
           : { x: limits.maxX, y: limits.maxY }
+      const cur = displayPosRef.current
+      if (target.x === cur.x && target.y === cur.y) {
+        respond(panel, 'edgeX', event.key === 'Home' ? -1 : 1)
+        return
+      }
       commitPosition(target)
       announce(`Moved ${title} to ${target.x}, ${target.y}`)
       return
@@ -458,6 +529,7 @@ export function FloatingPanel({
     const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0
     const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0
     const limits = getBounds(panel, contained, margin)
+    boundsRef.current = limits
     const cur = displayPosRef.current
     const nextX = Math.round(clamp(cur.x + dx, limits.minX, limits.maxX))
     const nextY = Math.round(clamp(cur.y + dy, limits.minY, limits.maxY))
@@ -472,11 +544,13 @@ export function FloatingPanel({
   }
 
   function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-    if (event.key !== 'Escape' || event.defaultPrevented || !closable || dragging) return
+    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !closable || dragging) {
+      return
+    }
     const field = event.target
     if (field instanceof HTMLInputElement && field.value) {
       const clear = field.closest('.ir-search')?.querySelector<HTMLButtonElement>('button.ir-close')
-      if (clear) {
+      if (clear && !clear.disabled) {
         event.preventDefault()
         clear.click()
         return

@@ -8,7 +8,7 @@
   border-radius: var(--iris-surface);
   background: var(--iris-layer);
   container-type: inline-size;
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: border-color var(--iris-fast);
 }
 .ir-transport[data-playing] {
   background: radial-gradient(65% 110% at 50% 85%, rgb(var(--iris-mono-rgb) / calc(.045 * var(--iris-sheen))), transparent 72%),
@@ -52,6 +52,7 @@
   height: 4px;
   border-radius: 999px;
   background: var(--iris-edge);
+  container-type: inline-size;
 }
 .ir-transport-buffer,
 .ir-transport-fill {
@@ -71,17 +72,16 @@
 }
 .ir-transport-thumb {
   position: absolute;
-  top: 50%;
-  left: calc(var(--progress) * 100%);
+  top: calc(50% - 6px);
+  left: -6px;
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  transform: translate(-50%, -50%);
+  translate: calc(var(--progress) * 100cqi) 0;
   background: var(--iris-primary);
   box-shadow: 0 0 0 2px var(--iris-layer), 0 1px 3px #0003;
   pointer-events: none;
-  transition: box-shadow var(--iris-fast), scale var(--iris-move) var(--iris-rebound),
-    filter var(--iris-fast) var(--iris-ease);
+  transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
 }
 .ir-transport-scrub:not([aria-disabled='true']):is(:hover, :not([data-ir-pointer]):focus-visible) .ir-transport-thumb {
   box-shadow: 0 0 0 2px var(--iris-layer), 0 0 14px 2px rgb(var(--iris-mono-rgb) / .2);
@@ -181,7 +181,7 @@
   background: linear-gradient(rgb(255 255 255 / calc(.047 * var(--iris-sheen))), rgb(0 0 0 / calc(.03 * var(--iris-sheen)))), var(--iris-primary);
   box-shadow: inset 0 1px #ffffff30, 0 2px 4px #0002, 0 0 18px rgb(var(--iris-mono-rgb) / .06);
   transition: transform var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease),
-    background-color var(--iris-fast), box-shadow var(--iris-fast);
+    background-color var(--iris-fast);
 }
 .ir-transport-play-content {
   display: inline-grid;

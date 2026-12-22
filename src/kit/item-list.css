@@ -48,9 +48,16 @@
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition:
-    background-color 110ms var(--iris-ease),
-    box-shadow 110ms var(--iris-ease);
+  transition: background-color 110ms var(--iris-ease);
+}
+
+.ir-item-list:not([data-plain]) .ir-item-list-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 56px;
+}
+
+.ir-item-list:not([data-plain]) .ir-item-list-row:is(:hover, :focus-within, [data-active='true']) {
+  content-visibility: visible;
 }
 
 .ir-item-list[data-selectable='true'] .ir-item-list-row {

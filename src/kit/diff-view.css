@@ -117,6 +117,7 @@
 
 .ir-diff-view-scroll {
   overflow: auto;
+  contain: layout style;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
@@ -144,6 +145,7 @@
 /* Unified rows */
 .ir-diff-view-row {
   display: grid;
+  contain: style;
   grid-template-columns: auto minmax(0, 1fr);
   min-width: 100%;
   min-height: 20px;
@@ -284,6 +286,7 @@ del.ir-diff-view-mark {
 /* Split rows */
 .ir-diff-view-split-row {
   display: grid;
+  contain: style;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-height: 20px;
 }

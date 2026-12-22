@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -371,48 +372,131 @@ function computeEnterListEdit(text: string, pos: number): TextEdit | null {
   return null
 }
 
-function detectActiveFormats(text: string, start: number, end: number): Record<FormatKind, boolean> {
-  const before = text.slice(0, start)
-  const selected = text.slice(start, end)
-  const after = text.slice(end)
-  const { lineStart, lineEnd } = lineRange(text, start, end)
-  const lines = text.slice(lineStart, lineEnd).split('\n')
-  const relevant = lines.length === 1 ? lines : lines.filter((line) => line.trim().length > 0)
+function countTrailingAt(str: string, endIndex: number, ch: string) {
+  let n = 0
+  for (let i = endIndex - 1; i >= 0 && str[i] === ch; i--) n++
+  return n
+}
+
+function countLeadingAt(str: string, startIndex: number, ch: string) {
+  let n = 0
+  for (let i = startIndex; i < str.length && str[i] === ch; i++) n++
+  return n
+}
+
+const FMT_BOLD = 1
+const FMT_ITALIC = 2
+const FMT_LINK = 4
+const FMT_CODE = 8
+const FMT_LIST = 16
+const FMT_QUOTE = 32
+
+const formatBit: Record<FormatKind, number> = {
+  bold: FMT_BOLD,
+  italic: FMT_ITALIC,
+  link: FMT_LINK,
+  code: FMT_CODE,
+  list: FMT_LIST,
+  quote: FMT_QUOTE,
+}
+
+function hasListPrefix(text: string, lineStart: number, lineEnd: number) {
+  let i = lineStart
+  while (i < lineEnd && (text[i] === ' ' || text[i] === '\t')) i++
+  if (i + 1 >= lineEnd) return false
+  const ch = text[i]
+  return (ch === '-' || ch === '*' || ch === '+') && (text[i + 1] === ' ' || text[i + 1] === '\t')
+}
+
+function hasQuotePrefix(text: string, lineStart: number, lineEnd: number) {
+  let i = lineStart
+  while (i < lineEnd && (text[i] === ' ' || text[i] === '\t')) i++
+  return i < lineEnd && text[i] === '>'
+}
+
+function detectFormatMask(text: string, start: number, end: number): number {
+  const selLen = end - start
+  let mask = 0
 
   const bold =
-    (before.endsWith('**') && after.startsWith('**')) ||
-    (selected.length >= 4 &&
-      selected.startsWith('**') &&
-      selected.endsWith('**') &&
-      !selected.slice(2, -2).includes('**'))
+    (start >= 2 &&
+      text[start - 1] === '*' &&
+      text[start - 2] === '*' &&
+      text[end] === '*' &&
+      text[end + 1] === '*') ||
+    (selLen >= 4 &&
+      text[start] === '*' &&
+      text[start + 1] === '*' &&
+      text[end - 2] === '*' &&
+      text[end - 1] === '*' &&
+      !text.slice(start + 2, end - 2).includes('**'))
+  if (bold) mask |= FMT_BOLD
 
-  const leadStars = countLeading(selected, '*')
-  const trailStars = countTrailing(selected, '*')
-  const italic =
-    (countTrailing(before, '*') % 2 === 1 && countLeading(after, '*') % 2 === 1) ||
-    (selected.length >= 2 &&
-      leadStars % 2 === 1 &&
-      trailStars % 2 === 1 &&
-      selected.length >= leadStars + trailStars)
+  let italic =
+    countTrailingAt(text, start, '*') % 2 === 1 && countLeadingAt(text, end, '*') % 2 === 1
+  if (!italic && selLen >= 2 && text[start] === '*' && text[end - 1] === '*') {
+    const selected = text.slice(start, end)
+    const leadStars = countLeading(selected, '*')
+    const trailStars = countTrailing(selected, '*')
+    italic = leadStars % 2 === 1 && trailStars % 2 === 1 && selLen >= leadStars + trailStars
+  }
+  if (italic) mask |= FMT_ITALIC
 
-  const code =
-    (countTrailing(before, '`') === 1 && countLeading(after, '`') === 1) ||
-    (before.endsWith('```\n') && after.startsWith('\n```')) ||
-    (selected.startsWith('```\n') && selected.endsWith('\n```') && selected.length >= 8) ||
-    (selected.length >= 2 &&
+  let code =
+    (countTrailingAt(text, start, '`') === 1 && countLeadingAt(text, end, '`') === 1) ||
+    (start >= 4 && text.slice(start - 4, start) === '```\n' && text.slice(end, end + 4) === '\n```') ||
+    (selLen >= 8 &&
+      text.slice(start, start + 4) === '```\n' &&
+      text.slice(end - 4, end) === '\n```')
+  if (!code && selLen >= 2 && text[start] === '`' && text[end - 1] === '`') {
+    const selected = text.slice(start, end)
+    code =
       countLeading(selected, '`') === 1 &&
       countTrailing(selected, '`') === 1 &&
-      !selected.slice(1, -1).includes('`'))
+      !selected.slice(1, -1).includes('`')
+  }
+  if (code) mask |= FMT_CODE
 
-  const link =
-    /^\[([^\]]*)\]\(([^)]*)\)$/.test(selected) ||
-    (before.endsWith('[') && /^\]\([^)]*\)/.test(after)) ||
-    (/\[([^\]]*)\]\($/.test(before) && after.startsWith(')'))
+  let link = false
+  if (selLen >= 4 && text[start] === '[' && text[end - 1] === ')') {
+    link = /^\[([^\]]*)\]\(([^)]*)\)$/.test(text.slice(start, end))
+  }
+  if (
+    !link &&
+    start >= 1 &&
+    text[start - 1] === '[' &&
+    text[end] === ']' &&
+    text[end + 1] === '('
+  ) {
+    link = text.indexOf(')', end + 2) !== -1
+  }
+  if (
+    !link &&
+    start >= 3 &&
+    text[start - 1] === '(' &&
+    text[start - 2] === ']' &&
+    text[end] === ')'
+  ) {
+    const open = text.lastIndexOf('[', start - 3)
+    link = open !== -1 && text.indexOf(']', open + 1) === start - 2
+  }
+  if (link) mask |= FMT_LINK
 
-  const list = relevant.length > 0 && relevant.every((line) => /^(\s*)([-*+]\s)/.test(line))
-  const quote = relevant.length > 0 && relevant.every((line) => /^(\s*)(>\s?)/.test(line))
+  const { lineStart, lineEnd } = lineRange(text, start, end)
+  const nl = text.indexOf('\n', lineStart)
+  if (nl === -1 || nl >= lineEnd) {
+    if (hasListPrefix(text, lineStart, lineEnd)) mask |= FMT_LIST
+    if (hasQuotePrefix(text, lineStart, lineEnd)) mask |= FMT_QUOTE
+  } else {
+    const lines = text.slice(lineStart, lineEnd).split('\n')
+    const relevant = lines.filter((line) => line.trim().length > 0)
+    if (relevant.length > 0) {
+      if (relevant.every((line) => /^(\s*)([-*+]\s)/.test(line))) mask |= FMT_LIST
+      if (relevant.every((line) => /^(\s*)(>\s?)/.test(line))) mask |= FMT_QUOTE
+    }
+  }
 
-  return { bold, italic, link, code, list, quote }
+  return mask
 }
 
 const formatActions: readonly {
@@ -442,7 +526,7 @@ export function MarkdownEditor({
   const [value, set] = useValue(props, '')
   const [mode, setMode] = useState<'write' | 'preview'>('write')
   const [lockedHeight, setLockedHeight] = useState<number | null>(null)
-  const [selection, setSelection] = useState<[number, number]>([0, 0])
+  const [formatMask, setFormatMask] = useState(() => detectFormatMask(value, 0, 0))
   const [activeTool, setActiveTool] = useState(0)
   const [limitStatus, setLimitStatus] = useState('')
 
@@ -468,6 +552,7 @@ export function MarkdownEditor({
   const announcedRef = useRef(false)
   const didChangeRef = useRef(false)
   const savedViewRef = useRef<SavedView>({ start: 0, end: 0, dir: 'none', scrollTop: 0 })
+  const lastMaskedValueRef = useRef(value)
   const restoreViewRef = useRef(false)
   const pendingSelectionRef = useRef<{ start: number; end: number; scrollTop: number } | null>(null)
 
@@ -544,8 +629,18 @@ export function MarkdownEditor({
       dir: el.selectionDirection ?? 'none',
       scrollTop: pending.scrollTop,
     }
-    setSelection([pending.start, pending.end])
+    lastMaskedValueRef.current = el.value
+    setFormatMask(detectFormatMask(el.value, pending.start, pending.end))
   }, [value, mode])
+
+  useEffect(() => {
+    if (lastMaskedValueRef.current === value) return
+    lastMaskedValueRef.current = value
+    const el = textareaRef.current
+    const start = Math.min(el?.selectionStart ?? savedViewRef.current.start, value.length)
+    const end = Math.min(el?.selectionEnd ?? savedViewRef.current.end, value.length)
+    setFormatMask(detectFormatMask(value, start, end))
+  }, [value])
 
   useLayoutEffect(() => {
     if (mode !== 'write' || !restoreViewRef.current) return
@@ -560,7 +655,8 @@ export function MarkdownEditor({
     if (active && active !== el && el.ownerDocument.activeElement !== active) {
       active.focus({ preventScroll: true })
     }
-    setSelection([saved.start, saved.end])
+    lastMaskedValueRef.current = el.value
+    setFormatMask(detectFormatMask(el.value, saved.start, saved.end))
   }, [mode])
 
   function snapshotTextarea(el: HTMLTextAreaElement | null) {
@@ -573,7 +669,8 @@ export function MarkdownEditor({
       dir: el.selectionDirection ?? 'none',
       scrollTop: el.scrollTop,
     }
-    setSelection((prev) => (prev[0] === start && prev[1] === end ? prev : [start, end]))
+    lastMaskedValueRef.current = el.value
+    setFormatMask(detectFormatMask(el.value, start, end))
   }
 
   function handleModeChange(next: string) {
@@ -639,7 +736,8 @@ export function MarkdownEditor({
       dir: el.selectionDirection ?? 'none',
       scrollTop,
     }
-    setSelection([edit.selStart, edit.selEnd])
+    lastMaskedValueRef.current = expected
+    setFormatMask(detectFormatMask(expected, edit.selStart, edit.selEnd))
   }
 
   function applyFormat(kind: FormatKind) {
@@ -714,9 +812,11 @@ export function MarkdownEditor({
     toolRefs.current[next]?.focus()
   }
 
-  const activeFormats = detectActiveFormats(value, selection[0], selection[1])
   const tabIndex = mode === 'write' ? 0 : 1
-  const preview = mode === 'preview' ? renderPreview?.(value) : null
+  const preview = useMemo(
+    () => (mode === 'preview' ? renderPreview?.(value) : null),
+    [mode, renderPreview, value]
+  )
   const emptyPreview = preview === null || preview === undefined || preview === false || preview === ''
   const toolsDisabled = disabled || mode !== 'write'
 
@@ -798,7 +898,7 @@ export function MarkdownEditor({
                 tabIndex={toolsDisabled ? -1 : activeTool === i ? 0 : -1}
                 disabled={toolsDisabled}
                 aria-label={actionLabel}
-                aria-pressed={mode === 'write' ? activeFormats[kind] : false}
+                aria-pressed={mode === 'write' ? Boolean(formatMask & formatBit[kind]) : false}
                 title={shortcut ? `${actionLabel} (${shortcut})` : actionLabel}
                 onFocus={() => setActiveTool(i)}
                 onMouseDown={(e) => {
@@ -845,10 +945,12 @@ export function MarkdownEditor({
               snapshotTextarea(e.target)
             }}
             onPaste={(e) => {
-              pasteLenRef.current = e.clipboardData.getData('text').replace(/\r\n?/g, '\n').length
-              queueMicrotask(() => {
-                pasteLenRef.current = null
-              })
+              if (limit != null) {
+                pasteLenRef.current = e.clipboardData.getData('text').replace(/\r\n?/g, '\n').length
+                queueMicrotask(() => {
+                  pasteLenRef.current = null
+                })
+              }
             }}
             onSelect={(e) => snapshotTextarea(e.currentTarget)}
             onKeyUp={(e) => {
@@ -856,7 +958,9 @@ export function MarkdownEditor({
               snapshotTextarea(e.currentTarget)
             }}
             onMouseUp={(e) => snapshotTextarea(e.currentTarget)}
-            onScroll={(e) => snapshotTextarea(e.currentTarget)}
+            onScroll={(e) => {
+              savedViewRef.current.scrollTop = e.currentTarget.scrollTop
+            }}
             onBlur={(e) => {
               composingRef.current = false
               repeatingRef.current = false

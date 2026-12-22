@@ -13,7 +13,7 @@
     linear-gradient(rgb(255 255 255 / calc(.024 * var(--iris-sheen))), transparent 75%),
     var(--iris-layer);
   box-shadow: 0 1px 2px rgb(var(--iris-mono-rgb) / .04);
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast);
+  transition: border-color var(--iris-fast);
 }
 
 .ir-zoom-control[data-size='small'] {
@@ -24,6 +24,7 @@
 
 .ir-zoom-control:not([data-disabled]):hover {
   border-color: var(--iris-rim);
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-zoom-control:not([data-disabled]):has(.ir-zoom-control-trigger[data-state='open']) {
@@ -78,6 +79,7 @@
 
 .ir-zoom-control-step[aria-disabled='true'] {
   opacity: .45;
+  cursor: not-allowed;
 }
 
 .ir-zoom-control-step[aria-disabled='true']:hover {

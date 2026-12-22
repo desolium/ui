@@ -62,10 +62,16 @@ interface DragState {
   lastX: number
   accum: number
   amount: number
+  fromAuto: boolean
+  unit: NormalizedUnit
   startValue: UnitValue
   moved: boolean
   rtl: boolean
+  captured: boolean
   hitWall: 'min' | 'max' | null
+  multiplier: number
+  rafId: number
+  releaseSelection: (() => void) | null
 }
 
 const DEFAULT_UNITS: readonly string[] = ['px', '%', 'rem', 'em']
@@ -148,7 +154,7 @@ export function UnitField({
     [units, baseLow, baseHigh, baseStep]
   )
 
-  const initialFallback = useMemo<UnitValue>(() => {
+  const [local, setLocal] = useState<UnitValue>(() => {
     const first = options[0]
     if (defaultValue) {
       const target = options.find((u) => u.value === defaultValue.unit) ?? first
@@ -163,9 +169,7 @@ export function UnitField({
       return { amount, unit: defaultValue.unit || target.value }
     }
     return { amount: clamp(0, first.min, first.max), unit: first.value }
-  }, [])
-
-  const [local, setLocal] = useState<UnitValue>(initialFallback)
+  })
   const raw = value ?? local
 
   const activeUnit = useMemo(
@@ -262,14 +266,22 @@ export function UnitField({
     if (!trimmed) return { kind: 'empty' }
     if (allowAuto && trimmed.toLowerCase() === 'auto') return { kind: 'auto' }
 
-    // Match optional trailing unit against configured units (longest first so "rem" beats "em").
-    const sorted = [...options].sort((a, b) => b.value.length - a.value.length)
+    // Match optional trailing unit against configured values and labels (longest first so "rem" beats "em").
+    const suffixes: { token: string; unit: NormalizedUnit }[] = []
+    for (const candidate of options) {
+      suffixes.push({ token: candidate.value, unit: candidate })
+      if (candidate.label !== candidate.value) {
+        suffixes.push({ token: candidate.label, unit: candidate })
+      }
+    }
+    suffixes.sort((a, b) => b.token.length - a.token.length)
+
     let matchedUnit = activeUnit
     let numericPart = trimmed
     const lower = trimmed.toLowerCase()
-    for (const candidate of sorted) {
-      if (lower.endsWith(candidate.value.toLowerCase()) && lower.length > candidate.value.length) {
-        const before = trimmed.slice(0, -candidate.value.length).trim()
+    for (const { token, unit: candidate } of suffixes) {
+      if (lower.endsWith(token.toLowerCase()) && lower.length > token.length) {
+        const before = trimmed.slice(0, -token.length).trim()
         if (before && Number.isFinite(Number(before))) {
           matchedUnit = candidate
           numericPart = before
@@ -324,11 +336,68 @@ export function UnitField({
   }
 
   function endDrag() {
+    if (dragRef.current?.rafId) {
+      window.cancelAnimationFrame(dragRef.current.rafId)
+      dragRef.current.rafId = 0
+    }
+    dragRef.current?.releaseSelection?.()
     escapeRef.current?.abort()
     escapeRef.current = null
     dragRef.current = null
     setScrubbing(false)
   }
+
+  const clearLimitRef = useRef(clearLimit)
+  clearLimitRef.current = clearLimit
+  const hitLimitRef = useRef(hitLimit)
+  hitLimitRef.current = hitLimit
+
+  function flushDrag() {
+    const drag = dragRef.current
+    if (!drag) return
+    drag.rafId = 0
+    const steps = Math.trunc(drag.accum)
+    if (!steps) return
+    drag.accum -= steps
+    const target = drag.unit
+    const multiplier = drag.multiplier
+    const places = Math.max(
+      decimalPlaces(drag.amount),
+      decimalPlaces(target.step) + (multiplier < 1 ? 1 : 0)
+    )
+    const rawNext = drag.amount + steps * target.step * multiplier
+    const nextAmount = cleanNumber(rawNext, target.min, target.max, places)
+    const hit: 'min' | 'max' | null =
+      steps < 0 &&
+      Number.isFinite(target.min) &&
+      (rawNext < target.min || (drag.amount <= target.min && nextAmount === target.min))
+        ? 'min'
+        : steps > 0 &&
+            Number.isFinite(target.max) &&
+            (rawNext > target.max || (drag.amount >= target.max && nextAmount === target.max))
+          ? 'max'
+          : null
+    if (nextAmount !== drag.amount || drag.fromAuto) {
+      drag.amount = nextAmount
+      drag.fromAuto = false
+      emitRef.current({ amount: nextAmount, unit: target.value })
+    } else {
+      drag.accum = 0
+    }
+    if (hit) {
+      if (drag.hitWall !== hit) {
+        drag.hitWall = hit
+        wallRef.current = hit
+        hitLimitRef.current(hit, target)
+      }
+    } else if (nextAmount > target.min && nextAmount < target.max) {
+      drag.hitWall = null
+      clearLimitRef.current()
+    }
+  }
+
+  const flushDragRef = useRef(flushDrag)
+  flushDragRef.current = flushDrag
 
   useEffect(() => {
     const hadError = !!prevErrorRef.current
@@ -352,13 +421,15 @@ export function UnitField({
 
   useEffect(
     () => () => {
+      if (dragRef.current?.rafId) window.cancelAnimationFrame(dragRef.current.rafId)
+      dragRef.current?.releaseSelection?.()
       escapeRef.current?.abort()
       window.clearTimeout(limitTimerRef.current)
     },
     []
   )
 
-  function stepBy(direction: number, multiplier: number, isRepeat = false) {
+  function stepBy(direction: number, multiplier: number) {
     if (disabled || readOnly) return
     let target = activeUnit
     let base: number
@@ -388,7 +459,7 @@ export function UnitField({
           : null
 
     if (hit) {
-      if (!isRepeat || wallRef.current !== hit) {
+      if (wallRef.current !== hit) {
         wallRef.current = hit
         hitLimit(hit, target)
       }
@@ -398,7 +469,16 @@ export function UnitField({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (disabled || readOnly || event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (
+      disabled ||
+      readOnly ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.ctrlKey ||
+      event.metaKey
+    ) {
+      return
+    }
     if (event.key === 'Enter') {
       event.preventDefault()
       commitDraft()
@@ -416,19 +496,25 @@ export function UnitField({
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault()
       const multiplier = event.shiftKey ? 10 : event.altKey ? 0.1 : 1
-      stepBy(event.key === 'ArrowUp' ? 1 : -1, multiplier, event.repeat)
+      stepBy(event.key === 'ArrowUp' ? 1 : -1, multiplier)
       return
     }
     if (event.key === 'PageUp' || event.key === 'PageDown') {
       event.preventDefault()
-      stepBy(event.key === 'PageUp' ? 1 : -1, 10, event.repeat)
+      stepBy(event.key === 'PageUp' ? 1 : -1, 10)
       return
     }
-    if (event.key === 'Home' && draft === null && Number.isFinite(activeUnit.min)) {
+    if (
+      event.key === 'Home' &&
+      !event.shiftKey &&
+      !event.altKey &&
+      draft === null &&
+      Number.isFinite(activeUnit.min)
+    ) {
       event.preventDefault()
       emit({ amount: activeUnit.min, unit: activeUnit.value })
       if (currentAmount !== null && currentAmount <= activeUnit.min) {
-        if (!event.repeat || wallRef.current !== 'min') {
+        if (wallRef.current !== 'min') {
           wallRef.current = 'min'
           hitLimit('min')
         }
@@ -437,11 +523,17 @@ export function UnitField({
       }
       return
     }
-    if (event.key === 'End' && draft === null && Number.isFinite(activeUnit.max)) {
+    if (
+      event.key === 'End' &&
+      !event.shiftKey &&
+      !event.altKey &&
+      draft === null &&
+      Number.isFinite(activeUnit.max)
+    ) {
       event.preventDefault()
       emit({ amount: activeUnit.max, unit: activeUnit.value })
       if (currentAmount !== null && currentAmount >= activeUnit.max) {
-        if (!event.repeat || wallRef.current !== 'max') {
+        if (wallRef.current !== 'max') {
           wallRef.current = 'max'
           hitLimit('max')
         }
@@ -478,25 +570,39 @@ export function UnitField({
   function handleLabelPointerDown(event: PointerEvent<HTMLLabelElement>) {
     if (!canScrub || !event.isPrimary || event.button !== 0) return
     event.preventDefault()
-    holdSelection(event.currentTarget)
+    const releaseSelection = holdSelection(event.currentTarget)
     const committed = commitDraft()
-    const startAmount = committed.amount ?? clamp(0, activeUnit.min, activeUnit.max)
-    event.currentTarget.setPointerCapture(event.pointerId)
+    const committedUnit = options.find((u) => u.value === committed.unit) ?? activeUnit
+    const startAmount = committed.amount ?? clamp(0, committedUnit.min, committedUnit.max)
+    let captured = false
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+      captured = true
+    } catch {
+      // Synthetic pointer events without an active pointer still track within the label.
+    }
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       lastX: event.clientX,
       accum: 0,
       amount: startAmount,
+      fromAuto: committed.amount === null,
+      unit: committedUnit,
       startValue: committed,
       moved: false,
       rtl: event.currentTarget.matches(':dir(rtl)'),
+      captured,
       hitWall: null,
+      multiplier: event.shiftKey ? 10 : event.altKey ? 0.1 : 1,
+      rafId: 0,
+      releaseSelection,
     }
     escapeRef.current?.abort()
     const controller = new AbortController()
     escapeRef.current = controller
     const labelEl = event.currentTarget
+    window.addEventListener('blur', endDrag, { signal: controller.signal })
     window.addEventListener(
       'keydown',
       (keyEvent) => {
@@ -504,7 +610,7 @@ export function UnitField({
         keyEvent.preventDefault()
         const { pointerId, startValue } = dragRef.current
         emitRef.current(startValue)
-        clearLimit()
+        clearLimitRef.current()
         endDrag()
         if (labelEl.hasPointerCapture(pointerId)) labelEl.releasePointerCapture(pointerId)
       },
@@ -515,7 +621,7 @@ export function UnitField({
   function handleLabelPointerMove(event: PointerEvent<HTMLLabelElement>) {
     const drag = dragRef.current
     if (!drag || !event.isPrimary || event.pointerId !== drag.pointerId) return
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+    if (drag.captured && !event.currentTarget.hasPointerCapture(event.pointerId)) return
     const dx = (event.clientX - drag.lastX) * (drag.rtl ? -1 : 1)
     drag.lastX = event.clientX
     if (!drag.moved) {
@@ -523,35 +629,25 @@ export function UnitField({
       drag.moved = true
       setScrubbing(true)
     }
-    drag.accum += dx / 2
-    const steps = Math.trunc(drag.accum)
-    if (!steps) return
-    drag.accum -= steps
-    const multiplier = event.shiftKey ? 10 : event.altKey ? 0.1 : 1
-    const places = Math.max(decimalPlaces(drag.amount), decimalPlaces(activeUnit.step) + (multiplier < 1 ? 1 : 0))
-    const rawNext = drag.amount + steps * activeUnit.step * multiplier
-    const nextAmount = cleanNumber(rawNext, activeUnit.min, activeUnit.max, places)
-    const hit: 'min' | 'max' | null =
-      steps < 0 && Number.isFinite(activeUnit.min) && (rawNext < activeUnit.min || (drag.amount <= activeUnit.min && nextAmount === activeUnit.min))
-        ? 'min'
-        : steps > 0 && Number.isFinite(activeUnit.max) && (rawNext > activeUnit.max || (drag.amount >= activeUnit.max && nextAmount === activeUnit.max))
-          ? 'max'
-          : null
-    if (nextAmount !== drag.amount || isAuto) {
-      drag.amount = nextAmount
-      emit({ amount: nextAmount, unit: activeUnit.value })
-    } else {
-      drag.accum = 0
-    }
-    if (hit) {
-      if (drag.hitWall !== hit) {
-        drag.hitWall = hit
-        wallRef.current = hit
-        hitLimit(hit)
+    const nextMultiplier = event.shiftKey ? 10 : event.altKey ? 0.1 : 1
+    if (nextMultiplier !== drag.multiplier && Math.trunc(drag.accum) !== 0) {
+      if (drag.rafId) {
+        window.cancelAnimationFrame(drag.rafId)
+        drag.rafId = 0
       }
-    } else if (nextAmount > activeUnit.min && nextAmount < activeUnit.max) {
-      drag.hitWall = null
-      clearLimit()
+      flushDrag()
+    }
+    drag.multiplier = nextMultiplier
+    const target = drag.unit
+    if (drag.amount >= target.max && dx > 0 && drag.accum >= 0) {
+      drag.accum = Math.min(drag.accum + dx / 2, 1)
+    } else if (drag.amount <= target.min && dx < 0 && drag.accum <= 0) {
+      drag.accum = Math.max(drag.accum + dx / 2, -1)
+    } else {
+      drag.accum += dx / 2
+    }
+    if (!drag.rafId && Math.trunc(drag.accum) !== 0) {
+      drag.rafId = window.requestAnimationFrame(() => flushDragRef.current())
     }
   }
 
@@ -559,6 +655,11 @@ export function UnitField({
     const drag = dragRef.current
     if (!drag || event.pointerId !== drag.pointerId) return
     const moved = drag.moved
+    if (drag.rafId) {
+      window.cancelAnimationFrame(drag.rafId)
+      drag.rafId = 0
+    }
+    if (moved) flushDrag()
     endDrag()
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
@@ -572,6 +673,9 @@ export function UnitField({
   function handleLabelPointerCancel(event: PointerEvent<HTMLLabelElement>) {
     const drag = dragRef.current
     if (!drag || event.pointerId !== drag.pointerId) return
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
     emit(drag.startValue)
     clearLimit()
     endDrag()
@@ -598,6 +702,10 @@ export function UnitField({
   const showMenu = options.length > 1 || allowAuto
   const selectValue = isAuto ? AUTO_TOKEN : activeUnit.value
   const triggerLabel = isAuto ? 'auto' : activeUnit.label
+  const [unitChangeState, setUnitChangeState] = useState({ label: triggerLabel, changed: false })
+  if (unitChangeState.label !== triggerLabel) {
+    setUnitChangeState({ label: triggerLabel, changed: true })
+  }
   const displayValue = draft ?? (isAuto ? 'auto' : String(currentAmount))
   const hiddenValue = isAuto ? 'auto' : `${currentAmount}${activeUnit.value}`
 
@@ -657,7 +765,10 @@ export function UnitField({
           autoComplete="off"
           spellCheck={false}
           value={displayValue}
-          onChange={(event) => setDraft(event.currentTarget.value)}
+          onChange={(event) => {
+            if (disabled || readOnly) return
+            setDraft(event.currentTarget.value)
+          }}
           onFocus={handleFocus}
           onMouseDown={handleMouseDown}
           onMouseUp={handleMouseUp}
@@ -685,7 +796,14 @@ export function UnitField({
               data-auto={isAuto || undefined}
             >
               <span className="ir-contact">
-                <span key={triggerLabel} className="ir-change">
+                <span
+                  key={triggerLabel}
+                  className={
+                    unitChangeState.changed
+                      ? 'ir-unit-field-unit-text ir-change'
+                      : 'ir-unit-field-unit-text'
+                  }
+                >
                   {triggerLabel}
                 </span>
                 <ChevronDown size={size === 'small' ? 12 : 13} aria-hidden />

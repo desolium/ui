@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -84,16 +85,16 @@ function defaultTransform(stageW: number, stageH: number, minSize: number): Tran
 }
 
 function sanitizeTransform(
-  raw: TransformValue,
+  raw: TransformValue | undefined,
   stageW: number,
   stageH: number,
   minSize: number
 ): TransformValue {
-  const width = Math.round(clamp(Number.isFinite(raw.width) ? raw.width : minSize, minSize, stageW))
-  const height = Math.round(clamp(Number.isFinite(raw.height) ? raw.height : minSize, minSize, stageH))
-  const x = Math.round(clamp(Number.isFinite(raw.x) ? raw.x : 0, 0, Math.max(0, stageW - width)))
-  const y = Math.round(clamp(Number.isFinite(raw.y) ? raw.y : 0, 0, Math.max(0, stageH - height)))
-  const rotation = normalizeAngle(raw.rotation)
+  const width = Math.round(clamp(Number.isFinite(raw?.width) ? raw!.width : minSize, minSize, stageW))
+  const height = Math.round(clamp(Number.isFinite(raw?.height) ? raw!.height : minSize, minSize, stageH))
+  const x = Math.round(clamp(Number.isFinite(raw?.x) ? raw!.x : 0, 0, Math.max(0, stageW - width)))
+  const y = Math.round(clamp(Number.isFinite(raw?.y) ? raw!.y : 0, 0, Math.max(0, stageH - height)))
+  const rotation = normalizeAngle(raw?.rotation ?? 0)
   return { x, y, width, height, rotation }
 }
 
@@ -105,6 +106,175 @@ function sameTransform(a: TransformValue, b: TransformValue) {
     a.height === b.height &&
     a.rotation === b.rotation
   )
+}
+
+/** Clip segment (w0, h0) -> (w1, h1) so the opposite-corner-anchored box stays inside stage bounds. */
+function clipResizeSegment(
+  anchorX: number,
+  anchorY: number,
+  sx: -1 | 1,
+  sy: -1 | 1,
+  cos: number,
+  sin: number,
+  w0: number,
+  h0: number,
+  w1: number,
+  h1: number,
+  safeMin: number,
+  safeW: number,
+  safeH: number
+) {
+  const dw = w1 - w0
+  const dh = h1 - h0
+  let tMax = 1
+
+  const constrain = (val0: number, dVal: number, minBound: number, maxBound: number) => {
+    if (dVal < -1e-9) {
+      const limit = (minBound - val0) / dVal
+      if (limit < tMax) tMax = limit
+    } else if (dVal > 1e-9) {
+      const limit = (maxBound - val0) / dVal
+      if (limit < tMax) tMax = limit
+    }
+  }
+
+  constrain(w0, dw, safeMin, safeW)
+  constrain(h0, dh, safeMin, safeH)
+
+  const axMin = (sx * cos - 1) / 2
+  const axMax = (sx * cos + 1) / 2
+  const bx = -(sy * sin) / 2
+  const ay = (sx * sin) / 2
+  const byMin = (sy * cos - 1) / 2
+  const byMax = (sy * cos + 1) / 2
+
+  constrain(anchorX + w0 * axMin + h0 * bx, dw * axMin + dh * bx, 0, Infinity)
+  constrain(anchorX + w0 * axMax + h0 * bx, dw * axMax + dh * bx, -Infinity, safeW)
+  constrain(anchorY + w0 * ay + h0 * byMin, dw * ay + dh * byMin, 0, Infinity)
+  constrain(anchorY + w0 * ay + h0 * byMax, dw * ay + dh * byMax, -Infinity, safeH)
+
+  const t = clamp(tMax, 0, 1)
+  return { width: w0 + dw * t, height: h0 + dh * t }
+}
+
+function fitAnchoredResize(
+  anchorX: number,
+  anchorY: number,
+  sx: -1 | 1,
+  sy: -1 | 1,
+  cos: number,
+  sin: number,
+  origW: number,
+  origH: number,
+  targetW: number,
+  targetH: number,
+  lockRatio: boolean,
+  safeMin: number,
+  safeW: number,
+  safeH: number
+) {
+  if (lockRatio) {
+    const ratio = origW / Math.max(1, origH)
+    let w = clamp(targetW, safeMin, safeW)
+    let h = clamp(targetH, safeMin, safeH)
+    if (w / origW >= h / origH) {
+      h = w / ratio
+    } else {
+      w = h * ratio
+    }
+    if (w < safeMin) {
+      w = safeMin
+      h = w / ratio
+    }
+    if (h < safeMin) {
+      h = safeMin
+      w = h * ratio
+    }
+    return clipResizeSegment(anchorX, anchorY, sx, sy, cos, sin, origW, origH, w, h, safeMin, safeW, safeH)
+  }
+
+  // First try moving both axes freely; if one hits a stage wall, let the other axis continue tracking.
+  const direct = clipResizeSegment(
+    anchorX,
+    anchorY,
+    sx,
+    sy,
+    cos,
+    sin,
+    origW,
+    origH,
+    targetW,
+    targetH,
+    safeMin,
+    safeW,
+    safeH
+  )
+  if (Math.abs(direct.width - targetW) < 1e-4 && Math.abs(direct.height - targetH) < 1e-4) {
+    return direct
+  }
+  const wFirst = clipResizeSegment(
+    anchorX,
+    anchorY,
+    sx,
+    sy,
+    cos,
+    sin,
+    origW,
+    origH,
+    targetW,
+    origH,
+    safeMin,
+    safeW,
+    safeH
+  )
+  const wThenH = clipResizeSegment(
+    anchorX,
+    anchorY,
+    sx,
+    sy,
+    cos,
+    sin,
+    wFirst.width,
+    wFirst.height,
+    wFirst.width,
+    targetH,
+    safeMin,
+    safeW,
+    safeH
+  )
+  const hFirst = clipResizeSegment(
+    anchorX,
+    anchorY,
+    sx,
+    sy,
+    cos,
+    sin,
+    origW,
+    origH,
+    origW,
+    targetH,
+    safeMin,
+    safeW,
+    safeH
+  )
+  const hThenW = clipResizeSegment(
+    anchorX,
+    anchorY,
+    sx,
+    sy,
+    cos,
+    sin,
+    hFirst.width,
+    hFirst.height,
+    targetW,
+    hFirst.height,
+    safeMin,
+    safeW,
+    safeH
+  )
+  const errA = Math.hypot(wThenH.width - targetW, wThenH.height - targetH)
+  const errB = Math.hypot(hThenW.width - targetW, hThenW.height - targetH)
+  return errA <= errB ? wThenH : hThenW
 }
 
 export function TransformBox({
@@ -121,11 +291,10 @@ export function TransformBox({
   const safeH = Number.isFinite(stageHeight) && stageHeight > 40 ? Math.round(stageHeight) : 200
   const safeMin = Math.round(clamp(Number.isFinite(minSize) ? minSize : 24, 12, Math.min(safeW, safeH) / 2))
 
-  const initialRef = useRef<TransformValue | null>(null)
-  if (initialRef.current === null) {
-    initialRef.current = props.defaultValue ?? props.value ?? defaultTransform(safeW, safeH, safeMin)
-  }
-  const baseline = sanitizeTransform(initialRef.current, safeW, safeH, safeMin)
+  const [initial] = useState<TransformValue>(
+    () => props.defaultValue ?? props.value ?? defaultTransform(safeW, safeH, safeMin)
+  )
+  const baseline = sanitizeTransform(initial, safeW, safeH, safeMin)
   const [raw, setTransform] = useValue<TransformValue>(props, baseline)
   const current = sanitizeTransform(raw, safeW, safeH, safeMin)
 
@@ -137,20 +306,65 @@ export function TransformBox({
 
   const stageRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragMode | null>(null)
+  const dragPointerIdRef = useRef<number | null>(null)
+  const stageBoxRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null)
+  const pendingMoveRef = useRef<{ clientX: number; clientY: number; shiftKey: boolean } | null>(null)
+  const rafRef = useRef(0)
+  const releaseSelectionRef = useRef<(() => void) | null>(null)
   const latestRef = useRef(current)
   latestRef.current = current
   const lockedRef = useRef(locked)
   lockedRef.current = locked
   const hintId = useId()
 
+  function cancelPendingMove() {
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+    pendingMoveRef.current = null
+  }
+
+  function clearDrag() {
+    cancelPendingMove()
+    dragRef.current = null
+    dragPointerIdRef.current = null
+    stageBoxRef.current = null
+    releaseSelectionRef.current?.()
+    releaseSelectionRef.current = null
+    setDragKind(null)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current)
+      releaseSelectionRef.current?.()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (disabled && dragRef.current) clearDrag()
+  }, [disabled])
+
   function emit(nextRaw: TransformValue) {
     const next = sanitizeTransform(nextRaw, safeW, safeH, safeMin)
-    latestRef.current = next
+    if (sameTransform(latestRef.current, next)) return
+    if (props.value === undefined) latestRef.current = next
     setTransform(next)
   }
 
-  function pointerToStage(clientX: number, clientY: number) {
+  function measureStage() {
     const rect = stageRef.current?.getBoundingClientRect()
+    if (rect && rect.width > 0 && rect.height > 0) {
+      const box = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      stageBoxRef.current = box
+      return box
+    }
+    return null
+  }
+
+  function pointerToStage(clientX: number, clientY: number, useCached: boolean) {
+    const rect = (useCached ? stageBoxRef.current : null) ?? measureStage()
     if (!rect || rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 }
     return {
       x: ((clientX - rect.left) / rect.width) * safeW,
@@ -158,22 +372,34 @@ export function TransformBox({
     }
   }
 
+  function captureDrag(target: HTMLButtonElement, pointerId: number) {
+    dragPointerIdRef.current = pointerId
+    try {
+      target.setPointerCapture(pointerId)
+    } catch {
+      // Synthetic pointer events may not carry an active pointer id.
+    }
+    releaseSelectionRef.current?.()
+    releaseSelectionRef.current = holdSelection(target)
+  }
+
   function startMove(e: ReactPointerEvent<HTMLButtonElement>) {
     if (disabled || e.button !== 0 || !e.isPrimary) return
     e.stopPropagation()
+    measureStage()
     fromPointer(e.currentTarget)
     e.currentTarget.focus({ preventScroll: true })
     setSelected(true)
-    const pt = pointerToStage(e.clientX, e.clientY)
+    const pt = pointerToStage(e.clientX, e.clientY, true)
     dragRef.current = { kind: 'move', startX: pt.x, startY: pt.y, orig: latestRef.current }
     setDragKind('move')
-    e.currentTarget.setPointerCapture(e.pointerId)
-    holdSelection(e.currentTarget)
+    captureDrag(e.currentTarget, e.pointerId)
   }
 
   function startResize(corner: Corner, sx: -1 | 1, sy: -1 | 1, e: ReactPointerEvent<HTMLButtonElement>) {
     if (disabled || e.button !== 0 || !e.isPrimary) return
     e.stopPropagation()
+    measureStage()
     fromPointer(e.currentTarget)
     e.currentTarget.focus({ preventScroll: true })
     setSelected(true)
@@ -204,13 +430,13 @@ export function TransformBox({
       rotation: cur.rotation,
     }
     setDragKind('resize')
-    e.currentTarget.setPointerCapture(e.pointerId)
-    holdSelection(e.currentTarget)
+    captureDrag(e.currentTarget, e.pointerId)
   }
 
   function startRotate(e: ReactPointerEvent<HTMLButtonElement>) {
     if (disabled || e.button !== 0 || !e.isPrimary) return
     e.stopPropagation()
+    measureStage()
     fromPointer(e.currentTarget)
     e.currentTarget.focus({ preventScroll: true })
     setSelected(true)
@@ -221,14 +447,13 @@ export function TransformBox({
       centerY: cur.y + cur.height / 2,
     }
     setDragKind('rotate')
-    e.currentTarget.setPointerCapture(e.pointerId)
-    holdSelection(e.currentTarget)
+    captureDrag(e.currentTarget, e.pointerId)
   }
 
-  function handleDragMove(e: ReactPointerEvent<HTMLButtonElement>) {
+  function applyDragMove(clientX: number, clientY: number, shiftKey: boolean) {
     const mode = dragRef.current
-    if (disabled || !mode || !e.isPrimary || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-    const pt = pointerToStage(e.clientX, e.clientY)
+    if (disabled || !mode) return
+    const pt = pointerToStage(clientX, clientY, true)
 
     if (mode.kind === 'move') {
       const dx = pt.x - mode.startX
@@ -243,12 +468,12 @@ export function TransformBox({
 
     if (mode.kind === 'rotate') {
       const rawDeg = (Math.atan2(pt.y - mode.centerY, pt.x - mode.centerX) * 180) / Math.PI + 90
-      const snapped = e.shiftKey ? Math.round(rawDeg / 15) * 15 : rawDeg
+      const snapped = shiftKey ? Math.round(rawDeg / 15) * 15 : rawDeg
       emit({ ...latestRef.current, rotation: normalizeAngle(snapped) })
       return
     }
 
-    // Rotated corner resize in local box coordinates.
+    // Rotated corner resize in local box coordinates, keeping opposite corner pinned inside stage.
     const cos = Math.cos(mode.rad)
     const sin = Math.sin(mode.rad)
     const vx = pt.x - mode.anchorX
@@ -256,33 +481,24 @@ export function TransformBox({
     const localX = vx * cos + vy * sin
     const localY = -vx * sin + vy * cos
 
-    let nextW = clamp(mode.sx * localX, safeMin, safeW)
-    let nextH = clamp(mode.sy * localY, safeMin, safeH)
-
-    if (lockedRef.current || e.shiftKey) {
-      const ratio = mode.origW / Math.max(1, mode.origH)
-      if (nextW / mode.origW >= nextH / mode.origH) {
-        nextH = nextW / ratio
-      } else {
-        nextW = nextH * ratio
-      }
-      if (nextW < safeMin) {
-        nextW = safeMin
-        nextH = nextW / ratio
-      }
-      if (nextH < safeMin) {
-        nextH = safeMin
-        nextW = nextH * ratio
-      }
-      if (nextW > safeW) {
-        nextW = safeW
-        nextH = nextW / ratio
-      }
-      if (nextH > safeH) {
-        nextH = safeH
-        nextW = nextH * ratio
-      }
-    }
+    const rawW = clamp(mode.sx * localX, safeMin, safeW)
+    const rawH = clamp(mode.sy * localY, safeMin, safeH)
+    const { width: nextW, height: nextH } = fitAnchoredResize(
+      mode.anchorX,
+      mode.anchorY,
+      mode.sx,
+      mode.sy,
+      cos,
+      sin,
+      mode.origW,
+      mode.origH,
+      rawW,
+      rawH,
+      lockedRef.current || shiftKey,
+      safeMin,
+      safeW,
+      safeH
+    )
 
     const halfX = mode.sx * (nextW / 2)
     const halfY = mode.sy * (nextH / 2)
@@ -298,12 +514,40 @@ export function TransformBox({
     })
   }
 
-  function finishDrag(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId)
+  const applyDragMoveRef = useRef(applyDragMove)
+  applyDragMoveRef.current = applyDragMove
+
+  function flushPendingMove() {
+    rafRef.current = 0
+    const pending = pendingMoveRef.current
+    pendingMoveRef.current = null
+    if (!pending || !dragRef.current) return
+    applyDragMoveRef.current(pending.clientX, pending.clientY, pending.shiftKey)
+  }
+
+  function handleDragMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (disabled || !dragRef.current || !e.isPrimary || dragPointerIdRef.current !== e.pointerId) return
+    pendingMoveRef.current = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey }
+    if (!rafRef.current) {
+      rafRef.current = window.requestAnimationFrame(flushPendingMove)
     }
-    dragRef.current = null
-    setDragKind(null)
+  }
+
+  function finishDrag(e: ReactPointerEvent<HTMLButtonElement>, commitPending: boolean) {
+    if (dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) return
+    if (commitPending && dragRef.current && pendingMoveRef.current) {
+      const pending = pendingMoveRef.current
+      cancelPendingMove()
+      applyDragMove(pending.clientX, pending.clientY, pending.shiftKey)
+    }
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    } catch {
+      // Ignore if capture was already released.
+    }
+    clearDrag()
   }
 
   function scaleCentered(delta: number) {
@@ -375,16 +619,44 @@ export function TransformBox({
     else return
 
     e.preventDefault()
+    const rad = (cur.rotation * Math.PI) / 180
+    const cos = Math.cos(rad)
+    const sin = Math.sin(rad)
+    const cx0 = cur.x + cur.width / 2
+    const cy0 = cur.y + cur.height / 2
+    const axLocal = -sx * (cur.width / 2)
+    const ayLocal = -sy * (cur.height / 2)
+    const anchorX = cx0 + axLocal * cos - ayLocal * sin
+    const anchorY = cy0 + axLocal * sin + ayLocal * cos
+
     const ratio = cur.width / Math.max(1, cur.height)
-    let nextW = clamp(cur.width + dw, safeMin, safeW)
-    let nextH = clamp(cur.height + dh, safeMin, safeH)
+    let rawW = clamp(cur.width + dw, safeMin, safeW)
+    let rawH = clamp(cur.height + dh, safeMin, safeH)
     if (lockedRef.current) {
-      if (dw !== 0) nextH = clamp(Math.round(nextW / ratio), safeMin, safeH)
-      else nextW = clamp(Math.round(nextH * ratio), safeMin, safeW)
+      if (dw !== 0) rawH = rawW / ratio
+      else rawW = rawH * ratio
     }
-    const dx = sx < 0 ? cur.width - nextW : 0
-    const dy = sy < 0 ? cur.height - nextH : 0
-    emit({ ...cur, x: cur.x + dx, y: cur.y + dy, width: nextW, height: nextH })
+    const { width: nextW, height: nextH } = fitAnchoredResize(
+      anchorX,
+      anchorY,
+      sx,
+      sy,
+      cos,
+      sin,
+      cur.width,
+      cur.height,
+      rawW,
+      rawH,
+      lockedRef.current,
+      safeMin,
+      safeW,
+      safeH
+    )
+    const halfX = sx * (nextW / 2)
+    const halfY = sy * (nextH / 2)
+    const cx = anchorX + halfX * cos - halfY * sin
+    const cy = anchorY + halfX * sin + halfY * cos
+    emit({ ...cur, x: cx - nextW / 2, y: cy - nextH / 2, width: nextW, height: nextH })
   }
 
   function handleRotateKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>) {
@@ -412,10 +684,11 @@ export function TransformBox({
   function applyField(field: FieldKey, value: number) {
     const cur = latestRef.current
     if (field === 'width') {
-      const nextW = clamp(Math.round(value), safeMin, safeW)
+      let nextW = clamp(Math.round(value), safeMin, safeW)
       if (lockedRef.current) {
         const ratio = cur.width / Math.max(1, cur.height)
         const nextH = clamp(Math.round(nextW / ratio), safeMin, safeH)
+        nextW = clamp(Math.round(nextH * ratio), safeMin, safeW)
         emit({ ...cur, width: nextW, height: nextH })
       } else {
         emit({ ...cur, width: nextW })
@@ -423,10 +696,11 @@ export function TransformBox({
       return
     }
     if (field === 'height') {
-      const nextH = clamp(Math.round(value), safeMin, safeH)
+      let nextH = clamp(Math.round(value), safeMin, safeH)
       if (lockedRef.current) {
         const ratio = cur.width / Math.max(1, cur.height)
         const nextW = clamp(Math.round(nextH * ratio), safeMin, safeW)
+        nextH = clamp(Math.round(nextW / ratio), safeMin, safeH)
         emit({ ...cur, width: nextW, height: nextH })
       } else {
         emit({ ...cur, height: nextH })
@@ -535,16 +809,15 @@ export function TransformBox({
             onFocus={() => setSelected(true)}
             onPointerDown={startMove}
             onPointerMove={handleDragMove}
-            onPointerUp={finishDrag}
-            onPointerCancel={finishDrag}
+            onPointerUp={(e) => finishDrag(e, true)}
+            onPointerCancel={(e) => finishDrag(e, false)}
             onLostPointerCapture={() => {
-              dragRef.current = null
-              setDragKind(null)
+              if (dragRef.current) clearDrag()
             }}
             onKeyDown={handleBodyKeyDown}
           >
             {children ? (
-              <span className="ir-transform-box-content" aria-hidden={typeof children === 'string' ? undefined : true}>{children}</span>
+              <span className="ir-transform-box-content" aria-hidden="true">{children}</span>
             ) : (
               <span className="ir-transform-box-pivot" aria-hidden />
             )}
@@ -561,11 +834,10 @@ export function TransformBox({
                 onFocus={() => setSelected(true)}
                 onPointerDown={startRotate}
                 onPointerMove={handleDragMove}
-                onPointerUp={finishDrag}
-                onPointerCancel={finishDrag}
+                onPointerUp={(e) => finishDrag(e, true)}
+                onPointerCancel={(e) => finishDrag(e, false)}
                 onLostPointerCapture={() => {
-                  dragRef.current = null
-                  setDragKind(null)
+                  if (dragRef.current) clearDrag()
                 }}
                 onKeyDown={handleRotateKeyDown}
               />
@@ -577,15 +849,14 @@ export function TransformBox({
                   disabled={disabled}
                   className="ir-transform-box-handle"
                   data-corner={id}
-                  aria-label={cornerLabel}
+                  aria-label={`${cornerLabel}, ${current.width} by ${current.height}`}
                   onFocus={() => setSelected(true)}
                   onPointerDown={(e) => startResize(id, sx, sy, e)}
                   onPointerMove={handleDragMove}
-                  onPointerUp={finishDrag}
-                  onPointerCancel={finishDrag}
+                  onPointerUp={(e) => finishDrag(e, true)}
+                  onPointerCancel={(e) => finishDrag(e, false)}
                   onLostPointerCapture={() => {
-                    dragRef.current = null
-                    setDragKind(null)
+                    if (dragRef.current) clearDrag()
                   }}
                   onKeyDown={(e) => handleCornerKeyDown(sx, sy, e)}
                 />
@@ -676,7 +947,7 @@ export function TransformBox({
         </div>
       </div>
 
-      <span className="ir-sr" role="status" aria-live="polite">
+      <span className="ir-sr" role="status" aria-live="polite" aria-atomic="true">
         {notice}
       </span>
     </div>

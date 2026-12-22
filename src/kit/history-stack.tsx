@@ -1,9 +1,17 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { flushSync } from 'react-dom'
 import Redo2 from 'lucide-react/icons/redo-2'
 import Undo2 from 'lucide-react/icons/undo-2'
 import { ActionKey, clamp, useValue, type ValueProps } from './shared'
-import { fromPointer, pressFeedback, pulse } from './press'
+import { fromPointer, pressFeedback } from './press'
 import { respond } from './respond'
 
 export interface HistoryEntry {
@@ -35,6 +43,80 @@ function scrollRowIntoView(container: HTMLElement | null, row: HTMLElement | nul
   }
 }
 
+interface HistoryStackRowProps {
+  entry: HistoryEntry
+  index: number
+  state: 'past' | 'current' | 'undone'
+  isFirst: boolean
+  isLast: boolean
+  isTabTarget: boolean
+  disabled: boolean
+  onRegisterRow: (index: number, el: HTMLDivElement | null) => void
+  onRowFocus: (index: number) => void
+  onRowClick: (index: number) => void
+  onRowKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>, index: number) => void
+}
+
+const HistoryStackRow = memo(function HistoryStackRow({
+  entry,
+  index,
+  state,
+  isFirst,
+  isLast,
+  isTabTarget,
+  disabled,
+  onRegisterRow,
+  onRowFocus,
+  onRowClick,
+  onRowKeyDown,
+}: HistoryStackRowProps) {
+  return (
+    <div
+      ref={(el) => onRegisterRow(index, el)}
+      role="option"
+      tabIndex={isTabTarget ? 0 : -1}
+      aria-selected={state === 'current'}
+      aria-current={state === 'current' ? 'step' : undefined}
+      aria-disabled={disabled || undefined}
+      data-state={state}
+      data-first={isFirst || undefined}
+      data-last={isLast || undefined}
+      className="ir-history-stack-row"
+      {...(disabled ? {} : pressFeedback)}
+      onFocus={() => {
+        if (!disabled) onRowFocus(index)
+      }}
+      onClick={() => {
+        if (!disabled) onRowClick(index)
+      }}
+      onKeyDown={(e) => onRowKeyDown(e, index)}
+    >
+      <span className="ir-history-stack-rail" aria-hidden>
+        <i className="ir-history-stack-line-top" />
+        <b className="ir-history-stack-node" />
+        <i className="ir-history-stack-line-bottom" />
+      </span>
+
+      <span className="ir-history-stack-body">
+        {entry.icon && (
+          <span className="ir-history-stack-icon" aria-hidden>
+            {entry.icon}
+          </span>
+        )}
+        <span className="ir-history-stack-copy">
+          <span className="ir-history-stack-label ir-cut">
+            {entry.label}
+            {state === 'undone' && <span className="ir-sr">, undone</span>}
+            {state === 'current' && <span className="ir-sr">, current state</span>}
+          </span>
+          {entry.detail && <span className="ir-history-stack-detail ir-cut">{entry.detail}</span>}
+        </span>
+        {entry.timestamp && <span className="ir-value ir-history-stack-time">{entry.timestamp}</span>}
+      </span>
+    </div>
+  )
+})
+
 export function HistoryStack({
   label,
   entries,
@@ -55,6 +137,7 @@ export function HistoryStack({
   const undoRef = useRef<HTMLButtonElement>(null)
   const redoRef = useRef<HTMLButtonElement>(null)
   const readoutRef = useRef<HTMLSpanElement>(null)
+  const lastNoticeRef = useRef('')
 
   const safeFocused = count > 0 ? clamp(focusedIndex, 0, count - 1) : -1
   const canUndo = !disabled && count > 1 && current > 0
@@ -63,82 +146,142 @@ export function HistoryStack({
   useEffect(() => {
     if (current < 0) return
     scrollRowIntoView(scrollRef.current, rowRefs.current.get(current) ?? null)
+    const list = scrollRef.current
+    if (!list || !list.contains(list.ownerDocument.activeElement)) {
+      setFocusedIndex(current)
+    }
   }, [current])
 
-  function jumpTo(nextIndex: number, source?: 'undo' | 'redo' | 'row') {
-    if (disabled || count === 0) return
-    const target = clamp(nextIndex, 0, count - 1)
-    if (target === current) return
-
-    const hitsStart = source === 'undo' && target === 0
-    const hitsEnd = source === 'redo' && target === count - 1
-
-    if (hitsStart || hitsEnd) {
-      const origin = hitsStart ? undoRef.current : redoRef.current
-      const wasPointer = Boolean(origin?.hasAttribute('data-ir-pointer'))
-      flushSync(() => {
-        setIndex(target)
-        setFocusedIndex(target)
-      })
-      // Keep keyboard focus inside the header when the clicked Undo/Redo button becomes disabled.
-      const fallbackBtn = hitsStart ? redoRef.current : undoRef.current
-      if (fallbackBtn) {
-        if (wasPointer) fromPointer(fallbackBtn)
-        fallbackBtn.focus({ preventScroll: true })
-      }
-      respond(readoutRef.current, 'pop')
-      setNotice(
-        hitsStart
-          ? `Reached initial state: ${entries[target].label} (1 of ${count})`
-          : `Reached latest state: ${entries[target].label} (${count} of ${count})`
-      )
-    } else {
-      setIndex(target)
-      setFocusedIndex(target)
+  const announce = useCallback((message: string) => {
+    if (!message) {
+      lastNoticeRef.current = ''
       setNotice('')
+      return
     }
+    const next = message === lastNoticeRef.current ? message + '\u200b' : message
+    lastNoticeRef.current = next
+    setNotice(next)
+  }, [])
+
+  const stateRef = useRef({
+    disabled: Boolean(disabled),
+    count,
+    current,
+    entries,
+    setIndex,
+  })
+  stateRef.current = {
+    disabled: Boolean(disabled),
+    count,
+    current,
+    entries,
+    setIndex,
   }
 
-  function focusEntry(index: number) {
-    if (disabled || count === 0) return
-    const target = clamp(index, 0, count - 1)
+  const jumpTo = useCallback(
+    (nextIndex: number, source?: 'undo' | 'redo' | 'row') => {
+      const s = stateRef.current
+      if (s.disabled || s.count === 0) return
+      const target = clamp(nextIndex, 0, s.count - 1)
+      if (target === s.current) return
+
+      const hitsStart = source === 'undo' && target === 0
+      const hitsEnd = source === 'redo' && target === s.count - 1
+
+      if (hitsStart || hitsEnd) {
+        const origin = hitsStart ? undoRef.current : redoRef.current
+        const doc = origin?.ownerDocument
+        const wasFocused = Boolean(origin && doc?.activeElement === origin)
+        const wasPointer = Boolean(origin?.hasAttribute('data-ir-pointer'))
+        flushSync(() => {
+          s.setIndex(target)
+          setFocusedIndex(target)
+        })
+        // Keep keyboard focus inside the header when the clicked Undo/Redo button becomes disabled.
+        const fallbackBtn = hitsStart ? redoRef.current : undoRef.current
+        if (origin?.disabled && fallbackBtn && !fallbackBtn.disabled && wasFocused) {
+          if (wasPointer) fromPointer(fallbackBtn)
+          fallbackBtn.focus({ preventScroll: true })
+        }
+        respond(readoutRef.current, 'pop')
+        announce(
+          hitsStart
+            ? `Reached initial state: ${s.entries[target].label} (1 of ${s.count})`
+            : `Reached latest state: ${s.entries[target].label} (${s.count} of ${s.count})`
+        )
+      } else {
+        s.setIndex(target)
+        setFocusedIndex(target)
+        if (s.count > 1 && (target === 0 || target === s.count - 1)) {
+          respond(readoutRef.current, 'pop')
+        }
+        announce('')
+      }
+    },
+    [announce]
+  )
+
+  const focusEntry = useCallback((index: number) => {
+    const s = stateRef.current
+    if (s.disabled || s.count === 0) return
+    const target = clamp(index, 0, s.count - 1)
     setFocusedIndex(target)
     const node = rowRefs.current.get(target)
     node?.focus({ preventScroll: true })
     scrollRowIntoView(scrollRef.current, node ?? null)
-  }
+  }, [])
 
-  function handleRowKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, index: number) {
-    if (disabled || count === 0 || event.defaultPrevented || event.nativeEvent.isComposing) return
-    if (event.metaKey || event.ctrlKey || event.altKey) return
+  const handleRegisterRow = useCallback((index: number, el: HTMLDivElement | null) => {
+    if (el) rowRefs.current.set(index, el)
+    else rowRefs.current.delete(index)
+  }, [])
 
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      if (index < count - 1) focusEntry(index + 1)
-      return
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      if (index > 0) focusEntry(index - 1)
-      return
-    }
-    if (event.key === 'Home') {
-      event.preventDefault()
-      focusEntry(0)
-      return
-    }
-    if (event.key === 'End') {
-      event.preventDefault()
-      focusEntry(count - 1)
-      return
-    }
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      const el = rowRefs.current.get(index)
-      if (el) pulse(el)
+  const handleRowFocus = useCallback((index: number) => {
+    setFocusedIndex(index)
+  }, [])
+
+  const handleRowClick = useCallback(
+    (index: number) => {
+      setFocusedIndex(index)
+      rowRefs.current.get(index)?.focus({ preventScroll: true })
       jumpTo(index, 'row')
-    }
-  }
+    },
+    [jumpTo]
+  )
+
+  const handleRowKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>, index: number) => {
+      const s = stateRef.current
+      if (s.disabled || s.count === 0 || event.defaultPrevented || event.nativeEvent.isComposing) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        if (index < s.count - 1) focusEntry(index + 1)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        if (index > 0) focusEntry(index - 1)
+        return
+      }
+      if (event.key === 'Home') {
+        event.preventDefault()
+        focusEntry(0)
+        return
+      }
+      if (event.key === 'End') {
+        event.preventDefault()
+        focusEntry(s.count - 1)
+        return
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        jumpTo(index, 'row')
+      }
+    },
+    [focusEntry, jumpTo]
+  )
 
   return (
     <div
@@ -192,60 +335,20 @@ export function HistoryStack({
             const isTabTarget = !disabled && safeFocused === index
 
             return (
-              <div
+              <HistoryStackRow
                 key={entry.id}
-                ref={(el) => {
-                  if (el) rowRefs.current.set(index, el)
-                  else rowRefs.current.delete(index)
-                }}
-                role="option"
-                tabIndex={isTabTarget ? 0 : -1}
-                aria-selected={state === 'current'}
-                aria-current={state === 'current' ? 'step' : undefined}
-                aria-disabled={disabled || undefined}
-                data-state={state}
-                data-first={index === 0 || undefined}
-                data-last={index === count - 1 || undefined}
-                className="ir-history-stack-row"
-                {...pressFeedback}
-                onFocus={() => {
-                  if (!disabled) setFocusedIndex(index)
-                }}
-                onPointerDown={(e) => {
-                  if (disabled || e.button !== 0 || !e.isPrimary) return
-                  fromPointer(e.currentTarget)
-                }}
-                onClick={() => {
-                  if (disabled) return
-                  setFocusedIndex(index)
-                  rowRefs.current.get(index)?.focus({ preventScroll: true })
-                  jumpTo(index, 'row')
-                }}
-                onKeyDown={(e) => handleRowKeyDown(e, index)}
-              >
-                <span className="ir-history-stack-rail" aria-hidden>
-                  <i className="ir-history-stack-line-top" />
-                  <b className="ir-history-stack-node" />
-                  <i className="ir-history-stack-line-bottom" />
-                </span>
-
-                <span className="ir-contact ir-history-stack-body">
-                  {entry.icon && (
-                    <span className="ir-history-stack-icon" aria-hidden>
-                      {entry.icon}
-                    </span>
-                  )}
-                  <span className="ir-history-stack-copy">
-                    <span className="ir-history-stack-label ir-cut">
-                      {entry.label}
-                      {state === 'undone' && <span className="ir-sr">, undone</span>}
-                      {state === 'current' && <span className="ir-sr">, current state</span>}
-                    </span>
-                    {entry.detail && <span className="ir-history-stack-detail ir-cut">{entry.detail}</span>}
-                  </span>
-                  {entry.timestamp && <span className="ir-value ir-history-stack-time">{entry.timestamp}</span>}
-                </span>
-              </div>
+                entry={entry}
+                index={index}
+                state={state}
+                isFirst={index === 0}
+                isLast={index === count - 1}
+                isTabTarget={isTabTarget}
+                disabled={Boolean(disabled)}
+                onRegisterRow={handleRegisterRow}
+                onRowFocus={handleRowFocus}
+                onRowClick={handleRowClick}
+                onRowKeyDown={handleRowKeyDown}
+              />
             )
           })}
         </div>

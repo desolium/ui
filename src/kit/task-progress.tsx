@@ -1,12 +1,24 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import ChevronDown from 'lucide-react/icons/chevron-down'
 import CircleCheck from 'lucide-react/icons/circle-check'
 import CircleX from 'lucide-react/icons/circle-x'
 import Clock3 from 'lucide-react/icons/clock-3'
 import RotateCcw from 'lucide-react/icons/rotate-ccw'
-import { pressFeedback } from './press'
+import { fromPointer, pressFeedback } from './press'
 import { respond } from './respond'
 import { clamp } from './shared'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export type TaskStepStatus = 'ready' | 'building' | 'failed' | 'queued'
 
@@ -56,6 +68,54 @@ const statusMeta: Record<TaskStepStatus, { label: string; Icon: typeof CircleChe
   queued: { label: 'Queued', Icon: Clock3 },
 }
 
+const TaskStepRow = memo(function TaskStepRow({
+  label,
+  status,
+  detail,
+  duration,
+}: Omit<TaskStep, 'id'>) {
+  const { Icon, label: statusLabel } = statusMeta[status]
+  return (
+    <li className="ir-task-progress-step" data-status={status}>
+      <span className="ir-task-progress-step-icon" data-status={status} aria-hidden="true">
+        <Icon size={15} />
+      </span>
+      <div className="ir-task-progress-step-copy">
+        <span className="ir-task-progress-step-label">{label}</span>
+        {detail && <span className="ir-task-progress-step-detail">{detail}</span>}
+      </div>
+      <div className="ir-task-progress-step-meta">
+        {duration && <span className="ir-value ir-task-progress-duration">{duration}</span>}
+        <span className="ir-task-progress-step-state">{statusLabel}</span>
+      </div>
+    </li>
+  )
+})
+
+const TaskStepList = memo(function TaskStepList({
+  id,
+  title,
+  steps,
+}: {
+  id: string
+  title: string
+  steps: readonly TaskStep[]
+}) {
+  return (
+    <ol id={id} className="ir-task-progress-steps" aria-label={`${title} steps`}>
+      {steps.map((step) => (
+        <TaskStepRow
+          key={step.id}
+          label={step.label}
+          status={step.status}
+          detail={step.detail}
+          duration={step.duration}
+        />
+      ))}
+    </ol>
+  )
+})
+
 export function TaskProgress({
   title,
   steps,
@@ -75,32 +135,54 @@ export function TaskProgress({
   const listId = `${baseId}-steps`
 
   const [localOpen, setLocalOpen] = useState(defaultOpen)
-  const [animated, setAnimated] = useState(false)
   const [announcement, setAnnouncement] = useState('')
+  const [spinPaused, setSpinPaused] = useState(false)
+
+  const rootRef = useRef<HTMLElement>(null)
+  const readoutRef = useRef<HTMLSpanElement>(null)
+  const toggleBtnRef = useRef<HTMLButtonElement>(null)
+  const cancelBtnRef = useRef<HTMLButtonElement>(null)
+  const retryBtnRef = useRef<HTMLButtonElement>(null)
+  const footActivatedRef = useRef<{ kind: 'cancel' | 'retry'; wasPointer: boolean } | null>(null)
 
   const isOpen = collapsible ? (open ?? localOpen) : true
 
-  const readyCount = steps.filter((step) => step.status === 'ready').length
-  const failedStep = steps.find((step) => step.status === 'failed')
-  const buildingStep = steps.find((step) => step.status === 'building')
-  const allReady = steps.length > 0 && readyCount === steps.length
+  const summary = useMemo(() => {
+    let readyCount = 0
+    let failedLabel: string | undefined
+    let hasBuilding = false
+    for (const step of steps) {
+      if (step.status === 'ready') readyCount++
+      else if (step.status === 'failed' && failedLabel === undefined) failedLabel = step.label
+      else if (step.status === 'building') hasBuilding = true
+    }
+    const allReady = steps.length > 0 && readyCount === steps.length
+    return { readyCount, failedLabel, hasBuilding, allReady }
+  }, [steps])
 
-  const overallStatus: TaskStepStatus = failedStep
-    ? 'failed'
-    : allReady
-      ? 'ready'
-      : buildingStep
-        ? 'building'
-        : 'queued'
+  const { readyCount, failedLabel, hasBuilding, allReady } = summary
+  const hasExplicitValue = value !== undefined && Number.isFinite(value)
+  const pct = hasExplicitValue
+    ? Math.round(clamp(value, 0, 100))
+    : steps.length > 0
+      ? Math.round((readyCount / steps.length) * 100)
+      : 0
 
-  const pct =
-    value !== undefined && Number.isFinite(value)
-      ? Math.round(clamp(value, 0, 100))
-      : steps.length > 0
-        ? Math.round((readyCount / steps.length) * 100)
-        : 0
+  const overallStatus: TaskStepStatus =
+    failedLabel !== undefined
+      ? 'failed'
+      : allReady
+        ? 'ready'
+        : hasBuilding
+          ? 'building'
+          : steps.length === 0 && hasExplicitValue
+            ? pct >= 100
+              ? 'ready'
+              : pct > 0
+                ? 'building'
+                : 'queued'
+            : 'queued'
 
-  const readoutRef = useRef<HTMLSpanElement>(null)
   const prevStatusRef = useRef<TaskStepStatus>(overallStatus)
   const [statusChanges, setStatusChanges] = useState({ status: overallStatus, changes: 0 })
 
@@ -108,10 +190,44 @@ export function TaskProgress({
     setStatusChanges({ status: overallStatus, changes: statusChanges.changes + 1 })
   }
 
+  // Pause the active ring spinner whenever the card is offscreen or the tab is hidden.
+  const hasActiveSpinner = overallStatus === 'building' || (isOpen && hasBuilding)
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setAnimated(true))
-    return () => window.cancelAnimationFrame(frame)
-  }, [])
+    if (!hasActiveSpinner) {
+      setSpinPaused(false)
+      return
+    }
+    const node = rootRef.current
+    let onscreen = true
+    let hidden = typeof document !== 'undefined' ? document.hidden : false
+    const sync = () => setSpinPaused(!onscreen || hidden)
+    sync()
+
+    const onVisibility = () => {
+      hidden = document.hidden
+      sync()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    let observer: IntersectionObserver | null = null
+    if (node && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1]
+          if (!entry) return
+          onscreen = entry.isIntersecting
+          sync()
+        },
+        { threshold: 0 }
+      )
+      observer.observe(node)
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      observer?.disconnect()
+    }
+  }, [hasActiveSpinner])
 
   // Announce once on transition to completion or failure; stay silent on initial mount and percentage ticks.
   useEffect(() => {
@@ -123,11 +239,36 @@ export function TaskProgress({
       setAnnouncement(`${title} complete.`)
       respond(readoutRef.current, 'pop')
     } else if (overallStatus === 'failed') {
-      setAnnouncement(failedStep ? `${title} failed: ${failedStep.label}.` : `${title} failed.`)
+      setAnnouncement(failedLabel ? `${title} failed: ${failedLabel}.` : `${title} failed.`)
     } else {
       setAnnouncement('')
     }
-  }, [overallStatus, title, failedStep])
+  }, [overallStatus, title, failedLabel])
+
+  const OverallIcon = statusMeta[overallStatus].Icon
+  const hasDetail = detail !== undefined && detail !== null && detail !== false && detail !== ''
+  const showCancel = Boolean(onCancel) && (overallStatus === 'building' || overallStatus === 'queued')
+  const showRetry = Boolean(onRetry) && overallStatus === 'failed'
+  const showFoot = showCancel || showRetry
+  const headOnly = !showFoot && (steps.length === 0 || !isOpen)
+
+  // Preserve keyboard focus when Cancel swaps to Retry (or vice versa) or the footer closes.
+  useBeforePaint(() => {
+    const activated = footActivatedRef.current
+    if (!activated) return
+    footActivatedRef.current = null
+    const stillPresent = activated.kind === 'cancel' ? showCancel : showRetry
+    if (stillPresent) return
+    const doc = rootRef.current?.ownerDocument
+    if (doc && doc.activeElement !== doc.body) return
+    const nextTarget =
+      activated.kind === 'cancel'
+        ? retryBtnRef.current ?? toggleBtnRef.current
+        : cancelBtnRef.current ?? toggleBtnRef.current
+    if (!nextTarget) return
+    if (activated.wasPointer) fromPointer(nextTarget)
+    nextTarget.focus({ preventScroll: true })
+  }, [showCancel, showRetry])
 
   function toggleOpen() {
     if (!collapsible) return
@@ -136,11 +277,16 @@ export function TaskProgress({
     onOpenChange?.(next)
   }
 
-  const OverallIcon = statusMeta[overallStatus].Icon
-  const hasDetail = detail !== undefined && detail !== null && detail !== false
-  const showCancel = Boolean(onCancel) && (overallStatus === 'building' || overallStatus === 'queued')
-  const showRetry = Boolean(onRetry) && overallStatus === 'failed'
-  const showFoot = showCancel || showRetry
+  function handleFootClick(kind: 'cancel' | 'retry', handler?: () => void) {
+    const btn = kind === 'cancel' ? cancelBtnRef.current : retryBtnRef.current
+    const doc = btn?.ownerDocument
+    if (btn && doc?.activeElement === btn) {
+      footActivatedRef.current = { kind, wasPointer: btn.hasAttribute('data-ir-pointer') }
+    } else {
+      footActivatedRef.current = null
+    }
+    handler?.()
+  }
 
   const progressText =
     steps.length > 0
@@ -149,10 +295,12 @@ export function TaskProgress({
 
   return (
     <section
+      ref={rootRef}
       className="iris ir-task-progress"
       aria-labelledby={titleId}
       data-status={overallStatus}
-      data-animated={animated || undefined}
+      data-paused={spinPaused || undefined}
+      data-head-only={headOnly || undefined}
     >
       <div className="ir-task-progress-head">
         <div className="ir-task-progress-top">
@@ -185,6 +333,7 @@ export function TaskProgress({
             </span>
             {collapsible && steps.length > 0 && (
               <button
+                ref={toggleBtnRef}
                 type="button"
                 {...pressFeedback}
                 className="ir-task-progress-toggle"
@@ -223,30 +372,7 @@ export function TaskProgress({
           inert={!isOpen || undefined}
         >
           <div className="ir-task-progress-clip">
-            <ol id={listId} className="ir-task-progress-steps" aria-label={`${title} steps`}>
-              {steps.map((step) => {
-                const { Icon, label: statusLabel } = statusMeta[step.status]
-                return (
-                  <li key={step.id} className="ir-task-progress-step" data-status={step.status}>
-                    <span className="ir-task-progress-step-icon" data-status={step.status} aria-hidden="true">
-                      <Icon size={15} />
-                    </span>
-                    <div className="ir-task-progress-step-copy">
-                      <span className="ir-task-progress-step-label">{step.label}</span>
-                      {step.detail && (
-                        <span className="ir-task-progress-step-detail">{step.detail}</span>
-                      )}
-                    </div>
-                    <div className="ir-task-progress-step-meta">
-                      {step.duration && (
-                        <span className="ir-value ir-task-progress-duration">{step.duration}</span>
-                      )}
-                      <span className="ir-task-progress-step-state">{statusLabel}</span>
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
+            <TaskStepList id={listId} title={title} steps={steps} />
           </div>
         </div>
       )}
@@ -255,21 +381,23 @@ export function TaskProgress({
         <div className="ir-task-progress-foot">
           {showCancel && (
             <button
+              ref={cancelBtnRef}
               type="button"
               {...pressFeedback}
               className="ir-task-progress-btn"
-              onClick={onCancel}
+              onClick={() => handleFootClick('cancel', onCancel)}
             >
               <span className="ir-contact">{cancelLabel}</span>
             </button>
           )}
           {showRetry && (
             <button
+              ref={retryBtnRef}
               type="button"
               {...pressFeedback}
               className="ir-task-progress-btn"
               data-variant="primary"
-              onClick={onRetry}
+              onClick={() => handleFootClick('retry', onRetry)}
             >
               <span className="ir-contact">
                 <RotateCcw size={14} aria-hidden="true" />

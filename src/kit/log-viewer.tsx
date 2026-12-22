@@ -1,7 +1,10 @@
 import {
+  memo,
+  useCallback,
   useDeferredValue,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +19,8 @@ import Trash2 from 'lucide-react/icons/trash-2'
 import X from 'lucide-react/icons/x'
 import { pressFeedback } from './press'
 import { ActionKey, useValue } from './shared'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export type LogLevel = 'debug' | 'info' | 'warning' | 'error'
 
@@ -101,6 +106,88 @@ function findOffsetIndex(offsets: readonly number[], target: number) {
   return lo
 }
 
+const LogRow = memo(function LogRow({
+  entry,
+  baseId,
+  isOpen,
+  windowed,
+  needle,
+  onToggle,
+  onMeasure,
+}: {
+  entry: LogEntry
+  baseId: string
+  isOpen: boolean
+  windowed: boolean
+  needle: string
+  onToggle: (id: string) => void
+  onMeasure: (id: string, node: HTMLLIElement) => void
+}) {
+  const rowRef = useRef<HTMLLIElement>(null)
+  const hasDetail = Boolean(entry.detail)
+  const detailId = `${baseId}-detail-${entry.id}`
+  const levelName = LEVEL_NAME[entry.level] ?? String(entry.level)
+  const levelShort = LEVEL_SHORT[entry.level] ?? String(entry.level).slice(0, 3).toUpperCase()
+
+  // Measure only when content or expansion changes in windowed mode, never on unrelated renders.
+  useBeforePaint(() => {
+    if (windowed && rowRef.current) onMeasure(entry.id, rowRef.current)
+  }, [windowed, entry.id, entry.message, entry.source, entry.detail, isOpen, onMeasure])
+
+  function handleLineClick(event: MouseEvent<HTMLDivElement>) {
+    if (!hasDetail) return
+    if (event.target instanceof Element && event.target.closest('button')) return
+    const selection = typeof window !== 'undefined' ? window.getSelection() : null
+    if (selection && !selection.isCollapsed) return
+    onToggle(entry.id)
+  }
+
+  return (
+    <li
+      ref={rowRef}
+      className="ir-log-viewer-row"
+      data-level={entry.level}
+      data-expandable={hasDetail || undefined}
+      data-expanded={isOpen || undefined}
+      data-windowed={windowed ? 'true' : 'false'}
+    >
+      <div className="ir-log-viewer-line" onClick={handleLineClick}>
+        {hasDetail ? (
+          <button
+            type="button"
+            {...pressFeedback}
+            className="ir-log-viewer-toggle"
+            aria-expanded={isOpen}
+            aria-controls={detailId}
+            aria-label={`${isOpen ? 'Collapse' : 'Expand'} details for ${entry.time} ${levelName} entry`}
+            onClick={() => onToggle(entry.id)}
+          >
+            <ChevronRight size={12} aria-hidden />
+          </button>
+        ) : (
+          <span className="ir-log-viewer-spacer" aria-hidden />
+        )}
+        <span className="ir-log-viewer-time">{entry.time}</span>
+        <span className="ir-log-viewer-level" data-level={entry.level}>
+          <span aria-hidden>{levelShort}</span>
+          <span className="ir-sr">{levelName}</span>
+        </span>
+        <span className="ir-log-viewer-text">
+          {entry.source && (
+            <span className="ir-log-viewer-source">{renderMarked(entry.source, needle)}</span>
+          )}
+          {renderMarked(entry.message, needle)}
+        </span>
+      </div>
+      {isOpen && entry.detail && (
+        <pre id={detailId} className="ir-log-viewer-detail">
+          {renderMarked(entry.detail, needle)}
+        </pre>
+      )}
+    </li>
+  )
+})
+
 export function LogViewer({
   label,
   entries,
@@ -118,7 +205,7 @@ export function LogViewer({
   )
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
-  const activeQuery = entries.length > 400 ? deferredQuery : query
+  const activeQuery = entries.length > 80 ? deferredQuery : query
   const trimmedQuery = activeQuery.trim()
   const [levels, setLevels] = useState<ReadonlySet<LogLevel>>(() => new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
@@ -134,9 +221,12 @@ export function LogViewer({
   const programmaticTargetRef = useRef<number | null>(null)
   const lastScrollTopRef = useRef(0)
   const seenIdsRef = useRef<Set<string> | null>(null)
+  const prevEntriesRef = useRef<readonly LogEntry[]>(entries)
+  const wasFollowingRef = useRef(isFollowing)
   const prevEntryCountRef = useRef(entries.length)
   const heightsRef = useRef<Map<string, number>>(new Map())
   const measureFrameRef = useRef<number | null>(null)
+  const scrollFrameRef = useRef<number | null>(null)
   const announceFrameRef = useRef<number | null>(null)
   const programmaticFrameRef = useRef<number | null>(null)
   const announceTimerRef = useRef<number | null>(null)
@@ -195,6 +285,15 @@ export function LogViewer({
   const padTop = windowed && offsets ? offsets[startIndex] : 0
   const padBottom = windowed && offsets ? Math.max(0, totalHeight - offsets[endIndex]) : 0
 
+  const stateRef = useRef({
+    entries,
+    isFollowing,
+    windowed,
+    windowScroll,
+    setFollowing,
+  })
+  stateRef.current = { entries, isFollowing, windowed, windowScroll, setFollowing }
+
   function announce(message: string) {
     setAnnouncement('')
     if (typeof window === 'undefined') return
@@ -221,7 +320,7 @@ export function LogViewer({
     programmaticTargetRef.current = target
     el.scrollTop = target
     lastScrollTopRef.current = el.scrollTop
-    setAtBottom(true)
+    setAtBottom((prev) => (prev ? prev : true))
     if (windowed) setWindowScroll(target)
     clearProgrammaticSoon()
   }
@@ -230,31 +329,42 @@ export function LogViewer({
     mountedRef.current = true
     return () => {
       if (measureFrameRef.current !== null) window.cancelAnimationFrame(measureFrameRef.current)
+      if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current)
       if (announceFrameRef.current !== null) window.cancelAnimationFrame(announceFrameRef.current)
       if (programmaticFrameRef.current !== null) window.cancelAnimationFrame(programmaticFrameRef.current)
       if (announceTimerRef.current !== null) window.clearTimeout(announceTimerRef.current)
     }
   }, [])
 
-  // Keep seen IDs and pending count aligned with following state and incoming entries.
+  // Keep seen IDs and pending count aligned with following state without allocating a Set on every tick while following.
   useEffect(() => {
     if (entries.length === 0) {
       seenIdsRef.current = new Set()
       heightsRef.current.clear()
       setExpanded((prev) => (prev.size ? new Set() : prev))
       setPendingCount(0)
+      prevEntriesRef.current = entries
+      wasFollowingRef.current = isFollowing
       return
     }
-    if (isFollowing || seenIdsRef.current === null) {
-      seenIdsRef.current = new Set(entries.map((entry) => entry.id))
-      setPendingCount(0)
+    if (isFollowing) {
+      seenIdsRef.current = null
+      setPendingCount((prev) => (prev === 0 ? prev : 0))
+      prevEntriesRef.current = entries
+      wasFollowingRef.current = true
       return
     }
+    if (seenIdsRef.current === null) {
+      const baseline = wasFollowingRef.current ? prevEntriesRef.current : entries
+      seenIdsRef.current = new Set(baseline.map((entry) => entry.id))
+    }
+    prevEntriesRef.current = entries
+    wasFollowingRef.current = false
     let unseen = 0
     for (const entry of filtered) {
       if (!seenIdsRef.current.has(entry.id)) unseen++
     }
-    setPendingCount(unseen)
+    setPendingCount((prev) => (prev === unseen ? prev : unseen))
   }, [entries, filtered, isFollowing])
 
   const lastEntryId = filtered.length > 0 ? filtered[filtered.length - 1].id : ''
@@ -265,23 +375,12 @@ export function LogViewer({
     if (!el) return
     if (isFollowing) {
       scrollToBottom()
-      const frame = window.requestAnimationFrame(() => {
-        if (viewportRef.current && programmaticTargetRef.current === null) {
-          const nextEl = viewportRef.current
-          const nextTarget = Math.max(0, nextEl.scrollHeight - nextEl.clientHeight)
-          if (Math.abs(nextEl.scrollTop - nextTarget) > BOTTOM_TOLERANCE) {
-            programmaticTargetRef.current = nextTarget
-            nextEl.scrollTop = nextTarget
-            lastScrollTopRef.current = nextEl.scrollTop
-            clearProgrammaticSoon()
-          }
-        }
-      })
-      return () => window.cancelAnimationFrame(frame)
+      return
     }
     expandingRef.current = false
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight
-    setAtBottom(dist <= BOTTOM_TOLERANCE)
+    const near = dist <= BOTTOM_TOLERANCE
+    setAtBottom((prev) => (prev === near ? prev : near))
   }, [isFollowing, filtered.length, lastEntryId])
 
   // Keep bottom pinned when fonts load or viewport resizes while following.
@@ -345,9 +444,17 @@ export function LogViewer({
     }
   }, [filtered.length, entries.length, isFiltered, trimmedQuery, levels])
 
-  function handleScroll() {
+  function processScroll() {
+    scrollFrameRef.current = null
     const el = viewportRef.current
     if (!el) return
+    const {
+      entries: allEntries,
+      isFollowing: following,
+      windowed: isWin,
+      windowScroll: curWinScroll,
+      setFollowing: commitFollowing,
+    } = stateRef.current
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight
     const nearBottom = dist <= BOTTOM_TOLERANCE
 
@@ -355,7 +462,7 @@ export function LogViewer({
       if (nearBottom) {
         programmaticTargetRef.current = null
         lastScrollTopRef.current = el.scrollTop
-        setAtBottom(true)
+        setAtBottom((prev) => (prev ? prev : true))
         return
       }
       programmaticTargetRef.current = null
@@ -363,10 +470,10 @@ export function LogViewer({
 
     const scrolledUp = el.scrollTop < lastScrollTopRef.current - 1
     lastScrollTopRef.current = el.scrollTop
-    setAtBottom(nearBottom)
+    setAtBottom((prev) => (prev === nearBottom ? prev : nearBottom))
 
-    if (windowed) {
-      const currentWin = windowScroll ?? el.scrollTop
+    if (isWin) {
+      const currentWin = curWinScroll ?? el.scrollTop
       if (
         Math.abs(el.scrollTop - currentWin) >= ESTIMATED_ROW_HEIGHT * 4 ||
         el.scrollTop <= 4 ||
@@ -376,20 +483,30 @@ export function LogViewer({
       }
     }
 
-    if (isFollowing && scrolledUp && !nearBottom) {
-      seenIdsRef.current = new Set(entries.map((entry) => entry.id))
-      setFollowing(false)
+    if (following && scrolledUp && !nearBottom) {
+      seenIdsRef.current = new Set(allEntries.map((entry) => entry.id))
+      commitFollowing(false)
       announce('Following paused')
-    } else if (!isFollowing && nearBottom && !scrolledUp) {
-      seenIdsRef.current = new Set(entries.map((entry) => entry.id))
+    } else if (!following && nearBottom && !scrolledUp) {
+      seenIdsRef.current = null
       setPendingCount(0)
-      setFollowing(true)
+      commitFollowing(true)
       announce('Following latest entries')
     }
   }
 
+  function handleScroll() {
+    if (typeof window === 'undefined') {
+      processScroll()
+      return
+    }
+    if (scrollFrameRef.current === null) {
+      scrollFrameRef.current = window.requestAnimationFrame(processScroll)
+    }
+  }
+
   function jumpToLatest() {
-    seenIdsRef.current = new Set(entries.map((entry) => entry.id))
+    seenIdsRef.current = null
     setPendingCount(0)
     setFollowing(true)
     scrollToBottom()
@@ -413,23 +530,15 @@ export function LogViewer({
     announce(`Showing all ${entries.length} entries`)
   }
 
-  function toggleExpand(id: string) {
-    if (isFollowing) expandingRef.current = true
+  const toggleExpand = useCallback((id: string) => {
+    if (stateRef.current.isFollowing) expandingRef.current = true
     setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
-  }
-
-  function handleLineClick(event: MouseEvent<HTMLDivElement>, id: string, hasDetail: boolean) {
-    if (!hasDetail) return
-    if (event.target instanceof Element && event.target.closest('button')) return
-    const selection = typeof window !== 'undefined' ? window.getSelection() : null
-    if (selection && !selection.isCollapsed) return
-    toggleExpand(id)
-  }
+  }, [])
 
   function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Escape' && query.length > 0) {
@@ -439,8 +548,7 @@ export function LogViewer({
     }
   }
 
-  function measureRow(id: string, node: HTMLLIElement | null) {
-    if (!windowed || !node) return
+  const measureRow = useCallback((id: string, node: HTMLLIElement) => {
     const h = Math.round(node.getBoundingClientRect().height)
     if (h <= 0) return
     const prev = heightsRef.current.get(id)
@@ -452,7 +560,7 @@ export function LogViewer({
         setMeasureTick((tick) => tick + 1)
       })
     }
-  }
+  }, [])
 
   const showJump = filtered.length > 0 && !isFollowing && (!atBottom || pendingCount > 0)
   const countText = isFiltered ? `${filtered.length}/${entries.length}` : String(entries.length)
@@ -559,63 +667,18 @@ export function LogViewer({
               className="ir-log-viewer-list"
               style={windowed ? { paddingTop: padTop, paddingBottom: padBottom } : undefined}
             >
-              {visibleRows.map((entry) => {
-                const hasDetail = Boolean(entry.detail)
-                const isOpen = hasDetail && expanded.has(entry.id)
-                const detailId = `${baseId}-detail-${entry.id}`
-                const levelName = LEVEL_NAME[entry.level] ?? String(entry.level)
-                const levelShort = LEVEL_SHORT[entry.level] ?? String(entry.level).slice(0, 3).toUpperCase()
-                return (
-                  <li
-                    key={entry.id}
-                    ref={(node) => measureRow(entry.id, node)}
-                    className="ir-log-viewer-row"
-                    data-level={entry.level}
-                    data-expandable={hasDetail || undefined}
-                    data-expanded={isOpen || undefined}
-                    data-windowed={windowed ? 'true' : 'false'}
-                  >
-                    <div
-                      className="ir-log-viewer-line"
-                      onClick={(event) => handleLineClick(event, entry.id, hasDetail)}
-                    >
-                      {hasDetail ? (
-                        <button
-                          type="button"
-                          {...pressFeedback}
-                          className="ir-log-viewer-toggle"
-                          aria-expanded={isOpen}
-                          aria-controls={detailId}
-                          aria-label={`${isOpen ? 'Collapse' : 'Expand'} details for ${entry.time} ${levelName} entry`}
-                          onClick={() => toggleExpand(entry.id)}
-                        >
-                          <ChevronRight size={12} aria-hidden />
-                        </button>
-                      ) : (
-                        <span className="ir-log-viewer-spacer" aria-hidden />
-                      )}
-                      <span className="ir-log-viewer-time">{entry.time}</span>
-                      <span className="ir-log-viewer-level" data-level={entry.level}>
-                        <span aria-hidden>{levelShort}</span>
-                        <span className="ir-sr">{levelName}</span>
-                      </span>
-                      <span className="ir-log-viewer-text">
-                        {entry.source && (
-                          <span className="ir-log-viewer-source">
-                            {renderMarked(entry.source, trimmedQuery)}
-                          </span>
-                        )}
-                        {renderMarked(entry.message, trimmedQuery)}
-                      </span>
-                    </div>
-                    {isOpen && entry.detail && (
-                      <pre id={detailId} className="ir-log-viewer-detail">
-                        {renderMarked(entry.detail, trimmedQuery)}
-                      </pre>
-                    )}
-                  </li>
-                )
-              })}
+              {visibleRows.map((entry) => (
+                <LogRow
+                  key={entry.id}
+                  entry={entry}
+                  baseId={baseId}
+                  isOpen={Boolean(entry.detail) && expanded.has(entry.id)}
+                  windowed={windowed}
+                  needle={trimmedQuery}
+                  onToggle={toggleExpand}
+                  onMeasure={measureRow}
+                />
+              ))}
             </ol>
           ) : (
             <div className="ir-log-viewer-empty">
@@ -651,9 +714,7 @@ export function LogViewer({
               {pendingCount > 0 && (
                 <>
                   <span className="ir-sr">, </span>
-                  <span className="ir-log-viewer-jump-count">
-                    {pendingCount} new
-                  </span>
+                  <span className="ir-log-viewer-jump-count">{pendingCount} new</span>
                 </>
               )}
             </span>

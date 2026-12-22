@@ -1,24 +1,14 @@
 .ir-banner-shell {
-  display: grid;
-  grid-template-rows: 1fr;
   width: 100%;
   min-width: 0;
   max-width: 100%;
   opacity: 1;
-  transition:
-    grid-template-rows var(--iris-fast) var(--iris-ease),
-    opacity var(--iris-fast) var(--iris-ease);
+  transition: opacity var(--iris-fast) var(--iris-ease);
 }
 
 .ir-banner-shell[data-closing='true'] {
-  grid-template-rows: 0fr;
   opacity: 0;
   pointer-events: none;
-}
-
-.ir-banner-clip {
-  overflow: hidden;
-  min-height: 0;
 }
 
 .ir-banner {
@@ -41,7 +31,6 @@
     var(--iris-layer);
   color: var(--iris-body);
   transition:
-    filter var(--iris-fast) var(--iris-ease),
     transform var(--iris-fast) var(--iris-ease),
     border-color var(--iris-fast);
 }
@@ -97,8 +86,7 @@
 }
 
 .ir-banner-shell[data-closing='true'] .ir-banner {
-  filter: blur(4px);
-  transform: translateY(-3px) scale(.99);
+  transform: translateY(-4px) scale(.99);
 }
 
 .ir-banner-icon {
@@ -124,6 +112,10 @@
   font: 540 13.5px/20px var(--iris-font);
   color: var(--iris-text);
   min-width: 0;
+}
+
+.ir-banner-title[data-changed='true'] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
 }
 
 .ir-banner-body {
@@ -152,6 +144,7 @@
   align-items: center;
   justify-content: center;
   height: 28px;
+  max-width: 100%;
   padding-inline: 10px;
   border: 1px solid var(--iris-edge);
   border-radius: var(--iris-small);
@@ -165,6 +158,11 @@
     background-color var(--iris-fast),
     border-color var(--iris-fast),
     color var(--iris-fast);
+}
+
+.ir-banner-action .ir-contact {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ir-banner-action:enabled:hover {

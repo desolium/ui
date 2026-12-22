@@ -36,8 +36,7 @@
   cursor: text;
   transition:
     border-color var(--iris-fast),
-    box-shadow var(--iris-fast) var(--iris-ease),
-    background-color var(--iris-fast);
+    box-shadow var(--iris-fast) var(--iris-ease);
 }
 
 .ir-mention-input-box[data-size="small"]:not([data-multiline]) {
@@ -98,13 +97,19 @@
   pointer-events: none;
   color: transparent;
   overflow: hidden;
-  padding: 9px 11px;
+  padding: 0;
   white-space: pre;
   -webkit-user-select: none;
   user-select: none;
 }
 
-.ir-mention-input-box[data-size="small"]:not([data-multiline]) .ir-mention-input-mirror {
+.ir-mention-input-mirror-line {
+  display: inline-block;
+  min-width: 100%;
+  padding: 9px 11px;
+}
+
+.ir-mention-input-box[data-size="small"]:not([data-multiline]) .ir-mention-input-mirror-line {
   padding: 6px 10px;
 }
 
@@ -239,8 +244,12 @@
 
 .ir-mention-input-option-token {
   flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--iris-dim);
-  font: 500 11.5px/16px var(--iris-figures);
+  font: 500 12px/16px var(--iris-figures);
   letter-spacing: 0;
 }
 

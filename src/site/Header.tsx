@@ -101,8 +101,13 @@ function Appearance() {
     const media = matchMedia('(prefers-color-scheme: light)')
     const sync = () => {
       const light = theme === 'system' ? media.matches : theme === 'light'
-      document.documentElement.dataset.theme = light ? 'light' : 'dark'
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#f6f6f7' : '#030304')
+      const nextTheme = light ? 'light' : 'dark'
+      if (document.documentElement.dataset.theme !== nextTheme) {
+        document.documentElement.dataset.theme = nextTheme
+      }
+      const nextColor = light ? '#f6f6f7' : '#030304'
+      const meta = document.querySelector('meta[name=theme-color]')
+      if (meta && meta.getAttribute('content') !== nextColor) meta.setAttribute('content', nextColor)
     }
     sync()
     save('theme', theme)
@@ -111,7 +116,9 @@ function Appearance() {
   }, [theme])
   useEffect(() => {
     const motion = reduced ? 'reduced' : 'full'
-    document.documentElement.dataset.motion = motion
+    if (document.documentElement.dataset.motion !== motion) {
+      document.documentElement.dataset.motion = motion
+    }
     save('motion', motion)
   }, [reduced])
 

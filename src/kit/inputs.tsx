@@ -1,11 +1,15 @@
 import {
   forwardRef,
+  memo,
+  useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent,
+  type RefObject,
   type SyntheticEvent,
   type TextareaHTMLAttributes,
 } from 'react'
@@ -19,7 +23,7 @@ import X from 'lucide-react/icons/x'
 import ChevronsUpDown from 'lucide-react/icons/chevrons-up-down'
 import Keyboard from 'lucide-react/icons/keyboard'
 import { TextField, type TextFieldProps } from './fields'
-import { Button, type ChoiceProps } from './controls'
+import { Button, type Choice, type ChoiceProps } from './controls'
 import { ActionKey, clamp, useValue, type ValueProps } from './shared'
 import { pressFeedback } from './press'
 import { respond } from './respond'
@@ -152,6 +156,9 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
   useEffect(() => {
     announcedRef.current = false
     setLimitStatus('')
+    if (value === undefined && limit != null && areaRef.current) {
+      set(areaRef.current.value.length)
+    }
   }, [limit])
 
   useEffect(() => {
@@ -254,24 +261,23 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
           onBlur?.(e)
         }}
         onPaste={(e) => {
-          const text = e.clipboardData.getData('text').replace(/\r\n/g, '\n')
-          pasteLenRef.current = text.length
-          queueMicrotask(() => {
-            pasteLenRef.current = null
-          })
+          if (limit != null) {
+            const text = e.clipboardData.getData('text').replace(/\r\n/g, '\n')
+            pasteLenRef.current = text.length
+            queueMicrotask(() => {
+              pasteLenRef.current = null
+            })
+          }
           onPaste?.(e)
         }}
         onChange={(e) => {
-          const nextLength = e.target.value.length
-          if (
-            limit != null &&
-            !collidedRef.current &&
-            prevCountRef.current < limit &&
-            nextLength >= limit
-          ) {
-            respond(counterRef.current, 'pop')
+          if (limit != null) {
+            const nextLength = e.target.value.length
+            if (!collidedRef.current && prevCountRef.current < limit && nextLength >= limit) {
+              respond(counterRef.current, 'pop')
+            }
+            if (value === undefined) set(nextLength)
           }
-          if (value === undefined) set(nextLength)
           onChange?.(e)
         }}
         defaultValue={defaultValue}
@@ -377,7 +383,7 @@ export function PinInput({ label, length = 6, name, disabled, onComplete, ...pro
     if (!el) return
     const start = clamp(el.selectionStart ?? fallback, 0, size)
     const end = clamp(el.selectionEnd ?? start, start, size)
-    setSelection([start, end])
+    setSelection((prev) => (prev[0] === start && prev[1] === end ? prev : [start, end]))
   }
 
   const [selStart, selEnd] = selection
@@ -425,7 +431,7 @@ export function PinInput({ label, length = 6, name, disabled, onComplete, ...pro
     set(next)
     const pos = clamp(nextCaret ?? next.length, 0, next.length)
     pendingCaret.current = pos
-    setSelection([pos, pos])
+    setSelection((prev) => (prev[0] === pos && prev[1] === pos ? prev : [pos, pos]))
     if (complete) {
       setStatus('Code complete.')
       onComplete?.(next)
@@ -453,7 +459,7 @@ export function PinInput({ label, length = 6, name, disabled, onComplete, ...pro
           setFocused(true)
           const end = code.length
           e.currentTarget.setSelectionRange(end, end)
-          setSelection([end, end])
+          setSelection((prev) => (prev[0] === end && prev[1] === end ? prev : [end, end]))
         }}
         onBlur={() => {
           setFocused(false)
@@ -531,6 +537,42 @@ export function PinInput({ label, length = 6, name, disabled, onComplete, ...pro
   )
 }
 
+const TagChip = memo(function TagChip({
+  tag,
+  index,
+  animated,
+  duplicate,
+  disabled,
+  onRegister,
+  onRemove,
+}: {
+  tag: string
+  index: number
+  animated: boolean
+  duplicate: boolean
+  disabled?: boolean
+  onRegister: (tag: string, node: HTMLSpanElement | null) => void
+  onRemove: (index: number) => void
+}) {
+  const setRef = useCallback(
+    (node: HTMLSpanElement | null) => onRegister(tag, node),
+    [onRegister, tag]
+  )
+  return (
+    <span
+      ref={setRef}
+      className="ir-tag"
+      data-animate={animated || undefined}
+      data-duplicate={duplicate || undefined}
+    >
+      <span className="ir-cut">{tag}</span>
+      <ActionKey disabled={disabled} aria-label={'Remove ' + tag} onClick={() => onRemove(index)}>
+        <X size={13} aria-hidden />
+      </ActionKey>
+    </span>
+  )
+})
+
 export interface TagInputProps extends ValueProps<string[]> {
   label: string
   placeholder?: string
@@ -558,6 +600,8 @@ export function TagInput({
   const limit = max != null && Number.isFinite(max) ? Math.max(0, Math.floor(max)) : Infinity
   const atLimit = tags.length >= limit
   const limitMessage = limit === 1 ? 'Maximum of 1 tag reached.' : `Maximum of ${limit} tags reached.`
+
+  const removeRef = useRef<(index: number, fromButton: boolean) => void>(() => {})
 
   useEffect(() => {
     if (!atLimit) limitAnnouncedRef.current = false
@@ -587,17 +631,23 @@ export function TagInput({
   function add(text: string) {
     if (disabled) return
     const next = [...tags]
+    const seen = new Set(tags)
     const added: string[] = []
     const duplicates: string[] = []
+    const seenDup = new Set<string>()
     let hitMax = false
     for (const token of text.split(/[,\n]/)) {
       const tag = token.trim()
       if (!tag) continue
-      if (next.includes(tag)) {
-        if (!duplicates.includes(tag)) duplicates.push(tag)
+      if (seen.has(tag)) {
+        if (!seenDup.has(tag)) {
+          seenDup.add(tag)
+          duplicates.push(tag)
+        }
       } else if (next.length >= limit) {
         hitMax = true
       } else {
+        seen.add(tag)
         next.push(tag)
         added.push(tag)
       }
@@ -614,7 +664,8 @@ export function TagInput({
       edit('')
       const parts = [`Added ${added.join(', ')}.`]
       if (duplicates.length) {
-        const existing = duplicates.find((d) => tags.includes(d))
+        const existingSet = new Set(tags)
+        const existing = duplicates.find((d) => existingSet.has(d))
         if (existing) respond(tagRefs.current.get(existing), 'pop')
         parts.push(`${duplicates[0]} is already added.`)
       }
@@ -659,6 +710,27 @@ export function TagInput({
     setStatus(`Removed ${target}.`)
     if (!fromButton) field.current?.focus()
   }
+  removeRef.current = remove
+
+  const registerTagRef = useCallback((tag: string, node: HTMLSpanElement | null) => {
+    if (node) tagRefs.current.set(tag, node)
+    else tagRefs.current.delete(tag)
+  }, [])
+
+  const handleRemoveButton = useCallback((index: number) => {
+    removeRef.current(index, true)
+  }, [])
+
+  const tagKeys = useMemo(() => {
+    const seen = new Set<string>()
+    return tags.map((tag, i) => {
+      if (!seen.has(tag)) {
+        seen.add(tag)
+        return tag
+      }
+      return tag + '-' + i
+    })
+  }, [tags])
 
   return (
     <div
@@ -675,21 +747,16 @@ export function TagInput({
         {status}
       </span>
       {tags.map((tag, i) => (
-        <span
-          key={tags.indexOf(tag) === i ? tag : tag + '-' + i}
-          ref={(node) => {
-            if (node) tagRefs.current.set(tag, node)
-            else tagRefs.current.delete(tag)
-          }}
-          className="ir-tag"
-          data-animate={addedTags.has(tag) || undefined}
-          data-duplicate={duplicate === tag || undefined}
-        >
-          <span className="ir-cut">{tag}</span>
-          <ActionKey disabled={disabled} aria-label={'Remove ' + tag} onClick={() => remove(i, true)}>
-            <X size={13} aria-hidden />
-          </ActionKey>
-        </span>
+        <TagChip
+          key={tagKeys[i]}
+          tag={tag}
+          index={i}
+          animated={addedTags.has(tag)}
+          duplicate={duplicate === tag}
+          disabled={disabled}
+          onRegister={registerTagRef}
+          onRemove={handleRemoveButton}
+        />
       ))}
       <input
         ref={field}
@@ -751,6 +818,98 @@ export function TagInput({
   )
 }
 
+const ComboboxOption = memo(function ComboboxOption({
+  option,
+  chosen,
+  withIcon,
+  onPick,
+}: {
+  option: Choice
+  chosen: boolean
+  withIcon: boolean
+  onPick: (value: string) => void
+}) {
+  const keywords = useMemo(() => [option.label], [option.label])
+  const handleSelect = useCallback(() => onPick(option.value), [onPick, option.value])
+  return (
+    <Command.Item
+      {...pressFeedback}
+      className="ir-option"
+      data-chosen={chosen || undefined}
+      value={option.value}
+      keywords={keywords}
+      disabled={option.disabled}
+      onSelect={handleSelect}
+    >
+      <span className="ir-label">
+        {(option.icon || withIcon) && (
+          <span className="ir-option-icon" aria-hidden>
+            {option.icon}
+          </span>
+        )}
+        <span>{option.label}</span>
+        {chosen && <span className="ir-sr">, selected</span>}
+      </span>
+      {chosen && (
+        <span className="ir-mark" aria-hidden>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path
+              pathLength="1"
+              d="m3 8 3.5 3.5L13 5"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      )}
+    </Command.Item>
+  )
+})
+
+const ComboboxMenu = memo(function ComboboxMenu({
+  label,
+  options,
+  value,
+  defaultValue,
+  withIcon,
+  inputRef,
+  onPick,
+}: {
+  label: string
+  options: readonly Choice[]
+  value: string
+  defaultValue?: string
+  withIcon: boolean
+  inputRef: RefObject<HTMLInputElement | null>
+  onPick: (value: string) => void
+}) {
+  return (
+    <Command className="ir-combo-list" label={label} defaultValue={defaultValue} loop>
+      <div
+        className="ir-query"
+        {...pressFeedback}
+        onClick={() => inputRef.current?.focus()}
+      >
+        <Search size={16} aria-hidden />
+        <Command.Input ref={inputRef} placeholder={'Search ' + label.toLowerCase() + '…'} />
+      </div>
+      <Command.List label={label}>
+        <Command.Empty>No matches</Command.Empty>
+        {options.map((o) => (
+          <ComboboxOption
+            key={o.value}
+            option={o}
+            chosen={o.value === value}
+            withIcon={withIcon}
+            onPick={onPick}
+          />
+        ))}
+      </Command.List>
+    </Command>
+  )
+})
+
 export interface ComboboxProps extends ChoiceProps {
   placeholder?: string
 }
@@ -764,28 +923,49 @@ export function Combobox({
 }: ComboboxProps) {
   const [value, set] = useValue(props, '')
   const [open, toggle] = useState(false)
+  const [session, setSession] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const setRef = useRef(set)
+  setRef.current = set
   const isOpen = open && !disabled
-  const selected = options.find((o) => o.value === value)
+  const { optionMap, withIcon } = useMemo(() => {
+    const map = new Map<string, Choice>()
+    let hasIcon = false
+    for (const option of options) {
+      if (!map.has(option.value)) map.set(option.value, option)
+      if (option.icon) hasIcon = true
+    }
+    return { optionMap: map, withIcon: hasIcon }
+  }, [options])
+  const selected = optionMap.get(value)
   const currentKey = selected?.value ?? ''
   const [labelState, setLabelState] = useState({ prev: currentKey, changed: false })
   if (labelState.prev !== currentKey) {
     setLabelState({ prev: currentKey, changed: true })
   }
-  const withIcon = options.some((o) => o.icon)
 
   useEffect(() => {
     if (disabled && open) toggle(false)
   }, [disabled, open])
 
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (disabled) return
+      if (next) setSession((s) => s + 1)
+      toggle(next)
+    },
+    [disabled]
+  )
+
+  const handlePick = useCallback((nextValue: string) => {
+    setRef.current(nextValue)
+    toggle(false)
+  }, [])
+
   return (
     <>
       {name && <input type="hidden" name={name} disabled={disabled} value={value} />}
-      <P.Root
-        open={isOpen}
-        onOpenChange={(next) => {
-          if (!disabled) toggle(next)
-        }}
-      >
+      <P.Root open={isOpen} onOpenChange={handleOpenChange}>
         <P.Trigger asChild>
           <button
             {...pressFeedback}
@@ -801,7 +981,7 @@ export function Combobox({
             onKeyDown={(e) => {
               if (!disabled && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault()
-                toggle(true)
+                handleOpenChange(true)
               }
             }}
           >
@@ -826,67 +1006,25 @@ export function Combobox({
             onPointerDownCapture={finishEntry}
             onKeyDownCapture={finishEntry}
             onInputCapture={finishEntry}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault()
+              inputRef.current?.focus()
+            }}
             onEscapeKeyDown={(event) => {
               if (event.isComposing) event.preventDefault()
             }}
             onCloseAutoFocus={preserveNewFocus}
           >
-            <Command
-              className="ir-combo-list"
+            <ComboboxMenu
+              key={session}
               label={label}
+              options={options}
+              value={value}
               defaultValue={selected && !selected.disabled ? selected.value.trim() : undefined}
-              loop
-            >
-              <div
-                className="ir-query"
-                {...pressFeedback}
-                onClick={(e) => e.currentTarget.querySelector('input')?.focus()}
-              >
-                <Search size={16} aria-hidden />
-                <Command.Input placeholder={'Search ' + label.toLowerCase() + '…'} />
-              </div>
-              <Command.List label={label}>
-                <Command.Empty>No matches</Command.Empty>
-                {options.map((o) => (
-                  <Command.Item
-                    key={o.value}
-                    {...pressFeedback}
-                    className="ir-option"
-                    data-chosen={o.value === value || undefined}
-                    value={o.value}
-                    keywords={[o.label]}
-                    disabled={o.disabled}
-                    onSelect={() => {
-                      set(o.value)
-                      toggle(false)
-                    }}
-                  >
-                    <span className="ir-label">
-                      {(o.icon || withIcon) && (
-                        <span className="ir-option-icon" aria-hidden>
-                          {o.icon}
-                        </span>
-                      )}
-                      <span>{o.label}</span>
-                      {o.value === value && <span className="ir-sr">, selected</span>}
-                    </span>
-                    {o.value === value && (
-                      <span className="ir-mark" aria-hidden>
-                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                          <path
-                            pathLength="1"
-                            d="m3 8 3.5 3.5L13 5"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </span>
-                    )}
-                  </Command.Item>
-                ))}
-              </Command.List>
-            </Command>
+              withIcon={withIcon}
+              inputRef={inputRef}
+              onPick={handlePick}
+            />
           </P.Content>
         </P.Portal>
       </P.Root>

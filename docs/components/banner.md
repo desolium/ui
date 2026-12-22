@@ -77,18 +77,18 @@ Keep banners monochrome for routine workspace notices, and pass `tone` only when
 | `tone` | `'info' \| 'positive' \| 'caution' \| 'critical'` | — | Colors only the leading status icon and a faint sheen behind it; text remains neutral. |
 | `icon` | `ReactNode` | Tone icon | Overrides the leading icon; pass `null` to omit it. |
 | `action` | `BannerAction \| ReactNode` | — | Renders a compact action button from `{ label, onClick, disabled }` or mounts a custom control. |
-| `dismissible` | `boolean` | `Boolean(onDismiss)` | Shows the dismiss button and enables crisp collapse on close. |
-| `onDismiss` | `() => void` | — | Runs after the banner finishes dismissing. |
+| `dismissible` | `boolean` | `Boolean(onDismiss)` | Shows the dismiss button and lets the banner dismiss itself cleanly. |
+| `onDismiss` | `() => void` | — | Runs immediately when the banner is dismissed so the next action is available right away. |
 | `dismissLabel` | `string` | `'Dismiss <title>'` | Accessible label for the close button. |
 | `live` | `'polite' \| 'assertive' \| 'off'` | `'polite'` | Controls live-region announcements on the message copy without wrapping action buttons. |
 
 ## Keyboard and accessibility
 
-`Banner` renders a `role="region"` named by its title through `aria-labelledby`, while the decorative status icon is marked `aria-hidden`. Live announcements apply only to the title and description (`role="status"` or `role="alert"`), keeping action and close buttons navigable by Tab, Enter and Space. Dismissing moves focus safely to a nearby control outside the banner before collapsing so keyboard focus never drops to the document body.
+`Banner` renders a `role="region"` named by its title through `aria-labelledby`, while the decorative status icon is marked `aria-hidden`. Live announcements apply only to the title and description (`role="status"` or `role="alert"`), keeping action and close buttons navigable by Tab, Enter and Space. If the built-in action button disappears after activation or the banner is dismissed, focus moves safely to the dismiss button or a nearby visible control so keyboard focus never drops to the document body.
 
 ## Motion
 
-Banners stay completely still on initial render and at rest. Updating `title` resolves only the new text over 120 ms, and clicking the action or close button applies independent press feedback inside each target. Dismissing collapses the bar over 120 ms with a light fade and 4 px blur. Reduced motion removes press scaling, blur, title resolve and collapse animation, dismissing in a single frame.
+Banners stay completely still on initial render and at rest. Updating `title` resolves only the new text over 120 ms, and clicking the action or close button applies independent press feedback inside each target. Dismissing calls `onDismiss` immediately and fades uncontrolled banners out over 120 ms with a slight upward shift using compositor-only properties. Reduced motion removes press scaling, blur, title resolve and exit fade, dismissing in a single frame.
 
 ## Related
 

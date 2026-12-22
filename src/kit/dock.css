@@ -63,14 +63,18 @@
   transition:
     transform var(--iris-move) var(--iris-ease),
     background-color var(--iris-fast),
-    color var(--iris-fast),
-    box-shadow var(--iris-fast);
+    color var(--iris-fast);
 }
 .ir-dock[data-magnify=active] .ir-dock-face {
   transition:
     background-color var(--iris-fast),
-    color var(--iris-fast),
-    box-shadow var(--iris-fast);
+    color var(--iris-fast);
+}
+.ir-dock-item:enabled:hover .ir-dock-face {
+  transition-duration: var(--iris-move), var(--iris-contact-time), var(--iris-contact-time);
+}
+.ir-dock[data-magnify=active] .ir-dock-item:enabled:hover .ir-dock-face {
+  transition-duration: var(--iris-contact-time);
 }
 .ir-dock-item:enabled:is(:hover, :focus-visible) .ir-dock-face {
   background: color-mix(in srgb, var(--iris-layer) 88%, var(--iris-text));
@@ -116,6 +120,9 @@
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+.ir-dock-badge::after {
+  content: attr(data-badge);
+}
 .ir-dock-dot {
   position: absolute;
   bottom: 0;
@@ -138,8 +145,8 @@
 .ir-dock-tip {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 12px + (var(--ir-dock-scale, 1) - 1) * 32px + var(--ir-dock-lift, 0) * 1px);
-  translate: -50% 0;
+  bottom: calc(100% + 12px);
+  translate: -50% calc((var(--ir-dock-scale, 1) - 1) * -32px - var(--ir-dock-lift, 0) * 1px);
   max-width: min(180px, calc(100vw - 32px));
   overflow: hidden;
   text-overflow: ellipsis;
@@ -153,35 +160,35 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  filter: blur(3px);
   transform: translateY(4px);
   transition:
     opacity var(--iris-fast) var(--iris-ease),
     transform var(--iris-fast) var(--iris-ease),
-    filter var(--iris-fast) var(--iris-ease),
     visibility 0s linear var(--iris-fast);
+}
+@keyframes ir-dock-tip-in {
+  from {opacity: 0; filter: blur(3px); transform: translateY(4px)}
+  to {opacity: 1; filter: none; transform: none}
 }
 .ir-dock-item:not([data-ir-pointer]):focus-visible .ir-dock-tip {
   opacity: 1;
   visibility: visible;
-  filter: none;
   transform: none;
+  animation: ir-dock-tip-in var(--iris-fast) var(--iris-ease);
   transition:
     opacity var(--iris-fast) var(--iris-ease),
     transform var(--iris-fast) var(--iris-ease),
-    filter var(--iris-fast) var(--iris-ease),
     visibility 0s;
 }
 @media (hover: hover) {
   .ir-dock-item:hover .ir-dock-tip {
     opacity: 1;
     visibility: visible;
-    filter: none;
     transform: none;
+    animation: ir-dock-tip-in var(--iris-fast) var(--iris-ease);
     transition:
       opacity var(--iris-fast) var(--iris-ease),
       transform var(--iris-fast) var(--iris-ease),
-      filter var(--iris-fast) var(--iris-ease),
       visibility 0s;
   }
 }
@@ -192,7 +199,7 @@
   opacity: 0 !important;
 }
 [data-motion="reduced"] .ir-dock-tip {
-  filter: none;
+  translate: -50% 0;
   transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -203,7 +210,7 @@
     opacity: 0 !important;
   }
   .ir-dock-tip {
-    filter: none;
+    translate: -50% 0;
     transform: none;
   }
 }

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -12,7 +13,7 @@ import Maximize2 from 'lucide-react/icons/maximize-2'
 import Minus from 'lucide-react/icons/minus'
 import Plus from 'lucide-react/icons/plus'
 import RotateCcw from 'lucide-react/icons/rotate-ccw'
-import { pressFeedback } from './press'
+import { fromPointer, pressFeedback } from './press'
 import { respond } from './respond'
 import { ActionKey, clamp, useValue, type ControlSize, type ValueProps } from './shared'
 
@@ -60,9 +61,11 @@ export function ZoomControl({
   disabled = false,
   ...props
 }: ZoomControlProps) {
-  const lo = Number.isFinite(min) && Number.isFinite(max) ? Math.round(Math.min(min, max)) : 25
-  const hi = Number.isFinite(min) && Number.isFinite(max) ? Math.round(Math.max(min, max)) : 400
-  const increment = Number.isFinite(step) && step > 0 ? step : 25
+  const safeMin = Number.isFinite(min) ? Math.round(min) : 25
+  const safeMax = Number.isFinite(max) ? Math.round(max) : 400
+  const lo = Math.min(safeMin, safeMax)
+  const hi = Math.max(safeMin, safeMax)
+  const increment = Number.isFinite(step) && step > 0 ? Math.max(1, Math.round(step)) : 25
   const fallback = Math.round(clamp(100, lo, hi))
 
   const [raw, set] = useValue(props, fallback)
@@ -71,23 +74,31 @@ export function ZoomControl({
   const [notice, setNotice] = useState('')
 
   const stripRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const valueRef = useRef<HTMLSpanElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const wallRef = useRef<'min' | 'max' | null>(null)
   const limitTimerRef = useRef(0)
+  const pendingPopRef = useRef<number | null>(null)
+  const pendingPopTimerRef = useRef(0)
+  const pointerCloseRef = useRef(false)
 
   const current = Number.isFinite(raw) ? Math.round(clamp(raw, lo, hi)) : fallback
   const atMin = current <= lo
   const atMax = current >= hi
 
-  const validPresets = Array.from(
-    new Set(
-      presets
-        .filter((entry) => Number.isFinite(entry))
-        .map((entry) => Math.round(entry))
-        .filter((entry) => entry >= lo && entry <= hi)
-    )
-  ).sort((a, b) => a - b)
+  const validPresets = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          presets
+            .filter((entry) => Number.isFinite(entry))
+            .map((entry) => Math.round(entry))
+            .filter((entry) => entry >= lo && entry <= hi)
+        )
+      ).sort((a, b) => a - b),
+    [presets, lo, hi]
+  )
 
   const hasMenuItems = validPresets.length > 0 || Boolean(onFit) || Boolean(onReset)
 
@@ -122,19 +133,39 @@ export function ZoomControl({
     }
   }, [disabled, current, lo, hi])
 
-  useEffect(() => () => window.clearTimeout(limitTimerRef.current), [])
+  useEffect(() => {
+    if (pendingPopRef.current !== null && pendingPopRef.current === current) {
+      pendingPopRef.current = null
+      window.clearTimeout(pendingPopTimerRef.current)
+      respond(valueRef.current, 'pop')
+    }
+  }, [current])
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(limitTimerRef.current)
+      window.clearTimeout(pendingPopTimerRef.current)
+    },
+    []
+  )
 
   function applyZoom(nextValue: number, pop = false) {
     if (disabled) return
     const clamped = Math.round(clamp(nextValue, lo, hi))
     if (clamped !== current) {
+      if (pop) {
+        pendingPopRef.current = clamped
+        window.clearTimeout(pendingPopTimerRef.current)
+        pendingPopTimerRef.current = window.setTimeout(() => {
+          pendingPopRef.current = null
+        }, 0)
+      }
       set(clamped)
-      if (pop) respond(valueRef.current, 'pop')
     }
     clearLimit()
   }
 
-  function stepBy(delta: number, isRepeat = false) {
+  function stepBy(delta: number) {
     if (disabled) return
     const rawNext = current + delta
     const snapped = Math.round(clamp(rawNext, lo, hi))
@@ -148,7 +179,7 @@ export function ZoomControl({
           : null
 
     if (hit) {
-      if (!isRepeat || wallRef.current !== hit) {
+      if (wallRef.current !== hit) {
         wallRef.current = hit
         hitLimit(hit)
       }
@@ -157,11 +188,11 @@ export function ZoomControl({
     }
   }
 
-  function jumpTo(side: 'min' | 'max', isRepeat = false) {
+  function jumpTo(side: 'min' | 'max') {
     if (disabled) return
     const target = side === 'min' ? lo : hi
     if (current === target) {
-      if (!isRepeat || wallRef.current !== side) {
+      if (wallRef.current !== side) {
         wallRef.current = side
         hitLimit(side)
       }
@@ -177,12 +208,13 @@ export function ZoomControl({
     }
     if (event.key === '+' || event.key === '=') {
       event.preventDefault()
-      stepBy(increment, event.repeat)
+      stepBy(increment)
     } else if (event.key === '-' || event.key === '_') {
       event.preventDefault()
-      stepBy(-increment, event.repeat)
+      stepBy(-increment)
     } else if (event.key === '0') {
       event.preventDefault()
+      clearLimit()
       if (onReset) onReset()
       else applyZoom(fallback, true)
     }
@@ -193,20 +225,20 @@ export function ZoomControl({
     const rtl = event.currentTarget.matches(':dir(rtl)')
     if (event.key === 'ArrowUp' || (event.key === 'ArrowRight' && !rtl) || (event.key === 'ArrowLeft' && rtl)) {
       event.preventDefault()
-      stepBy(event.shiftKey ? increment * 2 : increment, event.repeat)
+      stepBy(event.shiftKey ? increment * 2 : increment)
     } else if (
       event.key === 'ArrowDown' ||
       (event.key === 'ArrowLeft' && !rtl) ||
       (event.key === 'ArrowRight' && rtl)
     ) {
       event.preventDefault()
-      stepBy(event.shiftKey ? -increment * 2 : -increment, event.repeat)
+      stepBy(event.shiftKey ? -increment * 2 : -increment)
     } else if (event.key === 'Home') {
       event.preventDefault()
-      jumpTo('min', event.repeat)
+      jumpTo('min')
     } else if (event.key === 'End') {
       event.preventDefault()
-      jumpTo('max', event.repeat)
+      jumpTo('max')
     }
   }
 
@@ -263,6 +295,7 @@ export function ZoomControl({
         >
           <P.Trigger asChild>
             <button
+              ref={triggerRef}
               type="button"
               {...pressFeedback}
               className="ir-zoom-control-trigger"
@@ -298,7 +331,15 @@ export function ZoomControl({
                   ) ?? panelRef.current?.querySelector<HTMLButtonElement>('button:enabled')
                 active?.focus()
               }}
-              onCloseAutoFocus={preserveNewFocus}
+              onCloseAutoFocus={(event) => {
+                preserveNewFocus(event)
+                if (pointerCloseRef.current) {
+                  pointerCloseRef.current = false
+                  if (!event.defaultPrevented && triggerRef.current) {
+                    fromPointer(triggerRef.current)
+                  }
+                }
+              }}
             >
               {validPresets.length > 0 && (
                 <div className="ir-zoom-control-list" role="group" aria-label="Zoom presets">
@@ -312,7 +353,8 @@ export function ZoomControl({
                         className="ir-option ir-zoom-control-option"
                         aria-pressed={selected}
                         data-active={selected || undefined}
-                        onClick={() => {
+                        onClick={(event) => {
+                          pointerCloseRef.current = event.detail !== 0
                           applyZoom(preset, true)
                           setOpen(false)
                         }}
@@ -338,7 +380,8 @@ export function ZoomControl({
                       type="button"
                       {...pressFeedback}
                       className="ir-option ir-zoom-control-option ir-zoom-control-action"
-                      onClick={() => {
+                      onClick={(event) => {
+                        pointerCloseRef.current = event.detail !== 0
                         setOpen(false)
                         clearLimit()
                         onFit()
@@ -355,7 +398,8 @@ export function ZoomControl({
                       type="button"
                       {...pressFeedback}
                       className="ir-option ir-zoom-control-option ir-zoom-control-action"
-                      onClick={() => {
+                      onClick={(event) => {
+                        pointerCloseRef.current = event.detail !== 0
                         setOpen(false)
                         clearLimit()
                         onReset()

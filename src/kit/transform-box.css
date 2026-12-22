@@ -30,17 +30,15 @@
 }
 
 .ir-transform-box-board {
-  padding: 24px 12px 12px;
+  padding: 24px;
   border-radius: var(--iris-surface);
   border: 1px solid var(--iris-edge);
   background: var(--iris-layer);
   direction: ltr;
-  transition:
-    border-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease);
+  transition: border-color var(--iris-fast) var(--iris-ease);
 }
 
-.ir-transform-box-board:has(:focus-visible),
+.ir-transform-box-board:has(:not([data-ir-pointer]):focus-visible),
 .ir-transform-box:not([data-disabled]) .ir-transform-box-board[data-dragging='true'] {
   border-color: var(--iris-focus-edge);
   box-shadow: var(--iris-focus-halo);
@@ -188,7 +186,7 @@
   border-radius: 50%;
 }
 
-.ir-transform-box-rotate:enabled:is(:hover, :focus-visible) {
+.ir-transform-box-rotate:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
   background: var(--iris-primary);
   border-color: var(--iris-primary);
 }
@@ -240,7 +238,7 @@
   cursor: nwse-resize;
 }
 
-.ir-transform-box-handle:enabled:is(:hover, :focus-visible) {
+.ir-transform-box-handle:enabled:is(:hover, :not([data-ir-pointer]):focus-visible) {
   background: var(--iris-primary);
   border-color: var(--iris-primary);
 }
@@ -271,9 +269,7 @@
   border: 1px solid var(--iris-edge);
   border-radius: var(--iris-control);
   background: var(--iris-layer);
-  transition:
-    border-color var(--iris-fast),
-    box-shadow var(--iris-fast);
+  transition: border-color var(--iris-fast);
 }
 
 .ir-transform-box-num:not([data-disabled]):hover {
@@ -321,7 +317,7 @@
 }
 
 @media (forced-colors: active) {
-  .ir-transform-box-board:has(:focus-visible),
+  .ir-transform-box-board:has(:not([data-ir-pointer]):focus-visible),
   .ir-transform-box-num:focus-within {
     outline: 2px solid Highlight;
     outline-offset: 2px;

@@ -85,6 +85,12 @@
   column-gap: 12px;
   padding-bottom: 12px;
   border-radius: var(--iris-small);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 48px;
+}
+
+.ir-activity-feed-item:is(:hover, :focus-within, [data-entering="true"]) {
+  content-visibility: visible;
 }
 
 .ir-activity-feed-item:last-child {

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import ArrowLeft from 'lucide-react/icons/arrow-left'
 import ArrowRight from 'lucide-react/icons/arrow-right'
 import ArrowUpRight from 'lucide-react/icons/arrow-up-right'
@@ -13,8 +13,7 @@ import * as Tabs from 'radix-ui/tabs'
 import { AgentCopy } from './AgentCopy'
 import { SelectionMarker } from './SelectionMarker'
 import RotateCcw from 'lucide-react/icons/rotate-ccw'
-import pages from 'virtual:iris-pages'
-import { docList, type DocBlock, type DocumentEntry, type Entry, type Section } from '../catalog'
+import { docList, type DocBlock, type DocumentEntry, type Entry, type Page, type Section } from '../catalog'
 import { Popover } from '../kit'
 import { moveChoice } from '../kit/choice'
 import { pressFeedback } from '../kit/press'
@@ -22,6 +21,7 @@ import { BookmarkButton } from './Bookmarks'
 import CopyButton from './CopyButton'
 import { DemoBoundary } from './DemoBoundary'
 import { demos, room } from './more-demos'
+import { getCachedPage, loadPage, prefetchPage } from './pages'
 import './docs.css'
 
 // Tools that read left to right deserve more room than a single field.
@@ -88,7 +88,7 @@ function Block({ block }: { block: DocBlock }) {
   )
 }
 
-function Preview({ entry, usage }: { entry: Entry; usage: Section }) {
+function Preview({ entry, usage, markdown }: { entry: Entry; usage: Section; markdown: string }) {
   const [revision, reset] = useState(0)
   const [view, setView] = useState(location.hash === '#usage' ? 'code' : 'preview')
   const Demo = demos[entry.slug]
@@ -138,7 +138,7 @@ function Preview({ entry, usage }: { entry: Entry; usage: Section }) {
               >
                 <RotateCcw size={15} />
               </button>
-              <AgentCopy entry={entry} />
+              <AgentCopy entry={entry} markdown={markdown} />
             </>
           ) : (
             <>
@@ -206,8 +206,7 @@ function Contents({ links }: { links: { id: string; title: string }[] }) {
   )
 }
 
-export default function Docs({ doc }: { doc: DocumentEntry }) {
-  const page = pages[doc.route]
+function DocsView({ doc, page }: { doc: DocumentEntry; page: Page }) {
   const index = docList.indexOf(doc)
   const prev = docList[index - 1],
     next = docList[index + 1]
@@ -260,7 +259,7 @@ export default function Docs({ doc }: { doc: DocumentEntry }) {
       </div>
       <h1>{page.title}</h1>
       <p className="lede">{page.summary}</p>
-      {component && <Preview entry={component} usage={page.sections[0]} />}
+      {component && <Preview entry={component} usage={page.sections[0]} markdown={page.markdown} />}
       {sections.map((section) => (
         <section className="reference" key={section.id} id={section.id}>
           <h2>
@@ -276,7 +275,11 @@ export default function Docs({ doc }: { doc: DocumentEntry }) {
       ))}
       <nav aria-label="Adjacent documentation" className="doc-pager">
         {prev && (
-          <a href={prev.route}>
+          <a
+            href={prev.route}
+            onPointerEnter={() => prefetchPage(prev.route)}
+            onFocus={() => prefetchPage(prev.route)}
+          >
             <ArrowLeft size={16} />
             <span>
               <small>Previous</small>
@@ -285,7 +288,11 @@ export default function Docs({ doc }: { doc: DocumentEntry }) {
           </a>
         )}
         {next && (
-          <a href={next.route}>
+          <a
+            href={next.route}
+            onPointerEnter={() => prefetchPage(next.route)}
+            onFocus={() => prefetchPage(next.route)}
+          >
             <span>
               <small>Next</small>
               {next.name}
@@ -296,4 +303,48 @@ export default function Docs({ doc }: { doc: DocumentEntry }) {
       </nav>
     </article>
   )
+}
+
+export default function Docs({ doc }: { doc: DocumentEntry }) {
+  const cached = getCachedPage(doc.route)
+  const [loaded, setLoaded] = useState<{ route: string; page: Page } | null>(null)
+  const page = cached ?? (loaded?.route === doc.route ? loaded.page : null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (page) return
+    let cancelled = false
+    void loadPage(doc.route).then(
+      (next) => {
+        if (!cancelled) setLoaded({ route: doc.route, page: next })
+      },
+      () => {
+        if (!cancelled) setFailed(true)
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [doc.route, page])
+
+  if (!page && failed) {
+    return (
+      <div className="loading" role="alert">
+        The documentation did not load.{' '}
+        <button {...pressFeedback} className="copy-button" onClick={() => location.reload()}>
+          Reload
+        </button>
+      </div>
+    )
+  }
+
+  if (!page) {
+    return (
+      <div className="loading" role="status">
+        Loading documentation…
+      </div>
+    )
+  }
+
+  return <DocsView doc={doc} page={page} />
 }

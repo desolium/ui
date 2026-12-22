@@ -47,6 +47,12 @@
   text-overflow: ellipsis;
 }
 
+.ir-swatch-picker-readout .ir-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .ir-swatch-picker-grid {
   display: grid;
   grid-template-columns: repeat(var(--ir-swatch-cols, 6), minmax(0, 1fr));
@@ -67,9 +73,21 @@
   border-radius: var(--iris-control);
 }
 
+@container (width < 340px) {
+  .ir-swatch-picker-grid[data-dense-cols='true'] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
 @container (width < 260px) {
   .ir-swatch-picker-grid[data-wide-cols='true'] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (width < 180px) {
+  .ir-swatch-picker-grid[data-mid-cols='true'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -81,7 +99,6 @@
   min-width: 0;
   height: 36px;
   border-radius: var(--iris-control);
-  transition: box-shadow var(--iris-fast);
 }
 
 .ir-swatch-picker[data-size='small'] .ir-swatch-picker-swatch {
@@ -152,12 +169,10 @@
 
 .ir-swatch-picker-check[data-contrast='light'] {
   color: #f5f5f6;
-  filter: drop-shadow(0 1px 2px #00000066);
 }
 
 .ir-swatch-picker-check[data-contrast='dark'] {
   color: #151518;
-  filter: drop-shadow(0 1px 2px #ffffff66);
 }
 
 .ir-swatch-picker-check[data-contrast='badge'] {

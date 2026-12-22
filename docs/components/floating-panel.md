@@ -36,6 +36,7 @@ export function Example() {
           position: 'absolute',
           insetInline: 12,
           bottom: 10,
+          width: 'auto',
           pointerEvents: 'none',
         }}
       >

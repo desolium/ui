@@ -1,4 +1,6 @@
 import {
+  memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -73,6 +75,24 @@ interface HighlightSegment {
 const START_BOUNDARY = /[\s(\[{"'`]/
 const END_BOUNDARY = /[\s,.;:!?)\]}"']/
 
+function readScopedAttr(el: Element | null | undefined, attr: string) {
+  if (!el) return null
+  const host = el.closest(`[${attr}]`)
+  const doc = el.ownerDocument
+  if (!host || host === doc.documentElement || host === doc.body) return null
+  return host.getAttribute(attr)
+}
+
+function applyScopedContext(target: HTMLElement | null, source: Element | null | undefined) {
+  if (!target) return
+  const theme = readScopedAttr(source, 'data-theme')
+  const motion = readScopedAttr(source, 'data-motion')
+  if (theme) target.setAttribute('data-theme', theme)
+  else target.removeAttribute('data-theme')
+  if (motion) target.setAttribute('data-motion', motion)
+  else target.removeAttribute('data-motion')
+}
+
 function optionToken(option: MentionOption): string {
   return option.value ?? option.label
 }
@@ -85,7 +105,8 @@ function detectTrigger(
   text: string,
   caret: number,
   triggerSet: ReadonlySet<string>,
-  options: readonly MentionOption[]
+  optionsByTrigger: ReadonlyMap<string, readonly MentionOption[]>,
+  highlightTokenSet: ReadonlySet<string>
 ): { active: ActiveTrigger; matches: MentionOption[] } | null {
   if (caret <= 0 || caret > text.length) return null
   const limit = Math.max(0, caret - 48)
@@ -95,8 +116,16 @@ function detectTrigger(
     if (!triggerSet.has(ch)) continue
     if (i > 0 && !START_BOUNDARY.test(text[i - 1])) return null
     const query = text.slice(i + 1, caret)
-    const lowered = query.trim().toLowerCase()
-    const scoped = options.filter((o) => optionTrigger(o) === ch)
+    if (/^\s/.test(query)) return null
+    if (/\s/.test(query)) {
+      for (let j = 0; j < query.length; j++) {
+        if (/\s/.test(query[j]) && highlightTokenSet.has(ch + query.slice(0, j))) {
+          return null
+        }
+      }
+    }
+    const lowered = query.toLowerCase()
+    const scoped = optionsByTrigger.get(ch) ?? []
     const matches = lowered
       ? scoped.filter((o) => {
           const token = optionToken(o).toLowerCase()
@@ -104,7 +133,7 @@ function detectTrigger(
           const detail = (o.detail ?? '').toLowerCase()
           return lbl.includes(lowered) || token.includes(lowered) || detail.includes(lowered)
         })
-      : scoped
+      : [...scoped]
     if (/\s/.test(query) && matches.length === 0) return null
     return {
       active: { trigger: ch, start: i, end: caret, query },
@@ -114,17 +143,20 @@ function detectTrigger(
   return null
 }
 
-function splitMentions(text: string, tokens: readonly string[]): HighlightSegment[] {
-  if (!text || tokens.length === 0) return [{ text, mention: false }]
+function splitMentions(
+  text: string,
+  tokensByFirstChar: ReadonlyMap<string, readonly string[]>
+): HighlightSegment[] {
+  if (!text || tokensByFirstChar.size === 0) return [{ text, mention: false }]
   const segments: HighlightSegment[] = []
   let cursor = 0
   let plainStart = 0
 
   while (cursor < text.length) {
     let matched: string | null = null
-    const validStart = cursor === 0 || START_BOUNDARY.test(text[cursor - 1])
-    if (validStart) {
-      for (const token of tokens) {
+    const candidates = tokensByFirstChar.get(text[cursor])
+    if (candidates && (cursor === 0 || START_BOUNDARY.test(text[cursor - 1]))) {
+      for (const token of candidates) {
         if (text.startsWith(token, cursor)) {
           const afterIndex = cursor + token.length
           if (afterIndex === text.length || END_BOUNDARY.test(text[afterIndex])) {
@@ -150,6 +182,62 @@ function splitMentions(text: string, tokens: readonly string[]): HighlightSegmen
   }
   return segments
 }
+
+interface MentionOptionItemProps {
+  id: string
+  index: number
+  option: MentionOption
+  highlighted: boolean
+  onHover: (index: number) => void
+  onPick: (option: MentionOption) => void
+}
+
+const MentionOptionItem = memo(function MentionOptionItem({
+  id,
+  index,
+  option,
+  highlighted,
+  onHover,
+  onPick,
+}: MentionOptionItemProps) {
+  const token = optionToken(option)
+  const trig = optionTrigger(option)
+
+  return (
+    <div
+      id={id}
+      role="option"
+      data-option-index={index}
+      aria-selected={highlighted}
+      aria-disabled={option.disabled || undefined}
+      data-highlighted={highlighted ? '' : undefined}
+      data-disabled={option.disabled ? 'true' : undefined}
+      className="ir-option ir-mention-input-option"
+      {...(option.disabled ? {} : pressFeedback)}
+      onMouseEnter={() => {
+        if (!option.disabled) onHover(index)
+      }}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onPick(option)}
+    >
+      {option.icon && (
+        <span className="ir-option-icon" aria-hidden>
+          {option.icon}
+        </span>
+      )}
+      <span className="ir-mention-input-option-main">
+        <span className="ir-cut ir-mention-input-option-label">{option.label}</span>
+        {option.detail && (
+          <span className="ir-cut ir-mention-input-option-detail">{option.detail}</span>
+        )}
+      </span>
+      <span className="ir-mention-input-option-token">
+        {trig}
+        {token}
+      </span>
+    </div>
+  )
+})
 
 export function MentionInput({
   label,
@@ -183,13 +271,32 @@ export function MentionInput({
   const [status, setStatus] = useState('')
 
   const boxRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const areaRef = useRef<HTMLTextAreaElement | null>(null)
   const mirrorRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const composingRef = useRef(false)
   const pendingCaretRef = useRef<number | null>(null)
+  const caretExpireTimerRef = useRef(0)
+  const lastMirrorWidthRef = useRef<number | null>(null)
+  const lastStatusRef = useRef('')
   const prevErrorRef = useRef(error)
+
+  const announce = useCallback((message: string) => {
+    const next = message === lastStatusRef.current ? message + '\u200b' : message
+    lastStatusRef.current = next
+    setStatus(next)
+  }, [])
+
+  const finishPopoverEntry = useCallback(() => {
+    const panel = popoverRef.current
+    if (panel && !panel.hasAttribute('data-interacting')) {
+      panel.dataset.interacting = ''
+    }
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(caretExpireTimerRef.current), [])
 
   const triggerSet = useMemo(() => {
     const set = new Set<string>()
@@ -207,31 +314,66 @@ export function MentionInput({
     return set
   }, [triggers, options])
 
-  const highlightTokens = useMemo(() => {
+  const optionsByTrigger = useMemo(() => {
+    const map = new Map<string, MentionOption[]>()
+    for (const option of options) {
+      const ch = optionTrigger(option)
+      const list = map.get(ch)
+      if (list) list.push(option)
+      else map.set(ch, [option])
+    }
+    return map
+  }, [options])
+
+  const { highlightTokenSet, tokensByFirstChar } = useMemo(() => {
     const unique = new Set<string>(insertedTokens)
     for (const option of options) {
+      const ch = optionTrigger(option)
+      if (!triggerSet.has(ch)) continue
       const token = optionToken(option)
-      if (token) unique.add(optionTrigger(option) + token)
+      if (token) unique.add(ch + token)
     }
-    return [...unique].sort((a, b) => b.length - a.length)
-  }, [options, insertedTokens])
+    const sorted = [...unique].sort((a, b) => b.length - a.length)
+    const byChar = new Map<string, string[]>()
+    for (const full of sorted) {
+      const first = full[0]
+      const list = byChar.get(first)
+      if (list) list.push(full)
+      else byChar.set(first, [full])
+    }
+    return { highlightTokenSet: unique, tokensByFirstChar: byChar }
+  }, [options, insertedTokens, triggerSet])
 
-  const segments = useMemo(() => splitMentions(text, highlightTokens), [text, highlightTokens])
+  const segments = useMemo(() => splitMentions(text, tokensByFirstChar), [text, tokensByFirstChar])
 
   const detected = useMemo(() => {
     if (!focused || disabled || readOnly || caret === null) return null
-    return detectTrigger(text, caret, triggerSet, options)
-  }, [focused, disabled, readOnly, caret, text, triggerSet, options])
+    return detectTrigger(text, caret, triggerSet, optionsByTrigger, highlightTokenSet)
+  }, [focused, disabled, readOnly, caret, text, triggerSet, optionsByTrigger, highlightTokenSet])
 
   const isOpen = Boolean(detected && detected.active.start !== dismissedAt)
   const matches = detected?.matches ?? []
+  const resolvedActiveIndex = useMemo(() => {
+    if (!isOpen || matches.length === 0) return -1
+    if (activeIndex >= 0 && activeIndex < matches.length && !matches[activeIndex].disabled) {
+      return activeIndex
+    }
+    return matches.findIndex((o) => !o.disabled)
+  }, [isOpen, matches, activeIndex])
 
-  // Keep activeIndex pointing to an enabled item whenever matches change.
+  // Reset active highlight to the first enabled match when the query or trigger changes.
   useEffect(() => {
     if (!isOpen) return
     const firstEnabled = matches.findIndex((o) => !o.disabled)
     setActiveIndex(firstEnabled >= 0 ? firstEnabled : -1)
-  }, [isOpen, detected?.active.trigger, detected?.active.query, matches.length])
+  }, [isOpen, detected?.active.start, detected?.active.trigger, detected?.active.query])
+
+  // Clear dismissal once the trigger disappears so re-typing a trigger opens cleanly.
+  useEffect(() => {
+    if (dismissedAt !== null && !detected) {
+      setDismissedAt(null)
+    }
+  }, [dismissedAt, detected])
 
   useEffect(() => {
     const hadError = !!prevErrorRef.current
@@ -240,32 +382,51 @@ export function MentionInput({
   }, [error, disabled])
 
   useEffect(() => {
-    if (!isOpen || activeIndex < 0) return
-    const item = listRef.current?.querySelector<HTMLElement>(`[data-option-index="${activeIndex}"]`)
+    if (!isOpen || resolvedActiveIndex < 0) return
+    const item = listRef.current?.querySelector<HTMLElement>(
+      `[data-option-index="${resolvedActiveIndex}"]`
+    )
     item?.scrollIntoView({ block: 'nearest' })
-  }, [isOpen, activeIndex])
+  }, [isOpen, resolvedActiveIndex])
 
   function getFieldEl(): HTMLInputElement | HTMLTextAreaElement | null {
     return multiline ? areaRef.current : inputRef.current
+  }
+
+  function syncMirrorWidth() {
+    const el = getFieldEl()
+    const mirror = mirrorRef.current
+    if (!el || !mirror) return
+    if (multiline) {
+      const width = el.clientWidth
+      if (width > 0 && lastMirrorWidthRef.current !== width) {
+        lastMirrorWidthRef.current = width
+        mirror.style.width = `${width}px`
+      }
+    } else if (lastMirrorWidthRef.current !== null) {
+      lastMirrorWidthRef.current = null
+      mirror.style.width = ''
+    }
   }
 
   function syncScroll() {
     const el = getFieldEl()
     const mirror = mirrorRef.current
     if (!el || !mirror) return
-    if (multiline && el.clientWidth > 0) {
-      mirror.style.width = `${el.clientWidth}px`
-    } else {
-      mirror.style.width = ''
-    }
-    mirror.scrollTop = el.scrollTop
-    mirror.scrollLeft = el.scrollLeft
+    const top = el.scrollTop
+    const left = el.scrollLeft
+    if (mirror.scrollTop !== top) mirror.scrollTop = top
+    if (mirror.scrollLeft !== left) mirror.scrollLeft = left
   }
 
   useEffect(() => {
     const el = getFieldEl()
+    syncMirrorWidth()
     if (!el || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => syncScroll())
+    const observer = new ResizeObserver(() => {
+      syncMirrorWidth()
+      syncScroll()
+    })
     observer.observe(el)
     return () => observer.disconnect()
   }, [multiline])
@@ -275,10 +436,13 @@ export function MentionInput({
     const el = getFieldEl()
     if (pos !== null && el) {
       pendingCaretRef.current = null
+      window.clearTimeout(caretExpireTimerRef.current)
+      const clamped = Math.min(pos, el.value.length)
       el.focus()
-      el.setSelectionRange(pos, pos)
-      setCaret(pos)
+      el.setSelectionRange(clamped, clamped)
+      setCaret(clamped)
     }
+    syncMirrorWidth()
     syncScroll()
   }, [text, multiline])
 
@@ -295,7 +459,8 @@ export function MentionInput({
 
   function moveActive(direction: 1 | -1) {
     if (matches.length === 0) return
-    let idx = activeIndex
+    finishPopoverEntry()
+    let idx = resolvedActiveIndex
     for (let step = 0; step < matches.length; step++) {
       idx = (idx + direction + matches.length) % matches.length
       if (!matches[idx].disabled) {
@@ -305,30 +470,56 @@ export function MentionInput({
     }
   }
 
-  function selectOption(option: MentionOption) {
-    if (!detected || option.disabled || disabled || readOnly) return
-    const { trigger, start, end } = detected.active
-    const token = optionToken(option)
-    const inserted = `${trigger}${token} `
-    const nextValue = text.slice(0, start) + inserted + text.slice(end)
-    const nextCaret = start + inserted.length
+  const pickStateRef = useRef({
+    detected,
+    disabled,
+    readOnly,
+    text,
+    setText,
+    onMentionSelect,
+  })
+  pickStateRef.current = { detected, disabled, readOnly, text, setText, onMentionSelect }
 
-    setInsertedTokens((prev) => {
-      const full = trigger + token
-      return prev.includes(full) ? prev : [...prev, full]
-    })
-    setDismissedAt(null)
-    pendingCaretRef.current = nextCaret
-    setText(nextValue)
-    onMentionSelect?.({
-      option,
-      trigger,
-      start,
-      end: start + trigger.length + token.length,
-    })
-    respond(boxRef.current, 'glow')
-    setStatus(`Inserted ${option.label}.`)
-  }
+  const selectOption = useCallback(
+    (option: MentionOption) => {
+      const state = pickStateRef.current
+      if (!state.detected || option.disabled || state.disabled || state.readOnly) return
+      const { trigger, start, end } = state.detected.active
+      const token = optionToken(option)
+      const inserted = `${trigger}${token} `
+      const nextValue = state.text.slice(0, start) + inserted + state.text.slice(end)
+      const nextCaret = start + inserted.length
+
+      setInsertedTokens((prev) => {
+        const full = trigger + token
+        return prev.includes(full) ? prev : [...prev, full]
+      })
+      setDismissedAt(null)
+      pendingCaretRef.current = nextCaret
+      window.clearTimeout(caretExpireTimerRef.current)
+      caretExpireTimerRef.current = window.setTimeout(() => {
+        pendingCaretRef.current = null
+      }, 0)
+      state.setText(nextValue)
+      state.onMentionSelect?.({
+        option,
+        trigger,
+        start,
+        end: start + trigger.length + token.length,
+      })
+      respond(boxRef.current, 'glow')
+      announce(`Inserted ${option.label}.`)
+    },
+    [announce]
+  )
+
+  const handleOptionHover = useCallback(
+    (index: number) => {
+      finishPopoverEntry()
+      setActiveIndex(index)
+    },
+    [finishPopoverEntry]
+  )
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing || composingRef.current || event.keyCode === 229) return
@@ -344,9 +535,14 @@ export function MentionInput({
       moveActive(-1)
       return
     }
-    if ((event.key === 'Enter' || event.key === 'Tab') && activeIndex >= 0 && matches[activeIndex] && !matches[activeIndex].disabled) {
+    if (
+      (event.key === 'Enter' || event.key === 'Tab') &&
+      resolvedActiveIndex >= 0 &&
+      matches[resolvedActiveIndex] &&
+      !matches[resolvedActiveIndex].disabled
+    ) {
       event.preventDefault()
-      selectOption(matches[activeIndex])
+      selectOption(matches[resolvedActiveIndex])
       return
     }
     if (event.key === 'Escape') {
@@ -356,8 +552,8 @@ export function MentionInput({
     }
   }
 
-  const activeOption = isOpen && activeIndex >= 0 ? matches[activeIndex] : undefined
-  const activeOptionId = activeOption ? `${id}-opt-${activeIndex}` : undefined
+  const activeOption = isOpen && resolvedActiveIndex >= 0 ? matches[resolvedActiveIndex] : undefined
+  const activeOptionId = activeOption ? `${id}-opt-${resolvedActiveIndex}` : undefined
   const note = error || hint
   const currentTrigger = detected?.active.trigger ?? '@'
 
@@ -380,7 +576,9 @@ export function MentionInput({
       setFocused(true)
       syncCaretFromElement(event.currentTarget)
     },
-    onBlur: () => {
+    onBlur: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const nextTarget = event.relatedTarget
+      if (nextTarget instanceof Node && popoverRef.current?.contains(nextTarget)) return
       setFocused(false)
       setDismissedAt(null)
     },
@@ -393,7 +591,14 @@ export function MentionInput({
     },
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const next = event.currentTarget.value
-      setDismissedAt(null)
+      const nextCaretPos = event.currentTarget.selectionStart
+      if (
+        dismissedAt !== null &&
+        (nextCaretPos === null || nextCaretPos <= dismissedAt || !triggerSet.has(next[dismissedAt]))
+      ) {
+        setDismissedAt(null)
+      }
+      if (isOpen) finishPopoverEntry()
       setText(next)
       syncCaretFromElement(event.currentTarget)
     },
@@ -409,6 +614,16 @@ export function MentionInput({
     onScroll: syncScroll,
     onKeyDown: handleKeyDown,
   }
+
+  const mirrorSegments = segments.map((seg, i) =>
+    seg.mention ? (
+      <mark key={i} className="ir-mention-input-mark">
+        {seg.text}
+      </mark>
+    ) : (
+      <span key={i}>{seg.text}</span>
+    )
+  )
 
   return (
     <div
@@ -450,16 +665,14 @@ export function MentionInput({
                 data-multiline={multiline || undefined}
                 aria-hidden="true"
               >
-                {segments.map((seg, i) =>
-                  seg.mention ? (
-                    <mark key={i} className="ir-mention-input-mark">
-                      {seg.text}
-                    </mark>
-                  ) : (
-                    <span key={i}>{seg.text}</span>
-                  )
+                {multiline ? (
+                  <>
+                    {mirrorSegments}
+                    {text.endsWith('\n') ? '\u200b' : null}
+                  </>
+                ) : (
+                  <span className="ir-mention-input-mirror-line">{mirrorSegments}</span>
                 )}
-                {multiline && text.endsWith('\n') ? '\u200b' : null}
               </div>
 
               {multiline ? (
@@ -483,10 +696,17 @@ export function MentionInput({
 
         <P.Portal>
           <P.Content
+            ref={(node) => {
+              popoverRef.current = node
+              applyScopedContext(node, boxRef.current)
+            }}
             className="iris ir-float ir-mention-input-popover"
+            aria-label={`${label} suggestions`}
             align="start"
             sideOffset={8}
             collisionPadding={16}
+            onMouseDown={(event) => event.preventDefault()}
+            onPointerDownCapture={finishPopoverEntry}
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
             onPointerDownOutside={(event) => {
@@ -523,46 +743,17 @@ export function MentionInput({
               {matches.length === 0 ? (
                 <div className="ir-mention-input-empty">No matches</div>
               ) : (
-                matches.map((option, index) => {
-                  const highlighted = index === activeIndex
-                  const token = optionToken(option)
-                  const trig = optionTrigger(option)
-                  return (
-                    <div
-                      key={option.id}
-                      id={`${id}-opt-${index}`}
-                      role="option"
-                      data-option-index={index}
-                      aria-selected={highlighted}
-                      aria-disabled={option.disabled || undefined}
-                      data-highlighted={highlighted ? '' : undefined}
-                      data-disabled={option.disabled ? 'true' : undefined}
-                      className="ir-option ir-mention-input-option"
-                      {...(option.disabled ? {} : pressFeedback)}
-                      onMouseEnter={() => {
-                        if (!option.disabled) setActiveIndex(index)
-                      }}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => selectOption(option)}
-                    >
-                      {option.icon && (
-                        <span className="ir-option-icon" aria-hidden>
-                          {option.icon}
-                        </span>
-                      )}
-                      <span className="ir-mention-input-option-main">
-                        <span className="ir-cut ir-mention-input-option-label">{option.label}</span>
-                        {option.detail && (
-                          <span className="ir-cut ir-mention-input-option-detail">{option.detail}</span>
-                        )}
-                      </span>
-                      <span className="ir-mention-input-option-token">
-                        {trig}
-                        {token}
-                      </span>
-                    </div>
-                  )
-                })
+                matches.map((option, index) => (
+                  <MentionOptionItem
+                    key={option.id}
+                    id={`${id}-opt-${index}`}
+                    index={index}
+                    option={option}
+                    highlighted={index === resolvedActiveIndex}
+                    onHover={handleOptionHover}
+                    onPick={selectOption}
+                  />
+                ))
               )}
             </div>
           </P.Content>

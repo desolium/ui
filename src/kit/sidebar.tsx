@@ -256,7 +256,7 @@ export function Sidebar({
                       </button>
                     )
 
-                    if (item.disabled) {
+                    if (item.disabled || !isCollapsed) {
                       return (
                         <li key={item.value} className="ir-sidebar-row">
                           {control}
@@ -266,7 +266,7 @@ export function Sidebar({
 
                     return (
                       <li key={item.value} className="ir-sidebar-row">
-                        <Tooltip.Root open={isCollapsed ? undefined : false}>
+                        <Tooltip.Root>
                           <Tooltip.Trigger asChild>{control}</Tooltip.Trigger>
                           <Tooltip.Portal>
                             <Tooltip.Content

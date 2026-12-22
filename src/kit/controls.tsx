@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -53,11 +54,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     if (prev && !loading && !disabled) respond(nodeRef.current, 'glow')
   }, [loading, disabled])
 
-  function setRef(node: HTMLButtonElement | null) {
-    nodeRef.current = node
-    if (typeof ref === 'function') ref(node)
-    else if (ref) ref.current = node
-  }
+  const setRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      nodeRef.current = node
+      if (typeof ref === 'function') ref(node)
+      else if (ref) ref.current = node
+    },
+    [ref]
+  )
 
   return (
     <button
@@ -375,10 +379,12 @@ export function Slider({
   const noticeTimerRef = useRef(0)
 
   function clearEnd() {
-    window.clearTimeout(noticeTimerRef.current)
-    noticeTimerRef.current = 0
-    setLimit(null)
-    setNotice('')
+    if (noticeTimerRef.current) {
+      window.clearTimeout(noticeTimerRef.current)
+      noticeTimerRef.current = 0
+    }
+    setLimit((prev) => (prev === null ? prev : null))
+    setNotice((prev) => (prev === '' ? prev : ''))
   }
 
   function hitEnd(side: 'min' | 'max', val: number) {
@@ -393,8 +399,10 @@ export function Slider({
   useEffect(() => {
     const end = atEnd(current)
     if (props.disabled || !end) {
-      wallRef.current = null
-      clearEnd()
+      if (wallRef.current !== null || limit !== null || notice !== '') {
+        wallRef.current = null
+        clearEnd()
+      }
     } else if (limit && end !== limit) {
       clearEnd()
     }

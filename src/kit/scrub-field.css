@@ -9,10 +9,11 @@
   border-radius: var(--iris-control);
   background: var(--iris-layer);
   color: var(--iris-text);
-  transition: border-color var(--iris-fast), box-shadow var(--iris-fast), background-color var(--iris-fast);
+  transition: border-color var(--iris-fast), background-color var(--iris-fast);
 }
 .ir-scrub-field:not([data-disabled]):hover {
   border-color: rgb(var(--iris-mono-rgb)/.32);
+  transition-duration: var(--iris-contact-time);
 }
 .ir-scrub-field:not([data-disabled]):is(:focus-within, [data-scrubbing=true]) {
   border-color: var(--iris-focus-edge);
@@ -89,6 +90,7 @@
 .ir-scrub-field:not([data-disabled]) .ir-scrub-field-handle:hover,
 .ir-scrub-field:not([data-disabled])[data-scrubbing=true] .ir-scrub-field-handle {
   background: radial-gradient(circle at center, rgb(var(--iris-mono-rgb) / calc(.1 * var(--iris-sheen))), transparent 80%), var(--iris-wash);
+  transition-duration: var(--iris-contact-time);
 }
 .ir-scrub-field:not([data-disabled]):not([data-scrubbing=true]) .ir-scrub-field-handle[data-ir-tap] .ir-scrub-field-glyph {
   scale: var(--iris-press);

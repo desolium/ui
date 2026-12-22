@@ -20,7 +20,12 @@
     0 0 26px -2px rgb(var(--iris-mono-rgb) / .09),
     var(--iris-shadow);
   transition: opacity var(--iris-enter) var(--iris-ease), transform var(--iris-enter) var(--iris-ease),
-    filter var(--iris-enter) var(--iris-ease), border-color var(--iris-fast), box-shadow var(--iris-fast);
+    filter var(--iris-enter) var(--iris-ease), border-color var(--iris-fast);
+}
+
+.ir-selection-bar[data-interacting][data-open=true] {
+  transition-duration: 0s;
+  filter: none;
 }
 
 .ir-selection-bar:focus-within {
@@ -103,6 +108,8 @@
   gap: 2px;
   min-width: 0;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
   scrollbar-width: none;
   padding: 3px;
   margin: -3px;

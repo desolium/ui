@@ -1,5 +1,8 @@
 import {
+  memo,
+  useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -51,10 +54,10 @@ const TOP_PAD = 6
 const round2 = (n: number) => Math.round(n * 100) / 100
 const pct = (n: number) => (n * 100).toFixed(3) + '%'
 
-function normalizeLevels(raw: HistogramLevels): HistogramLevels {
-  const b = Math.round(clamp(Number.isFinite(raw.black) ? raw.black : 0, 0, 254))
-  const w = Math.round(clamp(Number.isFinite(raw.white) ? raw.white : 255, b + 1, 255))
-  const g = round2(clamp(Number.isFinite(raw.gamma) ? raw.gamma : 1, MIN_GAMMA, MAX_GAMMA))
+function normalizeLevels(raw: HistogramLevels | undefined): HistogramLevels {
+  const b = Math.round(clamp(Number.isFinite(raw?.black) ? raw!.black : 0, 0, 254))
+  const w = Math.round(clamp(Number.isFinite(raw?.white) ? raw!.white : 255, b + 1, 255))
+  const g = round2(clamp(Number.isFinite(raw?.gamma) ? raw!.gamma : 1, MIN_GAMMA, MAX_GAMMA))
   return { black: b, gamma: g, white: w }
 }
 
@@ -80,13 +83,32 @@ function buildPaths(bins: readonly number[], maxVal: number): { line: string; ar
   if (!n || !(maxVal > 0)) return { line: '', area: '' }
 
   const pts: [number, number][] = []
-  const denom = Math.max(1, n - 1)
-  for (let i = 0; i < n; i++) {
-    const raw = bins[i]
-    const v = Number.isFinite(raw) && raw > 0 ? clamp(raw / maxVal, 0, 1) : 0
-    const x = n === 1 ? VIEW_W / 2 : (i / denom) * VIEW_W
-    const y = VIEW_H - v * (VIEW_H - TOP_PAD)
-    pts.push([Number(x.toFixed(2)), Number(y.toFixed(2))])
+  if (n > VIEW_W) {
+    // Downsample high-resolution bin arrays to match SVG pixel width while preserving spikes.
+    const buckets = VIEW_W
+    const denom = buckets - 1
+    for (let b = 0; b < buckets; b++) {
+      const start = Math.floor((b * n) / buckets)
+      const end = Math.max(start + 1, Math.floor(((b + 1) * n) / buckets))
+      let peak = 0
+      for (let i = start; i < end; i++) {
+        const raw = bins[i]
+        if (Number.isFinite(raw) && raw > peak) peak = raw
+      }
+      const v = clamp(peak / maxVal, 0, 1)
+      const x = (b / denom) * VIEW_W
+      const y = VIEW_H - v * (VIEW_H - TOP_PAD)
+      pts.push([Number(x.toFixed(2)), Number(y.toFixed(2))])
+    }
+  } else {
+    const denom = Math.max(1, n - 1)
+    for (let i = 0; i < n; i++) {
+      const raw = bins[i]
+      const v = Number.isFinite(raw) && raw > 0 ? clamp(raw / maxVal, 0, 1) : 0
+      const x = n === 1 ? VIEW_W / 2 : (i / denom) * VIEW_W
+      const y = VIEW_H - v * (VIEW_H - TOP_PAD)
+      pts.push([Number(x.toFixed(2)), Number(y.toFixed(2))])
+    }
   }
 
   if (pts.length === 1) {
@@ -112,26 +134,72 @@ function buildPaths(bins: readonly number[], maxVal: number): { line: string; ar
   return { line, area }
 }
 
-function computeClipping(bins: readonly number[], black: number, white: number) {
+interface PrefixBins {
+  prefix: Float64Array
+  n: number
+  total: number
+}
+
+function buildPrefixBins(bins: readonly number[]): PrefixBins {
   const n = bins.length
-  if (!n) return { shadows: 0, highlights: 0 }
+  const prefix = new Float64Array(n + 1)
   let total = 0
-  let shadowSum = 0
-  let highlightSum = 0
-  const denom = Math.max(1, n - 1)
   for (let i = 0; i < n; i++) {
-    const v = Number.isFinite(bins[i]) && bins[i] > 0 ? bins[i] : 0
-    total += v
-    const level = (i / denom) * 255
-    if (level <= black + 0.001) shadowSum += v
-    if (level >= white - 0.001) highlightSum += v
+    const raw = bins[i]
+    if (Number.isFinite(raw) && raw > 0) total += raw
+    prefix[i + 1] = total
   }
-  if (!(total > 0)) return { shadows: 0, highlights: 0 }
+  return { prefix, n, total }
+}
+
+function computeClipping(sums: PrefixBins, black: number, white: number) {
+  const { prefix, n, total } = sums
+  if (!n || !(total > 0)) return { shadows: 0, highlights: 0 }
+  const denom = Math.max(1, n - 1)
+
+  let maxShadowI = Math.min(n - 1, Math.floor(((black + 0.001) * denom) / 255))
+  while (maxShadowI + 1 < n && ((maxShadowI + 1) / denom) * 255 <= black + 0.001) maxShadowI++
+  while (maxShadowI >= 0 && (maxShadowI / denom) * 255 > black + 0.001) maxShadowI--
+  const shadowSum = maxShadowI >= 0 ? prefix[maxShadowI + 1] : 0
+
+  let minHighlightI = Math.max(0, Math.ceil(((white - 0.001) * denom) / 255))
+  while (minHighlightI > 0 && ((minHighlightI - 1) / denom) * 255 >= white - 0.001) minHighlightI--
+  while (minHighlightI < n && (minHighlightI / denom) * 255 < white - 0.001) minHighlightI++
+  const highlightSum = minHighlightI < n ? total - prefix[minHighlightI] : 0
+
   return {
     shadows: (shadowSum / total) * 100,
     highlights: (highlightSum / total) * 100,
   }
 }
+
+interface CurvePath {
+  key: 'luminance' | 'red' | 'green' | 'blue'
+  line: string
+  area: string
+}
+
+const HistogramStaticCurves = memo(function HistogramStaticCurves({
+  paths,
+}: {
+  paths: readonly CurvePath[]
+}) {
+  return (
+    <>
+      <line x1="64" y1="0" x2="64" y2={VIEW_H} className="ir-histogram-grid" vectorEffect="non-scaling-stroke" />
+      <line x1="128" y1="0" x2="128" y2={VIEW_H} className="ir-histogram-grid" vectorEffect="non-scaling-stroke" />
+      <line x1="192" y1="0" x2="192" y2={VIEW_H} className="ir-histogram-grid" vectorEffect="non-scaling-stroke" />
+      {paths.map(({ key, line, area }) =>
+        line ? (
+          <g key={key} className="ir-histogram-series" data-series={key}>
+            <path d={area} className="ir-histogram-area" />
+            <path d={line} className="ir-histogram-stroke" fill="none" vectorEffect="non-scaling-stroke" />
+          </g>
+        ) : null
+      )}
+    </>
+  )
+})
 
 function maxBin(arrays: readonly (readonly number[] | undefined)[]) {
   let peak = 0
@@ -194,6 +262,7 @@ export function Histogram({
   const [notice, setNotice] = useState('')
 
   const railRef = useRef<HTMLDivElement>(null)
+  const rampRef = useRef<HTMLDivElement>(null)
   const blackRef = useRef<HTMLButtonElement>(null)
   const gammaRef = useRef<HTMLButtonElement>(null)
   const whiteRef = useRef<HTMLButtonElement>(null)
@@ -201,6 +270,11 @@ export function Histogram({
   const latestRef = useRef(levels)
   latestRef.current = levels
   const dragHandleRef = useRef<HandleKind | null>(null)
+  const dragPointerIdRef = useRef<number | null>(null)
+  const railBoxRef = useRef<{ left: number; width: number } | null>(null)
+  const pendingClientXRef = useRef<number | null>(null)
+  const rafRef = useRef(0)
+  const releaseSelectionRef = useRef<(() => void) | null>(null)
   const wallRef = useRef<{ black: -1 | 0 | 1; white: -1 | 0 | 1; gamma: -1 | 0 | 1 }>({
     black: levels.black <= 0 ? -1 : levels.black >= levels.white - 1 ? 1 : 0,
     white: levels.white <= levels.black + 1 ? -1 : levels.white >= 255 ? 1 : 0,
@@ -208,15 +282,50 @@ export function Histogram({
   })
   const hintId = useId()
 
+  function cancelPendingMove() {
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+    pendingClientXRef.current = null
+  }
+
+  function clearDrag() {
+    cancelPendingMove()
+    dragHandleRef.current = null
+    dragPointerIdRef.current = null
+    railBoxRef.current = null
+    releaseSelectionRef.current?.()
+    releaseSelectionRef.current = null
+    setDraggingHandle(null)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current)
+      releaseSelectionRef.current?.()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (disabled && dragHandleRef.current) clearDrag()
+  }, [disabled])
+
   function answerLimit(direction: -1 | 1, message: string) {
-    respond(railRef.current, 'edgeX', direction)
+    respond(rampRef.current ?? railRef.current, 'edgeX', direction)
     respond(readoutRef.current, 'pop')
     setNotice(message)
   }
 
+  function clearNotice() {
+    setNotice((prev) => (prev ? '' : prev))
+  }
+
   function emit(nextRaw: HistogramLevels) {
     const next = normalizeLevels(nextRaw)
-    latestRef.current = next
+    const cur = latestRef.current
+    if (next.black === cur.black && next.gamma === cur.gamma && next.white === cur.white) return
+    if (props.value === undefined) latestRef.current = next
     setLevels(next)
   }
 
@@ -238,7 +347,7 @@ export function Histogram({
       }
     } else {
       wallRef.current.black = 0
-      if (notice) setNotice('')
+      clearNotice()
     }
   }
 
@@ -260,7 +369,7 @@ export function Histogram({
       }
     } else {
       wallRef.current.white = 0
-      if (notice) setNotice('')
+      clearNotice()
     }
   }
 
@@ -281,12 +390,22 @@ export function Histogram({
       }
     } else {
       wallRef.current.gamma = 0
-      if (notice) setNotice('')
+      clearNotice()
     }
   }
 
-  function fractionFromClientX(clientX: number) {
-    const box = railRef.current?.getBoundingClientRect()
+  function measureRail() {
+    const rect = railRef.current?.getBoundingClientRect()
+    if (rect && rect.width > 0) {
+      const box = { left: rect.left, width: rect.width }
+      railBoxRef.current = box
+      return box
+    }
+    return null
+  }
+
+  function fractionFromClientX(clientX: number, useCached: boolean) {
+    const box = (useCached ? railBoxRef.current : null) ?? measureRail()
     if (!box || box.width <= 0) return 0
     return clamp((clientX - box.left) / box.width, 0, 1)
   }
@@ -307,36 +426,73 @@ export function Histogram({
     }
   }
 
+  const applyDragRef = useRef(applyDrag)
+  applyDragRef.current = applyDrag
+
+  function flushPendingMove() {
+    rafRef.current = 0
+    const kind = dragHandleRef.current
+    const clientX = pendingClientXRef.current
+    pendingClientXRef.current = null
+    if (!kind || clientX === null) return
+    applyDragRef.current(kind, fractionFromClientX(clientX, true))
+  }
+
   function beginHandleDrag(kind: HandleKind, e: ReactPointerEvent<HTMLElement>, applyImmediately: boolean) {
     if (disabled || e.button !== 0 || !e.isPrimary) return
     e.stopPropagation()
-    fromPointer(e.currentTarget)
+    measureRail()
     const refMap = { black: blackRef, gamma: gammaRef, white: whiteRef }
-    refMap[kind].current?.focus({ preventScroll: true })
-    e.currentTarget.setPointerCapture(e.pointerId)
-    holdSelection(e.currentTarget)
+    const handleEl = refMap[kind].current
+    if (handleEl) {
+      fromPointer(handleEl)
+      handleEl.focus({ preventScroll: true })
+    }
+    if (e.currentTarget !== handleEl) fromPointer(e.currentTarget)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Synthetic pointer events may not carry an active pointer id.
+    }
+    releaseSelectionRef.current?.()
+    releaseSelectionRef.current = holdSelection(e.currentTarget)
     dragHandleRef.current = kind
+    dragPointerIdRef.current = e.pointerId
     setDraggingHandle(kind)
-    if (applyImmediately) applyDrag(kind, fractionFromClientX(e.clientX))
+    if (applyImmediately) applyDrag(kind, fractionFromClientX(e.clientX, true))
   }
 
   function moveHandleDrag(e: ReactPointerEvent<HTMLElement>) {
     const kind = dragHandleRef.current
-    if (disabled || !kind || !e.isPrimary || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-    applyDrag(kind, fractionFromClientX(e.clientX))
+    if (disabled || !kind || !e.isPrimary || dragPointerIdRef.current !== e.pointerId) return
+    pendingClientXRef.current = e.clientX
+    if (!rafRef.current) {
+      rafRef.current = window.requestAnimationFrame(flushPendingMove)
+    }
   }
 
-  function endHandleDrag(e: ReactPointerEvent<HTMLElement>) {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId)
+  function endHandleDrag(e: ReactPointerEvent<HTMLElement>, commitPending: boolean) {
+    if (dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) return
+    if (commitPending && dragHandleRef.current && pendingClientXRef.current !== null) {
+      const kind = dragHandleRef.current
+      const clientX = pendingClientXRef.current
+      cancelPendingMove()
+      applyDrag(kind, fractionFromClientX(clientX, true))
     }
-    dragHandleRef.current = null
-    setDraggingHandle(null)
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    } catch {
+      // Ignore if capture was already released.
+    }
+    clearDrag()
   }
 
   function handleRailPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (disabled || e.button !== 0 || !e.isPrimary) return
-    const f = fractionFromClientX(e.clientX)
+    e.preventDefault()
+    const f = fractionFromClientX(e.clientX, false)
     const cur = latestRef.current
     const positions: [HandleKind, number][] = [
       ['black', cur.black / 255],
@@ -366,6 +522,12 @@ export function Histogram({
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
         e.preventDefault()
         updateBlack(cur.black + step)
+      } else if (e.key === 'PageDown') {
+        e.preventDefault()
+        updateBlack(cur.black - 10)
+      } else if (e.key === 'PageUp') {
+        e.preventDefault()
+        updateBlack(cur.black + 10)
       } else if (e.key === 'Home') {
         e.preventDefault()
         updateBlack(0)
@@ -383,6 +545,12 @@ export function Histogram({
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
         e.preventDefault()
         updateWhite(cur.white + step)
+      } else if (e.key === 'PageDown') {
+        e.preventDefault()
+        updateWhite(cur.white - 10)
+      } else if (e.key === 'PageUp') {
+        e.preventDefault()
+        updateWhite(cur.white + 10)
       } else if (e.key === 'Home') {
         e.preventDefault()
         updateWhite(cur.black + 1)
@@ -400,6 +568,12 @@ export function Histogram({
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault()
       updateGamma(cur.gamma - step)
+    } else if (e.key === 'PageUp') {
+      e.preventDefault()
+      updateGamma(cur.gamma + 0.25)
+    } else if (e.key === 'PageDown') {
+      e.preventDefault()
+      updateGamma(cur.gamma - 0.25)
     } else if (e.key === 'Home') {
       e.preventDefault()
       updateGamma(MAX_GAMMA)
@@ -427,32 +601,47 @@ export function Histogram({
     e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus()
   }
 
-  const curves: { key: 'luminance' | 'red' | 'green' | 'blue'; bins: readonly number[] }[] =
-    resolvedChannel === 'rgb'
-      ? [
-          ...(data.red?.length ? [{ key: 'red' as const, bins: data.red }] : []),
-          ...(data.green?.length ? [{ key: 'green' as const, bins: data.green }] : []),
-          ...(data.blue?.length ? [{ key: 'blue' as const, bins: data.blue }] : []),
-        ]
-      : resolvedChannel === 'red' && data.red?.length
-        ? [{ key: 'red', bins: data.red }]
+  const { curvePaths, prefixSums } = useMemo(() => {
+    const luma = data.luminance ?? []
+    const curves: { key: 'luminance' | 'red' | 'green' | 'blue'; bins: readonly number[] }[] =
+      resolvedChannel === 'rgb'
+        ? [
+            ...(data.red?.length ? [{ key: 'red' as const, bins: data.red }] : []),
+            ...(data.green?.length ? [{ key: 'green' as const, bins: data.green }] : []),
+            ...(data.blue?.length ? [{ key: 'blue' as const, bins: data.blue }] : []),
+          ]
+        : resolvedChannel === 'red' && data.red?.length
+          ? [{ key: 'red', bins: data.red }]
+          : resolvedChannel === 'green' && data.green?.length
+            ? [{ key: 'green', bins: data.green }]
+            : resolvedChannel === 'blue' && data.blue?.length
+              ? [{ key: 'blue', bins: data.blue }]
+              : [{ key: 'luminance', bins: luma }]
+
+    const peak = maxBin(curves.map((c) => c.bins))
+    const built: CurvePath[] = curves.map(({ key, bins }) => {
+      const { line, area } = buildPaths(bins, peak)
+      return { key, line, area }
+    })
+
+    const activeBins =
+      resolvedChannel === 'red' && data.red?.length
+        ? data.red
         : resolvedChannel === 'green' && data.green?.length
-          ? [{ key: 'green', bins: data.green }]
+          ? data.green
           : resolvedChannel === 'blue' && data.blue?.length
-            ? [{ key: 'blue', bins: data.blue }]
-            : [{ key: 'luminance', bins: data.luminance }]
+            ? data.blue
+            : luma.length
+              ? luma
+              : curves[0]?.bins ?? []
 
-  const peak = maxBin(curves.map((c) => c.bins))
-  const activeBins =
-    resolvedChannel === 'red' && data.red?.length
-      ? data.red
-      : resolvedChannel === 'green' && data.green?.length
-        ? data.green
-        : resolvedChannel === 'blue' && data.blue?.length
-          ? data.blue
-          : data.luminance
+    return {
+      curvePaths: built,
+      prefixSums: buildPrefixBins(activeBins),
+    }
+  }, [data, resolvedChannel])
 
-  const clip = computeClipping(activeBins, levels.black, levels.white)
+  const clip = computeClipping(prefixSums, levels.black, levels.white)
   const blackPos = levels.black / 255
   const whitePos = levels.white / 255
   const gammaPos = midtoneFraction(levels)
@@ -497,6 +686,7 @@ export function Histogram({
             title="Reset levels"
             disabled={disabled || isDefault}
             onClick={() => {
+              wallRef.current = { black: -1, white: 1, gamma: 0 }
               emit(DEFAULT_LEVELS)
               setNotice('Levels reset to defaults')
             }}
@@ -520,22 +710,7 @@ export function Histogram({
 
         <div className="ir-histogram-plot">
           <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none" aria-hidden>
-            {/* Quarter-tone guide lines */}
-            <line x1="64" y1="0" x2="64" y2={VIEW_H} className="ir-histogram-grid" vectorEffect="non-scaling-stroke" />
-            <line x1="128" y1="0" x2="128" y2={VIEW_H} className="ir-histogram-grid" vectorEffect="non-scaling-stroke" />
-            <line x1="192" y1="0" x2="192" y2={VIEW_H} className="ir-histogram-grid" vectorEffect="non-scaling-stroke" />
-
-            {/* Histogram areas and strokes */}
-            {curves.map(({ key, bins }) => {
-              const { line, area } = buildPaths(bins, peak)
-              if (!line) return null
-              return (
-                <g key={key} className="ir-histogram-series" data-series={key}>
-                  <path d={area} className="ir-histogram-area" />
-                  <path d={line} className="ir-histogram-stroke" fill="none" vectorEffect="non-scaling-stroke" />
-                </g>
-              )
-            })}
+            <HistogramStaticCurves paths={curvePaths} />
 
             {/* Shadow & highlight clipped region veils */}
             {levels.black > 0 && (
@@ -583,7 +758,8 @@ export function Histogram({
         </div>
 
         <span className="ir-sr" id={hintId}>
-          Use Left and Right arrows to adjust. Hold Shift for larger steps. Home and End jump to the limits.
+          Use Left and Right arrows to adjust. Hold Shift or use Page Up and Page Down for larger steps. Home and End
+          jump to the limits.
         </span>
 
         <div
@@ -591,14 +767,13 @@ export function Histogram({
           className="ir-histogram-rail"
           onPointerDown={handleRailPointerDown}
           onPointerMove={moveHandleDrag}
-          onPointerUp={endHandleDrag}
-          onPointerCancel={endHandleDrag}
+          onPointerUp={(e) => endHandleDrag(e, true)}
+          onPointerCancel={(e) => endHandleDrag(e, false)}
           onLostPointerCapture={() => {
-            dragHandleRef.current = null
-            setDraggingHandle(null)
+            if (dragHandleRef.current) clearDrag()
           }}
         >
-          <div className="ir-histogram-ramp" aria-hidden />
+          <div ref={rampRef} className="ir-histogram-ramp" aria-hidden />
 
           <button
             ref={blackRef}
@@ -616,13 +791,10 @@ export function Histogram({
             aria-describedby={hintId}
             onPointerDown={(e) => beginHandleDrag('black', e, false)}
             onPointerMove={moveHandleDrag}
-            onPointerUp={endHandleDrag}
-            onPointerCancel={endHandleDrag}
+            onPointerUp={(e) => endHandleDrag(e, true)}
+            onPointerCancel={(e) => endHandleDrag(e, false)}
             onLostPointerCapture={() => {
-              if (dragHandleRef.current === 'black') {
-                dragHandleRef.current = null
-                setDraggingHandle(null)
-              }
+              if (dragHandleRef.current === 'black') clearDrag()
             }}
             onKeyDown={(e) => handleSliderKeyDown('black', e)}
           >
@@ -647,13 +819,10 @@ export function Histogram({
             aria-describedby={hintId}
             onPointerDown={(e) => beginHandleDrag('gamma', e, false)}
             onPointerMove={moveHandleDrag}
-            onPointerUp={endHandleDrag}
-            onPointerCancel={endHandleDrag}
+            onPointerUp={(e) => endHandleDrag(e, true)}
+            onPointerCancel={(e) => endHandleDrag(e, false)}
             onLostPointerCapture={() => {
-              if (dragHandleRef.current === 'gamma') {
-                dragHandleRef.current = null
-                setDraggingHandle(null)
-              }
+              if (dragHandleRef.current === 'gamma') clearDrag()
             }}
             onKeyDown={(e) => handleSliderKeyDown('gamma', e)}
           >
@@ -678,13 +847,10 @@ export function Histogram({
             aria-describedby={hintId}
             onPointerDown={(e) => beginHandleDrag('white', e, false)}
             onPointerMove={moveHandleDrag}
-            onPointerUp={endHandleDrag}
-            onPointerCancel={endHandleDrag}
+            onPointerUp={(e) => endHandleDrag(e, true)}
+            onPointerCancel={(e) => endHandleDrag(e, false)}
             onLostPointerCapture={() => {
-              if (dragHandleRef.current === 'white') {
-                dragHandleRef.current = null
-                setDraggingHandle(null)
-              }
+              if (dragHandleRef.current === 'white') clearDrag()
             }}
             onKeyDown={(e) => handleSliderKeyDown('white', e)}
           >
@@ -716,7 +882,7 @@ export function Histogram({
         </div>
       </div>
 
-      <span className="ir-sr" role="status" aria-live="polite">
+      <span className="ir-sr" role="status" aria-live="polite" aria-atomic="true">
         {notice}
       </span>
     </div>

@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -54,6 +55,10 @@ type DragState =
       started: boolean
       before: Annotation[]
       prevSelectedId: string | null
+      rect: DOMRect
+      pendingX: number | null
+      pendingY: number | null
+      raf: number
     }
   | {
       kind: 'move'
@@ -64,6 +69,10 @@ type DragState =
       orig: Annotation
       moved: boolean
       before: Annotation[]
+      rect: DOMRect
+      pendingX: number | null
+      pendingY: number | null
+      raf: number
     }
   | {
       kind: 'resize'
@@ -73,6 +82,10 @@ type DragState =
       orig: Annotation
       moved: boolean
       before: Annotation[]
+      rect: DOMRect
+      pendingX: number | null
+      pendingY: number | null
+      raf: number
     }
 
 const MIN_BOX = 0.02
@@ -282,7 +295,7 @@ function arrowGeometry(mark: Annotation, width: number, height: number) {
 
 export function Annotator({ label, src = '', alt = '', disabled, ...props }: AnnotatorProps) {
   const [rawMarks, setRawMarks] = useValue<Annotation[]>(props, EMPTY)
-  const marks = rawMarks.map(sanitizeMark)
+  const marks = useMemo(() => rawMarks.map(sanitizeMark), [rawMarks])
 
   const [tool, setTool] = useState<Tool>('select')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -378,9 +391,19 @@ export function Annotator({ label, src = '', alt = '', disabled, ...props }: Ann
     [activeSelectedId, applyMarks, pushPast]
   )
 
+  function cancelDragRaf(drag: DragState | null) {
+    if (drag?.raf) {
+      cancelAnimationFrame(drag.raf)
+      drag.raf = 0
+    }
+  }
+
+  useEffect(() => () => cancelDragRaf(dragRef.current), [])
+
   useEffect(() => {
     if (!disabled || !dragRef.current) return
     const drag = dragRef.current
+    cancelDragRaf(drag)
     dragRef.current = null
     setDragging(false)
     applyMarks(drag.before)
@@ -484,97 +507,19 @@ export function Annotator({ label, src = '', alt = '', disabled, ...props }: Ann
     markRefs.current.get(id)?.focus({ preventScroll: true })
   }
 
-  function pointInCanvas(event: ReactPointerEvent<Element>) {
-    const node = canvasRef.current
-    if (!node) return { x: 0, y: 0 }
-    const rect = node.getBoundingClientRect()
-    const x = rect.width > 0 ? clamp((event.clientX - rect.left) / rect.width, 0, 1) : 0
-    const y = rect.height > 0 ? clamp((event.clientY - rect.top) / rect.height, 0, 1) : 0
+  function pointInRect(rect: DOMRect, clientX: number, clientY: number) {
+    const x = rect.width > 0 ? clamp((clientX - rect.left) / rect.width, 0, 1) : 0
+    const y = rect.height > 0 ? clamp((clientY - rect.top) / rect.height, 0, 1) : 0
     return { x, y }
   }
 
-  function startDraw(event: ReactPointerEvent<HTMLDivElement>) {
-    if (disabled || event.button !== 0 || !event.isPrimary) return
-    if (tool === 'select') {
-      if (event.target === event.currentTarget) setSelectedId(null)
-      return
-    }
-    const { x, y } = pointInCanvas(event)
-    const before = marksRef.current
-    const id = makeId(before)
-    capturePointer(event.currentTarget, event.pointerId)
-    dragRef.current = {
-      kind: 'draw',
-      pointerId: event.pointerId,
-      id,
-      type: tool,
-      x0: x,
-      y0: y,
-      started: false,
-      before,
-      prevSelectedId: activeSelectedId,
-    }
-    setDragging(true)
-  }
-
-  function startMove(event: ReactPointerEvent<Element>, mark: Annotation) {
-    if (disabled || tool !== 'select' || event.button !== 0 || !event.isPrimary) return
-    event.stopPropagation()
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const { x, y } = pointInCanvas(event)
-    setSelectedId(mark.id)
-    const btn = markRefs.current.get(mark.id)
-    if (btn) {
-      fromPointer(btn)
-      btn.focus({ preventScroll: true })
-    }
-    capturePointer(canvas, event.pointerId)
-    dragRef.current = {
-      kind: 'move',
-      pointerId: event.pointerId,
-      id: mark.id,
-      startX: x,
-      startY: y,
-      orig: mark,
-      moved: false,
-      before: marksRef.current,
-    }
-    setDragging(true)
-  }
-
-  function startResize(event: ReactPointerEvent<HTMLSpanElement>, mark: Annotation, handle: HandleKind) {
-    if (disabled || event.button !== 0 || !event.isPrimary) return
-    event.preventDefault()
-    event.stopPropagation()
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const btn = markRefs.current.get(mark.id)
-    if (btn) {
-      fromPointer(btn)
-      btn.focus({ preventScroll: true })
-    }
-    capturePointer(canvas, event.pointerId)
-    dragRef.current = {
-      kind: 'resize',
-      pointerId: event.pointerId,
-      id: mark.id,
-      handle,
-      orig: mark,
-      moved: false,
-      before: marksRef.current,
-    }
-    setDragging(true)
-  }
-
-  function handleCanvasMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current
-    if (!drag || drag.pointerId !== event.pointerId || !event.isPrimary) return
-    const { x, y } = pointInCanvas(event)
+  function applyCanvasPoint(drag: DragState, clientX: number, clientY: number) {
+    const { x, y } = pointInRect(drag.rect, clientX, clientY)
 
     if (drag.kind === 'draw') {
       const dist = Math.hypot(x - drag.x0, y - drag.y0)
       if (!drag.started && dist < 0.01) return
+      const justStarted = !drag.started
       drag.started = true
       const draft: Annotation =
         drag.type === 'arrow'
@@ -594,7 +539,7 @@ export function Annotator({ label, src = '', alt = '', disabled, ...props }: Ann
               width: round4(Math.abs(x - drag.x0)),
               height: round4(Math.abs(y - drag.y0)),
             }
-      setSelectedId(drag.id)
+      if (justStarted) setSelectedId(drag.id)
       applyMarks([...drag.before, draft])
       return
     }
@@ -618,9 +563,128 @@ export function Annotator({ label, src = '', alt = '', disabled, ...props }: Ann
     }
   }
 
+  const applyCanvasPointRef = useRef(applyCanvasPoint)
+  applyCanvasPointRef.current = applyCanvasPoint
+
+  function startDraw(event: ReactPointerEvent<HTMLDivElement>) {
+    if (disabled || event.button !== 0 || !event.isPrimary) return
+    if (tool === 'select') {
+      if (event.target === event.currentTarget) setSelectedId(null)
+      return
+    }
+    const node = canvasRef.current
+    if (!node) return
+    const rect = node.getBoundingClientRect()
+    const { x, y } = pointInRect(rect, event.clientX, event.clientY)
+    const before = marksRef.current
+    const id = makeId(before)
+    capturePointer(event.currentTarget, event.pointerId)
+    dragRef.current = {
+      kind: 'draw',
+      pointerId: event.pointerId,
+      id,
+      type: tool,
+      x0: x,
+      y0: y,
+      started: false,
+      before,
+      prevSelectedId: activeSelectedId,
+      rect,
+      pendingX: null,
+      pendingY: null,
+      raf: 0,
+    }
+    setDragging(true)
+  }
+
+  function startMove(event: ReactPointerEvent<Element>, mark: Annotation) {
+    if (disabled || tool !== 'select' || event.button !== 0 || !event.isPrimary) return
+    event.stopPropagation()
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const { x, y } = pointInRect(rect, event.clientX, event.clientY)
+    setSelectedId(mark.id)
+    const btn = markRefs.current.get(mark.id)
+    if (btn) {
+      fromPointer(btn)
+      btn.focus({ preventScroll: true })
+    }
+    capturePointer(canvas, event.pointerId)
+    dragRef.current = {
+      kind: 'move',
+      pointerId: event.pointerId,
+      id: mark.id,
+      startX: x,
+      startY: y,
+      orig: mark,
+      moved: false,
+      before: marksRef.current,
+      rect,
+      pendingX: null,
+      pendingY: null,
+      raf: 0,
+    }
+    setDragging(true)
+  }
+
+  function startResize(event: ReactPointerEvent<HTMLSpanElement>, mark: Annotation, handle: HandleKind) {
+    if (disabled || event.button !== 0 || !event.isPrimary) return
+    event.preventDefault()
+    event.stopPropagation()
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const btn = markRefs.current.get(mark.id)
+    if (btn) {
+      fromPointer(btn)
+      btn.focus({ preventScroll: true })
+    }
+    capturePointer(canvas, event.pointerId)
+    dragRef.current = {
+      kind: 'resize',
+      pointerId: event.pointerId,
+      id: mark.id,
+      handle,
+      orig: mark,
+      moved: false,
+      before: marksRef.current,
+      rect,
+      pendingX: null,
+      pendingY: null,
+      raf: 0,
+    }
+    setDragging(true)
+  }
+
+  function handleCanvasMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId || !event.isPrimary) return
+    drag.pendingX = event.clientX
+    drag.pendingY = event.clientY
+    if (!drag.raf) {
+      drag.raf = requestAnimationFrame(() => {
+        const current = dragRef.current
+        if (!current) return
+        current.raf = 0
+        const px = current.pendingX
+        const py = current.pendingY
+        current.pendingX = null
+        current.pendingY = null
+        if (px !== null && py !== null) applyCanvasPointRef.current(current, px, py)
+      })
+    }
+  }
+
   function finishDrag(event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
+    cancelDragRaf(drag)
+    const px = !cancelled ? drag.pendingX : null
+    const py = !cancelled ? drag.pendingY : null
+    drag.pendingX = null
+    drag.pendingY = null
+    if (px !== null && py !== null) applyCanvasPoint(drag, px, py)
     dragRef.current = null
     setDragging(false)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -710,6 +774,7 @@ export function Annotator({ label, src = '', alt = '', disabled, ...props }: Ann
     if (event.key === 'Escape' && dragRef.current) {
       event.preventDefault()
       const drag = dragRef.current
+      cancelDragRaf(drag)
       dragRef.current = null
       setDragging(false)
       if (canvasRef.current?.hasPointerCapture(drag.pointerId)) {
@@ -738,7 +803,7 @@ export function Annotator({ label, src = '', alt = '', disabled, ...props }: Ann
     { id: 'redact', name: 'Cover', icon: EyeOff },
   ]
 
-  const arrows = marks.filter((m) => m.type === 'arrow')
+  const arrows = useMemo(() => marks.filter((m) => m.type === 'arrow'), [marks])
 
   return (
     <div
@@ -825,6 +890,7 @@ export function Annotator({ label, src = '', alt = '', disabled, ...props }: Ann
           onLostPointerCapture={() => {
             const drag = dragRef.current
             if (!drag) return
+            cancelDragRaf(drag)
             dragRef.current = null
             setDragging(false)
             if (drag.kind === 'draw') {

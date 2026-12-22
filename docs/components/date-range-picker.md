@@ -48,7 +48,7 @@ Press Enter or Space on the trigger to open the calendar with focus on the start
 
 ## Motion
 
-The trigger softens its label and icon on press while keeping its border sharp. The calendar popover resolves from 6 px of blur over 220 ms, and changing months slides the days slightly in the direction of travel with a 120 ms resolve while blocked days or month limits answer with a short sideways refusal. Completing a range commits immediately while a soft light sweeps once across the chosen days from start to end before the panel closes and the trigger settles with a brief glow. Reduced motion closes immediately on completion and disables travel, blur and sweep motion while keeping the visible status and limit wording intact.
+The trigger softens its label and icon on press while keeping its border sharp. The calendar popover resolves from 6 px of blur over 220 ms, and changing months slides the days slightly in the direction of travel with a 120 ms resolve while blocked days or month limits answer with a short sideways refusal. Completing a range commits and closes immediately so the next action is available right away while the trigger settles with a brief glow. Reduced motion disables travel, blur and glow motion while keeping the visible status and limit wording intact.
 
 ## Related
 

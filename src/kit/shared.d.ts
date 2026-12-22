@@ -13,7 +13,7 @@ export declare const seeThrough: (hex: string) => boolean;
 /** A single color as a background image, so it can share an element with the checkerboard. */
 export declare const flatColor: (color: string) => string;
 export declare const clamp: (v: number, min?: number, max?: number) => number;
-export declare function holdSelection(target: Element): void;
+export declare function holdSelection(target: Element): () => void;
 export declare function ActionKey({ children, className, ...props }: ComponentPropsWithRef<'button'>): import("react").JSX.Element;
 export declare function Readout({ label, children }: {
     label: ReactNode;

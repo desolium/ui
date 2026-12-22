@@ -1,5 +1,7 @@
 import {
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -66,10 +68,11 @@ function preserveNewFocus(event: Event) {
   if (activeElement && activeElement !== body && !panel.contains(activeElement)) event.preventDefault()
 }
 
-function summarizeValues(field: FilterField, values: readonly string[]) {
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+function summarizeValues(optionLabels: ReadonlyMap<string, string>, values: readonly string[]) {
   if (values.length === 0) return { text: 'Any', full: '', collapsed: false }
-  const labelsByValue = new Map(field.options.map((option) => [option.value, option.label]))
-  const labels = values.map((entry) => labelsByValue.get(entry) ?? entry)
+  const labels = values.map((entry) => optionLabels.get(entry) ?? entry)
   const full = labels.join(', ')
   if (labels.length >= 3 || (labels.length > 1 && full.length > 24)) {
     return { text: `${labels.length} selected`, full, collapsed: true }
@@ -173,6 +176,135 @@ function OptionList({
   )
 }
 
+function ChipFilterPanel({
+  field,
+  values,
+  onToggle,
+}: {
+  field: FilterField
+  values: readonly string[]
+  onToggle: (optionValue: string) => void
+}) {
+  return (
+    <>
+      <div className="ir-filter-bar-panel-head">
+        <span className="ir-filter-bar-panel-heading">
+          {field.icon && (
+            <span className="ir-filter-bar-icon" aria-hidden="true">
+              {field.icon}
+            </span>
+          )}
+          <span className="ir-cut">{field.label}</span>
+        </span>
+        <span className="ir-value">{values.length} selected</span>
+      </div>
+      <OptionList field={field} values={values} onToggle={onToggle} />
+    </>
+  )
+}
+
+function AddFilterPanel({
+  addStep,
+  addNavigated,
+  fields,
+  rules,
+  activeAddField,
+  activeAddValues,
+  withFieldIcon,
+  onOpenField,
+  onBack,
+  onToggle,
+}: {
+  addStep: AddStep
+  addNavigated: boolean
+  fields: readonly FilterField[]
+  rules: readonly FilterRule[]
+  activeAddField?: FilterField
+  activeAddValues: readonly string[]
+  withFieldIcon: boolean
+  onOpenField: (fieldValue: string) => void
+  onBack: () => void
+  onToggle: (fieldValue: string, optionValue: string) => void
+}) {
+  if (addStep.kind === 'fields' || !activeAddField) {
+    return (
+      <div key="fields" className="ir-filter-bar-step" data-animate={addNavigated || undefined}>
+        <div className="ir-filter-bar-panel-head">
+          <span className="ir-filter-bar-panel-heading">Filter by</span>
+        </div>
+        <div
+          className="ir-filter-bar-list"
+          role="group"
+          aria-label="Filter fields"
+          onKeyDown={(event) => {
+            if (moveListFocus(event, event.currentTarget, '.ir-filter-bar-field-option:enabled')) {
+              return
+            }
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+            const forwardKey = event.currentTarget.matches(':dir(rtl)') ? 'ArrowLeft' : 'ArrowRight'
+            if (event.key === forwardKey && event.target instanceof HTMLButtonElement) {
+              const targetField = event.target.dataset.field
+              if (targetField) {
+                event.preventDefault()
+                onOpenField(targetField)
+              }
+            }
+          }}
+        >
+          {fields.map((field) => {
+            const count = rules.find((rule) => rule.field === field.value)?.values.length ?? 0
+            return (
+              <button
+                key={field.value}
+                type="button"
+                {...pressFeedback}
+                className="ir-option ir-filter-bar-option ir-filter-bar-field-option"
+                data-field={field.value}
+                onClick={() => onOpenField(field.value)}
+              >
+                <span className="ir-label">
+                  {(field.icon || withFieldIcon) && (
+                    <span className="ir-option-icon" aria-hidden="true">
+                      {field.icon}
+                    </span>
+                  )}
+                  <span className="ir-cut">{field.label}</span>
+                </span>
+                <span className="ir-filter-bar-option-meta" aria-hidden="true">
+                  {count > 0 && <span className="ir-value">{count}</span>}
+                  <ChevronRight size={14} className="ir-filter-bar-chevron" />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      key={'options-' + activeAddField.value}
+      className="ir-filter-bar-step"
+      data-animate={addNavigated || undefined}
+    >
+      <div className="ir-filter-bar-panel-head" data-back="">
+        <ActionKey className="ir-filter-bar-back" aria-label="Back to fields" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden="true" />
+          Back
+        </ActionKey>
+        <span className="ir-cut ir-filter-bar-panel-title">{activeAddField.label}</span>
+      </div>
+      <OptionList
+        field={activeAddField}
+        values={activeAddValues}
+        onToggle={(optionValue) => onToggle(activeAddField.value, optionValue)}
+        onBack={onBack}
+      />
+    </div>
+  )
+}
+
 export function FilterBar({ label, fields = [], results, disabled, ...props }: FilterBarProps) {
   const [raw, setRules] = useValue<FilterRule[]>(props, [])
   const [addOpen, setAddOpen] = useState(false)
@@ -205,26 +337,43 @@ export function FilterBar({ label, fields = [], results, disabled, ...props }: F
     }
   }, [disabled, addOpen, chipPopover])
 
-  const fieldMap = new Map(fields.map((field) => [field.value, field]))
-  const rules: FilterRule[] = []
-  for (const rule of raw) {
-    const field = fieldMap.get(rule.field)
-    if (!field) continue
-    const validOptions = new Set(field.options.map((option) => option.value))
-    const values: string[] = []
-    for (const entry of rule.values) {
-      if (validOptions.has(entry) && !values.includes(entry)) values.push(entry)
+  const { fieldIndex, withFieldIcon } = useMemo(() => {
+    const index = new Map<string, { field: FilterField; optionLabels: Map<string, string> }>()
+    let hasIcon = false
+    for (const field of fields) {
+      const optionLabels = new Map<string, string>()
+      for (const option of field.options) optionLabels.set(option.value, option.label)
+      index.set(field.value, { field, optionLabels })
+      if (field.icon) hasIcon = true
     }
-    if (values.length > 0) {
-      rules.push({
-        field: rule.field,
-        operator: rule.operator === 'is not' ? 'is not' : 'is',
-        values,
-      })
-    }
-  }
+    return { fieldIndex: index, withFieldIcon: hasIcon }
+  }, [fields])
 
-  useEffect(() => {
+  const rules = useMemo(() => {
+    const out: FilterRule[] = []
+    for (const rule of raw) {
+      const entry = fieldIndex.get(rule.field)
+      if (!entry) continue
+      const seen = new Set<string>()
+      const values: string[] = []
+      for (const value of rule.values) {
+        if (entry.optionLabels.has(value) && !seen.has(value)) {
+          seen.add(value)
+          values.push(value)
+        }
+      }
+      if (values.length > 0) {
+        out.push({
+          field: rule.field,
+          operator: rule.operator === 'is not' ? 'is not' : 'is',
+          values,
+        })
+      }
+    }
+    return out
+  }, [raw, fieldIndex])
+
+  useBeforePaint(() => {
     const pending = pendingFocus.current
     if (!pending) return
     pendingFocus.current = null
@@ -255,7 +404,7 @@ export function FilterBar({ label, fields = [], results, disabled, ...props }: F
   }, [rules.length, chipPopover])
 
   // Move focus cleanly when switching between fields and options inside the Add filter popover.
-  useEffect(() => {
+  useBeforePaint(() => {
     if (!addOpen || !addNavigated) return
     const panel = addPanelRef.current
     if (!panel) return
@@ -379,19 +528,21 @@ export function FilterBar({ label, fields = [], results, disabled, ...props }: F
     announce('Cleared all filters.')
   }
 
+  const seenFields = new Set<string>()
   const displayItems: { rule: FilterRule; ruleIndex: number; detached: boolean; key: string }[] = rules.map(
-    (rule, index) => ({
-      rule,
-      ruleIndex: index,
-      detached: false,
-      key:
-        rules.findIndex((item) => item.field === rule.field) === index
-          ? rule.field
-          : `${rule.field}-${index}`,
-    })
+    (rule, index) => {
+      const first = !seenFields.has(rule.field)
+      seenFields.add(rule.field)
+      return {
+        rule,
+        ruleIndex: index,
+        detached: false,
+        key: first ? rule.field : `${rule.field}-${index}`,
+      }
+    }
   )
 
-  if (chipPopover?.detached && fieldMap.has(chipPopover.field)) {
+  if (chipPopover?.detached && fieldIndex.has(chipPopover.field)) {
     const insertAt = clamp(chipPopover.ruleIndex, 0, displayItems.length)
     displayItems.splice(insertAt, 0, {
       rule: { field: chipPopover.field, operator: chipPopover.operator, values: [] },
@@ -401,10 +552,9 @@ export function FilterBar({ label, fields = [], results, disabled, ...props }: F
     })
   }
 
-  const activeAddField = addStep.kind === 'options' ? fieldMap.get(addStep.field) : undefined
+  const activeAddField = addStep.kind === 'options' ? fieldIndex.get(addStep.field)?.field : undefined
   const activeAddValues =
     activeAddField ? rules.find((rule) => rule.field === activeAddField.value)?.values ?? [] : []
-  const withFieldIcon = fields.some((field) => field.icon)
   const hasResults = results !== undefined && Number.isFinite(results)
   const safeResults = hasResults ? Math.max(0, Math.round(results)) : 0
 
@@ -421,9 +571,10 @@ export function FilterBar({ label, fields = [], results, disabled, ...props }: F
       </span>
 
       {displayItems.map((item) => {
-        const field = fieldMap.get(item.rule.field)
-        if (!field) return null
-        const summary = summarizeValues(field, item.rule.values)
+        const entry = fieldIndex.get(item.rule.field)
+        if (!entry) return null
+        const { field, optionLabels } = entry
+        const summary = summarizeValues(optionLabels, item.rule.values)
         const isEditing =
           chipPopover !== null &&
           chipPopover.detached === item.detached &&
@@ -535,18 +686,7 @@ export function FilterBar({ label, fields = [], results, disabled, ...props }: F
                     preserveNewFocus(event)
                   }}
                 >
-                  <div className="ir-filter-bar-panel-head">
-                    <span className="ir-filter-bar-panel-heading">
-                      {field.icon && (
-                        <span className="ir-filter-bar-icon" aria-hidden="true">
-                          {field.icon}
-                        </span>
-                      )}
-                      <span className="ir-cut">{field.label}</span>
-                    </span>
-                    <span className="ir-value">{item.rule.values.length} selected</span>
-                  </div>
-                  <OptionList field={field} values={item.rule.values} onToggle={toggleFromChip} />
+                  <ChipFilterPanel field={field} values={item.rule.values} onToggle={toggleFromChip} />
                 </P.Content>
               </P.Portal>
             </P.Root>
@@ -610,89 +750,18 @@ export function FilterBar({ label, fields = [], results, disabled, ...props }: F
             }}
             onCloseAutoFocus={preserveNewFocus}
           >
-            {addStep.kind === 'fields' || !activeAddField ? (
-              <div
-                key="fields"
-                className="ir-filter-bar-step"
-                data-animate={addNavigated || undefined}
-              >
-                <div className="ir-filter-bar-panel-head">
-                  <span className="ir-filter-bar-panel-heading">Filter by</span>
-                </div>
-                <div
-                  className="ir-filter-bar-list"
-                  role="group"
-                  aria-label="Filter fields"
-                  onKeyDown={(event) => {
-                    if (moveListFocus(event, event.currentTarget, '.ir-filter-bar-field-option:enabled')) {
-                      return
-                    }
-                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-                    const forwardKey = event.currentTarget.matches(':dir(rtl)')
-                      ? 'ArrowLeft'
-                      : 'ArrowRight'
-                    if (event.key === forwardKey && event.target instanceof HTMLButtonElement) {
-                      const targetField = event.target.dataset.field
-                      if (targetField) {
-                        event.preventDefault()
-                        openAddField(targetField)
-                      }
-                    }
-                  }}
-                >
-                  {fields.map((field) => {
-                    const count = rules.find((rule) => rule.field === field.value)?.values.length ?? 0
-                    return (
-                      <button
-                        key={field.value}
-                        type="button"
-                        {...pressFeedback}
-                        className="ir-option ir-filter-bar-option ir-filter-bar-field-option"
-                        data-field={field.value}
-                        onClick={() => openAddField(field.value)}
-                      >
-                        <span className="ir-label">
-                          {(field.icon || withFieldIcon) && (
-                            <span className="ir-option-icon" aria-hidden="true">
-                              {field.icon}
-                            </span>
-                          )}
-                          <span className="ir-cut">{field.label}</span>
-                        </span>
-                        <span className="ir-filter-bar-option-meta" aria-hidden="true">
-                          {count > 0 && <span className="ir-value">{count}</span>}
-                          <ChevronRight size={14} className="ir-filter-bar-chevron" />
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            ) : (
-              <div
-                key={'options-' + activeAddField.value}
-                className="ir-filter-bar-step"
-                data-animate={addNavigated || undefined}
-              >
-                <div className="ir-filter-bar-panel-head" data-back="">
-                  <ActionKey
-                    className="ir-filter-bar-back"
-                    aria-label="Back to fields"
-                    onClick={backToFields}
-                  >
-                    <ArrowLeft size={14} aria-hidden="true" />
-                    Back
-                  </ActionKey>
-                  <span className="ir-cut ir-filter-bar-panel-title">{activeAddField.label}</span>
-                </div>
-                <OptionList
-                  field={activeAddField}
-                  values={activeAddValues}
-                  onToggle={(optionValue) => toggleFromAdd(activeAddField.value, optionValue)}
-                  onBack={backToFields}
-                />
-              </div>
-            )}
+            <AddFilterPanel
+              addStep={addStep}
+              addNavigated={addNavigated}
+              fields={fields}
+              rules={rules}
+              activeAddField={activeAddField}
+              activeAddValues={activeAddValues}
+              withFieldIcon={withFieldIcon}
+              onOpenField={openAddField}
+              onBack={backToFields}
+              onToggle={toggleFromAdd}
+            />
           </P.Content>
         </P.Portal>
       </P.Root>

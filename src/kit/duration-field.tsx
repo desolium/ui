@@ -137,20 +137,21 @@ function parsePastedDuration(
     return combineParts(nums, specs)
   }
 
-  // Handle common shorthand such as pasting mm:ss into hh:mm:ss or mm:ss:ff.
+  // Handle common shorthand such as pasting mm:ss into hh:mm:ss or mm:ss:ff, or hh:mm:ss:ff into mm:ss:ff.
   if (nums.length === 2) {
     const [m, s] = nums
     if (s > 59) return null
     return (m * 60 + s) * rate
   }
   if (nums.length === 3) {
-    const [a, b, c] = nums
-    if (hasFrames && specs.length === 3) {
-      if (b > 59 || c >= rate) return null
-      return (a * 60 + b) * rate + c
-    }
-    if (b > 59 || c > 59) return null
-    return (a * 3600 + b * 60 + c) * rate
+    const [h, m, s] = nums
+    if (m > 59 || s > 59) return null
+    return (h * 3600 + m * 60 + s) * rate
+  }
+  if (nums.length === 4 && hasFrames) {
+    const [h, m, s, f] = nums
+    if (m > 59 || s > 59 || f >= rate) return null
+    return (h * 3600 + m * 60 + s) * rate + f
   }
   return null
 }
@@ -208,9 +209,11 @@ export function DurationField({
   const boxRef = useRef<HTMLDivElement>(null)
   const inputsRef = useRef<(HTMLInputElement | null)[]>([])
   const skipBlurRef = useRef(false)
+  const composingRef = useRef(false)
   const wallRef = useRef<'min' | 'max' | number | null>(null)
   const repeatingRef = useRef(false)
   const timerRef = useRef(0)
+  const selectRafRef = useRef(0)
   const prevErrorRef = useRef(error)
 
   useEffect(() => {
@@ -221,11 +224,38 @@ export function DurationField({
 
   useEffect(() => {
     if (!disabled && !readOnly) return
+    composingRef.current = false
     setDraft(null)
     clearFeedback()
   }, [disabled, readOnly])
 
-  useEffect(() => () => window.clearTimeout(timerRef.current), [])
+  useEffect(() => {
+    composingRef.current = false
+    setDraft(null)
+  }, [format, rate])
+
+  useEffect(() => {
+    if (currentTicks > minTicks && currentTicks < maxTicks) {
+      clearFeedback()
+    }
+  }, [currentTicks, minTicks, maxTicks])
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(timerRef.current)
+      window.cancelAnimationFrame(selectRafRef.current)
+    },
+    []
+  )
+
+  function scheduleSelect(input: HTMLInputElement | null) {
+    if (!input) return
+    window.cancelAnimationFrame(selectRafRef.current)
+    selectRafRef.current = window.requestAnimationFrame(() => {
+      selectRafRef.current = 0
+      if (input.ownerDocument.activeElement === input) input.select()
+    })
+  }
 
   function clearFeedback() {
     window.clearTimeout(timerRef.current)
@@ -243,8 +273,8 @@ export function DurationField({
     }, 1400)
   }
 
-  function hitBound(side: 'min' | 'max', isRepeat = false) {
-    if (isRepeat && wallRef.current === side) return
+  function hitBound(side: 'min' | 'max') {
+    if (wallRef.current === side) return
     const direction = (side === 'max' ? 1 : -1) as 1 | -1
     respond(boxRef.current, 'edgeX', direction)
     wallRef.current = side
@@ -267,24 +297,24 @@ export function DurationField({
     scheduleClear()
   }
 
-  function commitTicks(rawTicks: number, isRepeat = false) {
+  function commitTicks(rawTicks: number) {
     const bounded = clamp(Math.round(rawTicks), minTicks, maxTicks)
     setSeconds(ticksToSeconds(bounded))
     setDraft(null)
     if (rawTicks < minTicks) {
-      hitBound('min', isRepeat)
+      hitBound('min')
     } else if (rawTicks > maxTicks) {
-      hitBound('max', isRepeat)
+      hitBound('max')
     } else {
       clearFeedback()
     }
   }
 
-  function commitSegmentValue(index: number, nextPart: number, isRepeat = false) {
+  function commitSegmentValue(index: number, nextPart: number) {
     const nextParts = [...parts]
     nextParts[index] = nextPart
     const total = combineParts(nextParts, specs)
-    commitTicks(total, isRepeat)
+    commitTicks(total)
   }
 
   function focusSegment(index: number) {
@@ -295,7 +325,7 @@ export function DurationField({
   }
 
   function jumpSegment(from: number, to: number, shouldCommit: boolean, popCompleted = false) {
-    if (shouldCommit && draft?.index === from && draft.text !== '') {
+    if (shouldCommit && draft?.index === from && /^\d+$/.test(draft.text)) {
       commitSegmentValue(from, Number(draft.text))
       if (popCompleted) respond(inputsRef.current[from], 'pop')
     } else {
@@ -305,12 +335,20 @@ export function DurationField({
     focusSegment(to)
   }
 
-  function handleSegmentChange(index: number, next: string) {
+  function handleSegmentChange(index: number, next: string, fromComposition = false) {
     if (disabled || readOnly) return
+    if (composingRef.current && !fromComposition) {
+      setDraft({ index, text: next })
+      return
+    }
     const spec = specs[index]
-    const digitsOnly = new RegExp(`^\\d{0,${spec.digits}}$`)
-    if (!digitsOnly.test(next) || (next !== '' && Number(next) > spec.max)) {
+    const valid = /^\d*$/.test(next) && next.length <= spec.digits && (next === '' || Number(next) <= spec.max)
+    if (!valid) {
+      if (fromComposition) setDraft(null)
       refuseSegment(index)
+      if (fromComposition || draft?.index !== index) {
+        scheduleSelect(inputsRef.current[index])
+      }
       return
     }
     clearFeedback()
@@ -333,7 +371,7 @@ export function DurationField({
     }
   }
 
-  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+  function handlePaste(index: number, event: ClipboardEvent<HTMLInputElement>) {
     if (disabled || readOnly) return
     const text = event.clipboardData.getData('text')
     const parsedTicks = parsePastedDuration(text, specs, rate, hasFrames)
@@ -350,24 +388,36 @@ export function DurationField({
       setStatus(`Set duration to ${formatParts(splitTicks(parsedTicks, specs), specs)}`)
       scheduleClear()
     }
+    scheduleSelect(inputsRef.current[index])
   }
 
   function handleSegmentKeyDown(index: number, event: KeyboardEvent<HTMLInputElement>) {
-    if (disabled || readOnly || event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (
+      disabled ||
+      readOnly ||
+      composingRef.current ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    ) {
+      return
+    }
     repeatingRef.current = event.repeat
     const spec = specs[index]
     const input = event.currentTarget
     const isEditing = draft?.index === index
+    const hasDigits = isEditing && /^\d+$/.test(draft.text)
 
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'PageUp' || event.key === 'PageDown') {
       event.preventDefault()
-      const baseTicks =
-        isEditing && draft.text !== ''
-          ? combineParts(
-              parts.map((p, idx) => (idx === index ? Number(draft.text) : p)),
-              specs
-            )
-          : currentTicks
+      const baseTicks = hasDigits
+        ? combineParts(
+            parts.map((p, idx) => (idx === index ? Number(draft.text) : p)),
+            specs
+          )
+        : currentTicks
       const direction = event.key === 'ArrowUp' || event.key === 'PageUp' ? 1 : -1
       const multiplier = event.key === 'PageUp' || event.key === 'PageDown' || event.shiftKey ? 10 : 1
       const rawNext = baseTicks + direction * spec.unitTicks * multiplier
@@ -379,11 +429,9 @@ export function DurationField({
             : null
       setSeconds(ticksToSeconds(rawNext))
       setDraft(null)
-      if (hit) hitBound(hit, event.repeat)
+      if (hit) hitBound(hit)
       else clearFeedback()
-      requestAnimationFrame(() => {
-        if (input.ownerDocument.activeElement === input) input.select()
-      })
+      scheduleSelect(input)
       return
     }
 
@@ -391,11 +439,9 @@ export function DurationField({
       event.preventDefault()
       setDraft(null)
       setSeconds(ticksToSeconds(minTicks))
-      if (currentTicks <= minTicks) hitBound('min', event.repeat)
+      if (currentTicks <= minTicks) hitBound('min')
       else clearFeedback()
-      requestAnimationFrame(() => {
-        if (input.ownerDocument.activeElement === input) input.select()
-      })
+      scheduleSelect(input)
       return
     }
 
@@ -403,11 +449,9 @@ export function DurationField({
       event.preventDefault()
       setDraft(null)
       setSeconds(ticksToSeconds(maxTicks))
-      if (currentTicks >= maxTicks) hitBound('max', event.repeat)
+      if (currentTicks >= maxTicks) hitBound('max')
       else clearFeedback()
-      requestAnimationFrame(() => {
-        if (input.ownerDocument.activeElement === input) input.select()
-      })
+      scheduleSelect(input)
       return
     }
 
@@ -437,16 +481,14 @@ export function DurationField({
 
     if (event.key === 'Enter') {
       event.preventDefault()
-      if (isEditing && draft.text !== '') {
+      if (hasDigits) {
         commitSegmentValue(index, Number(draft.text))
         if (index < specs.length - 1) respond(inputsRef.current[index], 'pop')
         else respond(boxRef.current, 'glow')
       } else {
         setDraft(null)
       }
-      requestAnimationFrame(() => {
-        if (input.ownerDocument.activeElement === input) input.select()
-      })
+      scheduleSelect(input)
       return
     }
 
@@ -455,9 +497,7 @@ export function DurationField({
       event.stopPropagation()
       clearFeedback()
       setDraft(null)
-      requestAnimationFrame(() => {
-        if (input.ownerDocument.activeElement === input) input.select()
-      })
+      scheduleSelect(input)
     }
   }
 
@@ -482,6 +522,7 @@ export function DurationField({
         ref={boxRef}
         className="ir-duration-field-box"
         data-size={size}
+        data-segments={specs.length}
         data-error={!!error || undefined}
         data-disabled={disabled || undefined}
         data-readonly={readOnly || undefined}
@@ -489,6 +530,10 @@ export function DurationField({
         onClick={(event) => {
           if (disabled) return
           if (event.target instanceof Element && event.target.closest('input')) return
+          if (event.target instanceof Element && event.target.closest('.ir-duration-field-format')) {
+            focusSegment(specs.length - 1)
+            return
+          }
           focusSegment(0)
         }}
       >
@@ -497,7 +542,8 @@ export function DurationField({
           {specs.map((spec, index) => {
             const isEditing = draft?.index === index
             const text = isEditing ? draft.text : padDigits(parts[index], spec.digits)
-            const numeric = isEditing && draft.text !== '' ? Number(draft.text) : parts[index]
+            const numeric =
+              isEditing && /^\d+$/.test(draft.text) ? Number(draft.text) : parts[index]
             return (
               <Fragment key={spec.key}>
                 {index > 0 && (
@@ -521,6 +567,7 @@ export function DurationField({
                   aria-valuemin={0}
                   aria-valuemax={spec.max}
                   aria-invalid={!!error || undefined}
+                  aria-describedby={noteId}
                   disabled={disabled}
                   readOnly={readOnly}
                   autoComplete="off"
@@ -528,20 +575,28 @@ export function DurationField({
                   value={text}
                   onFocus={(event) => event.currentTarget.select()}
                   onClick={(event) => event.currentTarget.select()}
+                  onCompositionStart={() => {
+                    composingRef.current = true
+                  }}
+                  onCompositionEnd={(event) => {
+                    composingRef.current = false
+                    handleSegmentChange(index, event.currentTarget.value, true)
+                  }}
                   onChange={(event) => handleSegmentChange(index, event.currentTarget.value)}
-                  onPaste={handlePaste}
+                  onPaste={(event) => handlePaste(index, event)}
                   onKeyDown={(event) => handleSegmentKeyDown(index, event)}
                   onKeyUp={() => {
                     repeatingRef.current = false
                   }}
                   onBlur={() => {
                     repeatingRef.current = false
+                    composingRef.current = false
                     if (skipBlurRef.current) {
                       skipBlurRef.current = false
                       return
                     }
                     if (draft?.index === index) {
-                      if (draft.text !== '') commitSegmentValue(index, Number(draft.text))
+                      if (/^\d+$/.test(draft.text)) commitSegmentValue(index, Number(draft.text))
                       else setDraft(null)
                     }
                   }}

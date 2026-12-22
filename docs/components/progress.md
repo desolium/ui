@@ -11,17 +11,22 @@ import { Button, Progress } from '@desolium/iris'
 
 export function Example() {
   const [value, setValue] = useState(68)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => clearInterval(timer.current), [])
+  const frame = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
   function replay() {
-    clearInterval(timer.current)
+    cancelAnimationFrame(frame.current)
     setValue(0)
+    let last = 0
     const start = performance.now()
-    timer.current = window.setInterval(() => {
-      const next = Math.min(100, Math.floor((performance.now() - start) / 25))
-      setValue(next)
-      if (next === 100) clearInterval(timer.current)
-    }, 50)
+    const step = (now: number) => {
+      const next = Math.min(100, Math.floor((now - start) / 25))
+      if (next !== last) {
+        last = next
+        setValue(next)
+      }
+      if (next < 100) frame.current = requestAnimationFrame(step)
+    }
+    frame.current = requestAnimationFrame(step)
   }
   const label =
     value === 100

@@ -16,12 +16,9 @@
   border-radius: var(--iris-surface);
   box-shadow: inset 0 1px rgb(var(--iris-mono-rgb) / .06), var(--iris-shadow);
   overflow: hidden;
-  will-change: transform;
   transition:
-    opacity var(--iris-enter) var(--iris-ease),
-    filter var(--iris-enter) var(--iris-ease),
-    border-color var(--iris-fast),
-    box-shadow var(--iris-fast);
+    opacity var(--iris-fast) var(--iris-ease),
+    border-color var(--iris-fast);
 }
 
 .ir-floating-panel[data-contained='true'] {
@@ -31,25 +28,28 @@
   max-height: calc(100% - var(--ir-fp-margin, 12px) * 2);
 }
 
-@starting-style {
-  .ir-floating-panel[data-open='true']:not([data-interacting]) {
+.ir-floating-panel[data-open='true']:not([data-interacting]):not([data-dragging='true']) {
+  animation: ir-floating-panel-in var(--iris-enter) var(--iris-ease);
+}
+
+@keyframes ir-floating-panel-in {
+  from {
     opacity: .2;
     filter: blur(6px);
   }
-}
-
-.ir-floating-panel[data-interacting] {
-  opacity: 1;
-  filter: none;
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
 }
 
 .ir-floating-panel[data-open='false'] {
   opacity: 0;
-  transition-duration: var(--iris-fast);
   pointer-events: none;
 }
 
 .ir-floating-panel[data-dragging='true'] {
+  will-change: transform;
   border-color: var(--iris-rim);
   transition: none !important;
   animation: none !important;

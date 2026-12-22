@@ -3,9 +3,11 @@ import { respond } from './respond'
 import { acceptsFile, countFiles, fileExtension, fileKey, fileSize, hasFiles } from './files'
 import {
   forwardRef,
+  memo,
   useEffect,
   useId,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type InputHTMLAttributes,
@@ -82,11 +84,12 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
 
   const limit =
     maxLength != null && Number.isFinite(maxLength) && maxLength >= 0 ? Math.floor(maxLength) : undefined
-  const [uncontrolledLength, setUncontrolledLength] = useState(() =>
-    input.defaultValue != null ? String(input.defaultValue).length : 0
+  const [uncontrolledAtLimit, setUncontrolledAtLimit] = useState(
+    () => limit != null && (input.defaultValue != null ? String(input.defaultValue).length : 0) >= limit
   )
-  const length = input.value !== undefined ? String(input.value).length : uncontrolledLength
-  const atLimit = limit != null && length >= limit
+  const atLimit =
+    limit != null &&
+    (input.value !== undefined ? String(input.value).length >= limit : uncontrolledAtLimit)
   const wasAtLimitRef = useRef(atLimit)
   const [limitNotice, setLimitNotice] = useState('')
 
@@ -114,6 +117,10 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
   useEffect(() => {
     announcedRef.current = false
     setLimitNotice('')
+    if (input.value === undefined) {
+      const currentLen = inputRef.current?.value.length ?? 0
+      setUncontrolledAtLimit(limit != null && currentLen >= limit)
+    }
   }, [limit])
 
   useEffect(() => {
@@ -176,10 +183,13 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
           aria-invalid={!!error || input['aria-invalid']}
           aria-describedby={description || undefined}
           onChange={(e) => {
-            if (input.value === undefined) setUncontrolledLength(e.currentTarget.value.length)
-            if (limit != null && e.currentTarget.value.length < limit && announcedRef.current) {
-              announcedRef.current = false
-              setLimitNotice('')
+            if (limit != null) {
+              const len = e.currentTarget.value.length
+              if (input.value === undefined) setUncontrolledAtLimit(len >= limit)
+              if (len < limit && announcedRef.current) {
+                announcedRef.current = false
+                setLimitNotice('')
+              }
             }
             onChange?.(e)
           }}
@@ -192,10 +202,12 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
             onKeyUp?.(e)
           }}
           onPaste={(e) => {
-            pasteLenRef.current = e.clipboardData.getData('text').replace(/[\r\n]/g, '').length
-            queueMicrotask(() => {
-              pasteLenRef.current = null
-            })
+            if (limit != null) {
+              pasteLenRef.current = e.clipboardData.getData('text').replace(/[\r\n]/g, '').length
+              queueMicrotask(() => {
+                pasteLenRef.current = null
+              })
+            }
             onPaste?.(e)
           }}
           onBlur={(e) => {
@@ -275,6 +287,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
   }, [text, cleared])
 
   function update(next: string) {
+    if (next && cleared) setCleared('')
     if (value === undefined) setDraft(next)
     onValueChange?.(next)
   }
@@ -373,6 +386,44 @@ function OptionLabel({ option, reserveIcon }: { option: Choice; reserveIcon?: bo
     </span>
   )
 }
+const SelectOptions = memo(function SelectOptions({
+  options,
+  withIcon,
+}: {
+  options: readonly Choice[]
+  withIcon: boolean
+}) {
+  return (
+    <Base.Viewport>
+      {options.map((o) => (
+        <Base.Item
+          {...pressFeedback}
+          key={o.value}
+          value={o.value}
+          textValue={o.label}
+          disabled={o.disabled}
+          className="ir-option"
+        >
+          <Base.ItemText>
+            <OptionLabel option={o} reserveIcon={withIcon} />
+          </Base.ItemText>
+          <Base.ItemIndicator className="ir-mark">
+            <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path
+                pathLength="1"
+                d="m3 8 3.5 3.5L13 5"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </Base.ItemIndicator>
+        </Base.Item>
+      ))}
+    </Base.Viewport>
+  )
+})
+
 export function Select({
   label,
   options,
@@ -390,8 +441,16 @@ export function Select({
   if (labelState.prev !== current) {
     setLabelState({ prev: current, changed: true })
   }
-  const selected = options.find((option) => option.value === current)
-  const withIcon = options.some((option) => option.icon)
+  const { optionMap, withIcon } = useMemo(() => {
+    const map = new Map<string, Choice>()
+    let hasIcon = false
+    for (const option of options) {
+      if (!map.has(option.value)) map.set(option.value, option)
+      if (option.icon) hasIcon = true
+    }
+    return { optionMap: map, withIcon: hasIcon }
+  }, [options])
+  const selected = optionMap.get(current)
   return (
     <Base.Root
       {...props}
@@ -432,33 +491,7 @@ export function Select({
             event.currentTarget.dataset.interacting = ''
           }}
         >
-          <Base.Viewport>
-            {options.map((o) => (
-              <Base.Item
-                {...pressFeedback}
-                key={o.value}
-                value={o.value}
-                textValue={o.label}
-                disabled={o.disabled}
-                className="ir-option"
-              >
-                <Base.ItemText>
-                  <OptionLabel option={o} reserveIcon={withIcon} />
-                </Base.ItemText>
-                <Base.ItemIndicator className="ir-mark">
-                  <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path
-                      pathLength="1"
-                      d="m3 8 3.5 3.5L13 5"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </Base.ItemIndicator>
-              </Base.Item>
-            ))}
-          </Base.Viewport>
+          <SelectOptions options={options} withIcon={withIcon} />
         </Base.Content>
       </Base.Portal>
     </Base.Root>
@@ -639,7 +672,7 @@ export function FileUpload({
         aria-describedby={message}
       >
         <span ref={sheetsRef} className="ir-sheets" aria-hidden>
-          <span key={sheetKey} className="ir-sheet" data-changed={changed || undefined}>
+          <span key={sheetKey} className="ir-upload-sheet" data-changed={changed || undefined}>
             {file ? extension || <FileText size={18} /> : <ArrowUpFromLine size={18} />}
           </span>
         </span>

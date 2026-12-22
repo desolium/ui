@@ -38,6 +38,10 @@
   background: var(--iris-wash);
 }
 
+.ir-gauge-status[data-changed='true'] {
+  animation: ir-resolve var(--iris-fast) var(--iris-ease);
+}
+
 .ir-gauge-status[data-tone] {
   color: rgb(var(--ir-tone));
   border-color: rgb(var(--ir-tone) / .28);
@@ -105,6 +109,10 @@
   stroke: var(--iris-text);
   stroke-width: 8;
   stroke-linecap: round;
+  transition:
+    stroke-dashoffset var(--iris-move) var(--iris-ease),
+    opacity var(--iris-fast) var(--iris-ease),
+    stroke var(--iris-fast);
 }
 
 .ir-gauge-fill[data-tone] {
@@ -143,6 +151,7 @@
   transform-box: view-box;
   transform-origin: 100px 92px;
   color: var(--iris-text);
+  transition: transform var(--iris-move) var(--iris-ease), color var(--iris-fast);
 }
 
 .ir-gauge-needle[data-tone] {
@@ -162,17 +171,6 @@
   stroke-width: 2.5;
 }
 
-.ir-gauge[data-animated='true'] .ir-gauge-fill {
-  transition:
-    stroke-dashoffset var(--iris-move) var(--iris-ease),
-    opacity var(--iris-fast) var(--iris-ease),
-    stroke var(--iris-fast);
-}
-
-.ir-gauge[data-animated='true'] .ir-gauge-needle {
-  transition: transform var(--iris-move) var(--iris-ease), color var(--iris-fast);
-}
-
 .ir-gauge-bound {
   fill: var(--iris-dim);
   font: 500 10px/12px var(--iris-figures);
@@ -187,6 +185,7 @@
   align-items: baseline;
   justify-content: center;
   gap: 3px;
+  min-width: 0;
   pointer-events: none;
   text-align: center;
 }
@@ -202,6 +201,10 @@
   letter-spacing: -.03em;
   font-variant-numeric: tabular-nums;
   color: var(--iris-text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ir-gauge[data-size='small'] .ir-gauge-value {

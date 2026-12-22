@@ -15,7 +15,7 @@
 .ir-pin[data-compact] {gap: 4px}
 .ir-pin input {position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: text; font-size: 16px}
 .ir-pin[data-disabled], .ir-pin[data-disabled] input {cursor: not-allowed}
-.ir-pin > span:not(.ir-sr) {position: relative; display: grid; place-items: center; flex: 1 1 0; min-width: 0; max-width: 42px; height: 48px; border: 1px solid var(--iris-rim); background: var(--iris-layer); color: var(--iris-text); border-radius: var(--iris-control); pointer-events: none; font: 500 18px var(--iris-figures); font-variant-numeric: tabular-nums; transition: box-shadow var(--iris-fast), border-color var(--iris-fast), background-color var(--iris-fast)}
+.ir-pin > span:not(.ir-sr) {position: relative; display: grid; place-items: center; flex: 1 1 0; min-width: 0; max-width: 42px; height: 48px; border: 1px solid var(--iris-rim); background: var(--iris-layer); color: var(--iris-text); border-radius: var(--iris-control); pointer-events: none; font: 500 18px var(--iris-figures); font-variant-numeric: tabular-nums; transition: border-color var(--iris-fast), background-color var(--iris-fast)}
 .ir-pin[data-complete]:not([data-disabled]) > span:not(.ir-sr) {border-color: var(--iris-muted)}
 .ir-pin:not([data-disabled]):hover > span:not(.ir-sr) {border-color: rgb(var(--iris-mono-rgb)/.32)}
 .ir-pin:focus-within > [data-caret=true], .ir-clock .ir-compact:focus-within {border-color: var(--iris-focus-edge); box-shadow: var(--iris-focus-halo)}

@@ -77,12 +77,12 @@ export function SelectionMarker({ value }: { value: string }) {
     function align(animate: boolean) {
       const item = strip.querySelector(':scope > :is([aria-current],[aria-selected=true],[aria-pressed=true])')
       const box = item?.getBoundingClientRect()
+      const parent = box?.width ? strip.getBoundingClientRect() : null
       marker.hidden = !box?.width
-      if (!box?.width) {
+      if (!box?.width || !parent) {
         current = null
         return finish()
       }
-      const parent = strip.getBoundingClientRect()
       x.move(box.left - parent.left + box.width / 2)
       y.move(box.top - parent.top)
       width.move(box.width)

@@ -5,7 +5,7 @@ Control audio or video playback with play and pause, track buttons, timed skips,
 ## Usage
 
 ```tsx
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Transport } from '@desolium/iris'
 
 const takes = [
@@ -19,6 +19,8 @@ export function Example() {
   const [time, setTime] = useState(64)
   const [playing, setPlaying] = useState(false)
   const [loop, setLoop] = useState(false)
+  const timeRef = useRef(time)
+  timeRef.current = time
   const take = takes[index]
 
   function open(next: number) {
@@ -28,17 +30,32 @@ export function Example() {
 
   useEffect(() => {
     if (!playing) return
-    const id = window.setTimeout(() => {
-      if (time + 0.25 < take.duration) setTime(time + 0.25)
-      else if (loop) setTime(0)
-      else if (index < takes.length - 1) open(index + 1)
-      else {
+    let frame = 0
+    let last = performance.now()
+    const step = (now: number) => {
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
+      last = now
+      const next = timeRef.current + dt
+      if (next < take.duration) {
+        timeRef.current = next
+        setTime(next)
+        frame = requestAnimationFrame(step)
+      } else if (loop) {
+        timeRef.current = 0
+        setTime(0)
+        frame = requestAnimationFrame(step)
+      } else if (index < takes.length - 1) {
+        timeRef.current = 0
+        open(index + 1)
+      } else {
+        timeRef.current = take.duration
         setTime(take.duration)
         setPlaying(false)
       }
-    }, 250)
-    return () => window.clearTimeout(id)
-  }, [playing, time, loop, index, take.duration])
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, loop, index, take.duration])
 
   return (
     <Transport

@@ -59,25 +59,25 @@
   --iris-preview: 16px;
   --iris-unit: 4px;
   --iris-fast: 120ms;
-  --iris-move: 200ms;
-  --iris-enter: 220ms;
-  --iris-ease: cubic-bezier(.2,.76,.2,1);
-  --iris-spring: cubic-bezier(.22,1.13,.36,1);
+  --iris-move: 150ms;
+  --iris-enter: 150ms;
+  --iris-ease: cubic-bezier(.16,.88,.22,1);
+  --iris-spring: cubic-bezier(.16,1.12,.28,1);
   --iris-rebound: var(--iris-spring);
   --iris-lift: -1px;
   --iris-press: .97;
-  --iris-contact-time: 40ms;
+  --iris-contact-time: 24ms;
   --iris-thumb-grow: 3px;
+  --iris-thumb-stretch: 1.167;
   --iris-press-blur: blur(1.8px);
-  --iris-contact: blur(1.15px);
-  --iris-travel-blur: blur(2px);
+  --iris-contact: blur(.85px);
+  --iris-travel-blur: blur(1.4px);
 }
-/* A short, damped return with one shallow overshoot. Use only for small
+/* A short, fast-attack damped return with one shallow overshoot. Use only for small
    distances such as a released button or the travel of a switch thumb. */
 @supports (transition-timing-function: linear(0, 1)) {
   :root, [data-theme] {
-    --iris-rebound: linear(0, .06, .18, .33, .49, .64, .765, .86, .932, .98, 1.008,
-      1.023, 1.027, 1.024, 1.018, 1.012, 1.006, 1.002, 1);
+    --iris-rebound: linear(0, .28, .58, .81, .95, 1.018, 1.027, 1.022, 1.013, 1.006, 1.002, 1);
   }
 }
 :where(.iris, .iris *, .iris::before, .iris::after, .iris *::before, .iris *::after) {
@@ -99,7 +99,7 @@
   -webkit-font-smoothing: antialiased;
 }
 :where(.iris) svg {flex-shrink: 0; vertical-align: middle; stroke-width: 1.75}
-:where(.iris button, button.iris, .iris a) {
+:where(.iris button, button.iris, .iris a, .iris [role="button"], .iris [role="menuitem"], .iris [role="option"], .iris [role="tab"], .iris [role="radio"], .iris [role="checkbox"], .iris [role="switch"]) {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -165,7 +165,7 @@
   flex: none;
   transition: background-color var(--iris-fast), color var(--iris-fast);
 }
-.ir-close:hover:enabled {background-color: var(--iris-wash); color: var(--iris-text)}
+.ir-close:hover:enabled {background-color: var(--iris-wash); color: var(--iris-text); transition-duration: var(--iris-contact-time)}
 .ir-close svg {
   transition: scale var(--iris-move) var(--iris-rebound), filter var(--iris-fast) var(--iris-ease);
 }
@@ -178,22 +178,22 @@
 
 /* Resolve incoming pieces only. No animation holds a filter after it finishes. */
 @keyframes ir-resolve {
-  from {opacity: .4; filter: blur(4px); transform: translateY(4px) scale(.98)}
-  to {opacity: 1; filter: blur(0); transform: none}
+  from {opacity: .4; filter: blur(3px); transform: translateY(3px) scale(.985)}
+  to {opacity: 1; filter: none; transform: none}
 }
 @keyframes ir-selection {
-  from {filter: blur(2px)}
-  to {filter: blur(0)}
+  from {filter: blur(1.4px)}
+  to {filter: none}
 }
 @keyframes ir-in {
-  from {opacity: .2; filter: blur(6px); transform: translateY(10px) scale(.98)}
-  to {opacity: 1; filter: blur(0); transform: none}
+  from {opacity: .2; filter: blur(4px); transform: translateY(6px) scale(.985)}
+  to {opacity: 1; filter: none; transform: none}
 }
 @keyframes ir-trace {from {stroke-dashoffset: 1} to {stroke-dashoffset: 0}}
 .ir-change {display: inline-flex; animation: ir-resolve var(--iris-fast) var(--iris-ease)}
 
 [data-motion="reduced"], [data-motion="reduced"] [data-theme] {
-  --iris-lift: 0px; --iris-press: 1; --iris-thumb-grow: 0px;
+  --iris-lift: 0px; --iris-press: 1; --iris-thumb-grow: 0px; --iris-thumb-stretch: 1;
   --iris-press-blur: none; --iris-contact: none; --iris-travel-blur: none;
 }
 [data-motion="reduced"] :is(.iris, .iris *),
@@ -208,7 +208,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   :root, [data-theme] {
-    --iris-lift: 0px; --iris-press: 1; --iris-thumb-grow: 0px;
+    --iris-lift: 0px; --iris-press: 1; --iris-thumb-grow: 0px; --iris-thumb-stretch: 1;
     --iris-press-blur: none; --iris-contact: none; --iris-travel-blur: none;
   }
   .iris, .iris *, .iris::before, .iris::after, .iris *::before, .iris *::after {

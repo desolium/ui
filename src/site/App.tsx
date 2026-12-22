@@ -1,9 +1,10 @@
-import { lazy, Suspense, type SyntheticEvent } from 'react'
+import type { SyntheticEvent } from 'react'
 import ArrowRight from 'lucide-react/icons/arrow-right'
 import ArrowUp from 'lucide-react/icons/arrow-up'
 import { docList } from '../catalog'
 import { pressFeedback } from '../kit/press'
 import { Bookmarks } from './Bookmarks'
+import Docs from './Docs'
 import { Header, Logo } from './Header'
 import Home from './Home'
 import { Library } from './Library'
@@ -11,7 +12,7 @@ import { Sidebar } from './Navigation'
 import { usePath } from './router'
 import './actions.css'
 
-const Docs = lazy(() => import('./Docs'))
+const docByRoute = new Map(docList.map((item) => [item.route, item]))
 
 // A press or keystroke should see the final layout, even on a newly opened page.
 function finishEntry(event: SyntheticEvent) {
@@ -48,7 +49,7 @@ function Footer() {
 
 export default function App() {
   const path = usePath()
-  const doc = docList.find((item) => item.route === path)
+  const doc = docByRoute.get(path)
   const workspace = !!doc || path === '/components' || path === '/saved'
 
   return (
@@ -64,15 +65,7 @@ export default function App() {
             {path === '/' ? (
               <Home />
             ) : doc ? (
-              <Suspense
-                fallback={
-                  <div className="loading" role="status">
-                    Loading documentation…
-                  </div>
-                }
-              >
-                <Docs key={doc.route} doc={doc} />
-              </Suspense>
+              <Docs key={doc.route} doc={doc} />
             ) : workspace ? (
               <Library key={path} onlySaved={path === '/saved'} />
             ) : (

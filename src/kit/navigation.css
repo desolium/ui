@@ -20,6 +20,7 @@
   white-space: nowrap;
 }
 .ir-crumbs li :is(a:hover,a:focus-visible,[aria-current]) {color: var(--iris-text)}
+.ir-crumbs li a:hover {transition-duration: var(--iris-contact-time)}
 .ir-crumbs li [aria-current] {font-weight: 540}
 .ir-crumbs a {position: relative}
 .ir-crumbs a::after {
@@ -89,6 +90,7 @@
   transition: color var(--iris-fast);
 }
 .ir-tabs .ir-tab:is(:enabled:hover,[aria-selected=true]) {color: var(--iris-text)}
+.ir-tabs .ir-tab:enabled:hover {transition-duration: var(--iris-contact-time)}
 /* Measured tabs. The line is one unit wide and scales, so it only ever transforms. */
 .ir-tabs[data-fit] .ir-tablist {
   display: flex;
@@ -156,7 +158,11 @@
     transform var(--iris-move) var(--iris-spring), filter var(--iris-fast) var(--iris-ease), scale var(--iris-move) var(--iris-rebound);
 }
 .ir-fold-trigger:is(:enabled:hover,:focus-visible,[data-state=open]) {color: var(--iris-text)}
+.ir-fold-trigger:enabled:hover {transition-duration: var(--iris-contact-time)}
 .ir-fold-trigger:is(:enabled:hover,:focus-visible,[data-state=open]) > svg {color: inherit; background: var(--iris-edge)}
+.ir-fold-trigger:enabled:hover > svg {
+  transition-duration: var(--iris-contact-time), var(--iris-contact-time), var(--iris-move), var(--iris-fast), var(--iris-move);
+}
 .ir-fold-trigger > svg path:last-child {
   transform-origin: center;
   transition: transform var(--iris-move) var(--iris-spring), opacity var(--iris-fast);

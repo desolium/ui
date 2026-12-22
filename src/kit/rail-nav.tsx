@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -10,6 +11,27 @@ import * as T from 'radix-ui/tooltip'
 import { softenSelection } from './choice'
 import { pressFeedback } from './press'
 import { useValue, type ValueProps } from './shared'
+
+function readScopedAttr(el: Element | null | undefined, attr: string) {
+  if (!el) return null
+  const host = el.closest(`[${attr}]`)
+  const doc = el.ownerDocument
+  if (!host || host === doc.documentElement || host === doc.body) return null
+  return host.getAttribute(attr)
+}
+
+function applyScopedContext(target: HTMLElement | null, source: Element | null | undefined) {
+  if (!target) return
+  const doc = target.ownerDocument
+  const origin = source?.isConnected ? source : doc.activeElement
+  if (origin && target.contains(origin)) return
+  const theme = readScopedAttr(origin, 'data-theme')
+  const motion = readScopedAttr(origin, 'data-motion')
+  if (theme) target.setAttribute('data-theme', theme)
+  else target.removeAttribute('data-theme')
+  if (motion) target.setAttribute('data-motion', motion)
+  else target.removeAttribute('data-motion')
+}
 
 export interface RailNavItem {
   value: string
@@ -48,18 +70,86 @@ export function RailNav({
   tooltipDelay = 200,
   ...valueProps
 }: RailNavProps) {
-  const allItems = [...items, ...footerItems]
-  const firstEnabled = allItems.find((item) => !item.disabled && !item.onSelect)?.value ??
-    allItems.find((item) => !item.disabled)?.value ?? ''
+  const allItems = useMemo(() => [...items, ...footerItems], [items, footerItems])
+  const firstEnabled = useMemo(
+    () =>
+      allItems.find((item) => !item.disabled && !item.onSelect)?.value ??
+      allItems.find((item) => !item.disabled)?.value ??
+      '',
+    [allItems]
+  )
 
   const [active, setActive] = useValue(valueProps, firstEnabled)
   const [focused, setFocused] = useState(active || firstEnabled)
   const [rtl, setRtl] = useState(false)
-  const [indicatorReady, setIndicatorReady] = useState(false)
 
   const navRef = useRef<HTMLElement>(null)
   const pillRef = useRef<HTMLSpanElement>(null)
   const itemRefs = useRef(new Map<string, HTMLElement>())
+  const placedRef = useRef(false)
+  const prevOrientationRef = useRef(orientation)
+  const prevActiveRef = useRef(active)
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const allItemsRef = useRef(allItems)
+  allItemsRef.current = allItems
+  const orientationRef = useRef(orientation)
+  orientationRef.current = orientation
+  const restoreRafRef = useRef<{ a: number; b: number }>({ a: 0, b: 0 })
+
+  function cancelRestore() {
+    if (restoreRafRef.current.a) {
+      cancelAnimationFrame(restoreRafRef.current.a)
+      restoreRafRef.current.a = 0
+    }
+    if (restoreRafRef.current.b) {
+      cancelAnimationFrame(restoreRafRef.current.b)
+      restoreRafRef.current.b = 0
+    }
+  }
+
+  function placePill(instant: boolean) {
+    const nav = navRef.current
+    const pill = pillRef.current
+    if (!nav || !pill) return
+
+    cancelRestore()
+    const currentValue = activeRef.current
+    const currentEntry = allItemsRef.current.find((entry) => entry.value === currentValue && !entry.onSelect)
+    const target = currentEntry ? itemRefs.current.get(currentValue) : undefined
+    if (!target) {
+      pill.style.opacity = '0'
+      return
+    }
+
+    if (instant) {
+      pill.style.transition = 'none'
+    } else {
+      pill.style.transition = ''
+    }
+
+    const navRect = nav.getBoundingClientRect()
+    const itemRect = target.getBoundingClientRect()
+    if (orientationRef.current === 'horizontal') {
+      const x = itemRect.left - navRect.left - nav.clientLeft + nav.scrollLeft + (itemRect.width - 18) / 2
+      pill.style.transform = `translate3d(${Math.round(x)}px, 0, 0)`
+    } else {
+      const y = itemRect.top - navRect.top - nav.clientTop + nav.scrollTop + (itemRect.height - 18) / 2
+      pill.style.transform = `translate3d(0, ${Math.round(y)}px, 0)`
+    }
+    pill.style.opacity = '1'
+    placedRef.current = true
+
+    if (instant) {
+      restoreRafRef.current.a = requestAnimationFrame(() => {
+        restoreRafRef.current.a = 0
+        restoreRafRef.current.b = requestAnimationFrame(() => {
+          restoreRafRef.current.b = 0
+          if (pillRef.current) pillRef.current.style.transition = ''
+        })
+      })
+    }
+  }
 
   function syncDirection() {
     const el = navRef.current
@@ -70,39 +160,42 @@ export function RailNav({
 
   useEffect(syncDirection, [])
 
-  // Position the active indicator pill against the active item.
-  useLayoutEffect(() => {
+  // Keep roving tabStop aligned when active changes externally while focus is outside the rail.
+  useEffect(() => {
     const nav = navRef.current
-    const pill = pillRef.current
-    if (!nav || !pill) return
+    if (!active) return
+    if (!nav || !nav.contains(nav.ownerDocument.activeElement)) {
+      setFocused(active)
+    }
+  }, [active])
 
-    const place = () => {
-      const currentEntry = allItems.find((entry) => entry.value === active && !entry.onSelect)
-      const target = currentEntry ? itemRefs.current.get(active) : undefined
-      if (!target) {
-        pill.style.opacity = '0'
+  // Position the active indicator pill; snap on mount, layout shift or orientation change, glide on destination switch.
+  useLayoutEffect(() => {
+    const orientationChanged = prevOrientationRef.current !== orientation
+    const activeChanged = prevActiveRef.current !== active
+    prevOrientationRef.current = orientation
+    prevActiveRef.current = active
+    placePill(!placedRef.current || orientationChanged || !activeChanged)
+  }, [active, orientation, allItems, header !== undefined])
+
+  // Snap the indicator directly under the selection on container resize (no travel blur).
+  useEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    let initial = true
+    const observer = new ResizeObserver(() => {
+      if (initial) {
+        initial = false
         return
       }
-      const navRect = nav.getBoundingClientRect()
-      const itemRect = target.getBoundingClientRect()
-      if (orientation === 'horizontal') {
-        const x = itemRect.left - navRect.left - nav.clientLeft + nav.scrollLeft + (itemRect.width - 18) / 2
-        pill.style.transform = `translate3d(${Math.round(x)}px, 0, 0)`
-      } else {
-        const y = itemRect.top - navRect.top - nav.clientTop + nav.scrollTop + (itemRect.height - 18) / 2
-        pill.style.transform = `translate3d(0, ${Math.round(y)}px, 0)`
-      }
-      pill.style.opacity = '1'
-      setIndicatorReady(true)
-    }
-
-    place()
-    const observer = new ResizeObserver(place)
+      placePill(true)
+    })
     observer.observe(nav)
-    const activeNode = itemRefs.current.get(active)
-    if (activeNode) observer.observe(activeNode)
-    return () => observer.disconnect()
-  }, [active, orientation, items.length, footerItems.length, header !== undefined])
+    return () => {
+      observer.disconnect()
+      cancelRestore()
+    }
+  }, [])
 
   let tabStop = allItems.findIndex((item) => !item.disabled && item.value === focused)
   if (tabStop < 0) tabStop = allItems.findIndex((item) => !item.disabled && item.value === active)
@@ -151,12 +244,14 @@ export function RailNav({
   }
 
   const tipSide = orientation === 'horizontal' ? 'top' : rtl ? 'left' : 'right'
+  const safeDelay = Number.isFinite(tooltipDelay) ? Math.max(0, tooltipDelay) : 200
 
   function renderItem(item: RailNavItem, globalIndex: number) {
     const isCurrent = !item.onSelect && active === item.value
-    const hasBadge = item.badge !== undefined && Number.isFinite(item.badge) && item.badge > 0
-    const badgeText = hasBadge ? (item.badge! > 99 ? '99+' : String(item.badge)) : undefined
-    const accessibleLabel = hasBadge ? `${item.label}, ${item.badge}` : item.label
+    const badgeCount = item.badge !== undefined && Number.isFinite(item.badge) ? Math.trunc(item.badge) : 0
+    const hasBadge = badgeCount > 0
+    const badgeText = hasBadge ? (badgeCount > 99 ? '99+' : String(badgeCount)) : undefined
+    const accessibleLabel = hasBadge ? `${item.label}, ${badgeCount}` : item.label
 
     const inner = (
       <>
@@ -235,6 +330,9 @@ export function RailNav({
           <T.Trigger asChild>{control}</T.Trigger>
           <T.Portal>
             <T.Content
+              ref={(node) => {
+                applyScopedContext(node, navRef.current)
+              }}
               side={tipSide}
               sideOffset={10}
               collisionPadding={12}
@@ -252,13 +350,12 @@ export function RailNav({
   }
 
   return (
-    <T.Provider delayDuration={tooltipDelay} skipDelayDuration={300}>
+    <T.Provider delayDuration={safeDelay} skipDelayDuration={300}>
       <nav
         ref={navRef}
         className="iris ir-rail-nav"
         aria-label={label}
         data-orientation={orientation}
-        data-ready={indicatorReady ? 'true' : undefined}
         onPointerEnter={syncDirection}
         onFocusCapture={syncDirection}
         onKeyDown={handleKeyDown}

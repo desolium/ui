@@ -133,10 +133,7 @@
 }
 
 .ir-meter-root[data-animated='true'] .ir-meter-segment {
-  transition:
-    flex-basis var(--iris-move) var(--iris-ease),
-    min-width var(--iris-move) var(--iris-ease),
-    margin-inline-start var(--iris-move) var(--iris-ease);
+  transition: flex-basis var(--iris-move) var(--iris-ease);
 }
 
 /* Monochrome tones paired with distinct textures so segments separate clearly in both themes. */

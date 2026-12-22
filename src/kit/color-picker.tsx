@@ -1,5 +1,7 @@
 import {
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -112,41 +114,114 @@ function parseToHsva(raw: string, alpha: boolean, fallback?: Hsva): Hsva {
   return rgbaToHsva(alpha ? parsed : { ...parsed, a: 1 }, fallback)
 }
 
-function releaseDrag(e: ReactPointerEvent<HTMLElement>) {
-  if (!e.isPrimary) return
-  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-    e.currentTarget.releasePointerCapture(e.pointerId)
-  }
-  delete e.currentTarget.dataset.dragging
-}
+function usePointerSurface(
+  update: (rect: DOMRect, clientX: number, clientY: number) => void,
+  disabled?: boolean,
+) {
+  const updateRef = useRef(update)
+  updateRef.current = update
+  const stateRef = useRef<{
+    pointerId: number
+    target: HTMLElement
+    rect: DOMRect
+    pending: { x: number; y: number } | null
+    raf: number
+  } | null>(null)
 
-function pointerSurface(update: (e: ReactPointerEvent<HTMLElement>) => void, disabled?: boolean) {
+  const stop = useCallback((flush: boolean) => {
+    const active = stateRef.current
+    if (!active) return
+    if (active.raf) {
+      cancelAnimationFrame(active.raf)
+      active.raf = 0
+    }
+    const pending = flush ? active.pending : null
+    active.pending = null
+    delete active.target.dataset.dragging
+    stateRef.current = null
+    if (pending) updateRef.current(active.rect, pending.x, pending.y)
+  }, [])
+
+  useEffect(() => {
+    if (!disabled) return
+    const active = stateRef.current
+    stop(false)
+    if (active && active.target.hasPointerCapture(active.pointerId)) {
+      try {
+        active.target.releasePointerCapture(active.pointerId)
+      } catch {
+        // Already released.
+      }
+    }
+  }, [disabled, stop])
+
+  useEffect(() => () => stop(false), [stop])
+
   return {
     onPointerDown(e: ReactPointerEvent<HTMLElement>) {
       if (disabled || e.button !== 0 || !e.isPrimary) return
-      e.currentTarget.setPointerCapture(e.pointerId)
-      holdSelection(e.currentTarget)
-      e.currentTarget.dataset.dragging = 'true'
-      update(e)
+      const target = e.currentTarget
+      try {
+        target.setPointerCapture(e.pointerId)
+      } catch {
+        // Synthetic pointer events cannot be captured.
+      }
+      holdSelection(target)
+      target.dataset.dragging = 'true'
+      const rect = target.getBoundingClientRect()
+      stateRef.current = {
+        pointerId: e.pointerId,
+        target,
+        rect,
+        pending: null,
+        raf: 0,
+      }
+      updateRef.current(rect, e.clientX, e.clientY)
     },
     onPointerMove(e: ReactPointerEvent<HTMLElement>) {
-      if (disabled || !e.isPrimary || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-      update(e)
+      const active = stateRef.current
+      if (disabled || !e.isPrimary || !active || active.pointerId !== e.pointerId) return
+      active.pending = { x: e.clientX, y: e.clientY }
+      if (!active.raf) {
+        active.raf = requestAnimationFrame(() => {
+          const current = stateRef.current
+          if (!current) return
+          current.raf = 0
+          const pt = current.pending
+          current.pending = null
+          if (pt) updateRef.current(current.rect, pt.x, pt.y)
+        })
+      }
     },
-    onPointerUp: releaseDrag,
-    onPointerCancel: releaseDrag,
+    onPointerUp(e: ReactPointerEvent<HTMLElement>) {
+      const active = stateRef.current
+      if (!active || active.pointerId !== e.pointerId) return
+      stop(true)
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    },
+    onPointerCancel(e: ReactPointerEvent<HTMLElement>) {
+      const active = stateRef.current
+      if (!active || active.pointerId !== e.pointerId) return
+      stop(false)
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    },
     onLostPointerCapture(e: ReactPointerEvent<HTMLElement>) {
-      delete e.currentTarget.dataset.dragging
+      const active = stateRef.current
+      if (!active || active.pointerId !== e.pointerId) return
+      stop(false)
     },
   }
 }
 
-function stripRatio(e: ReactPointerEvent<HTMLElement>) {
-  const box = e.currentTarget.getBoundingClientRect()
+function stripRatio(box: DOMRect, clientX: number) {
   const inset = 8
   const span = box.width - inset * 2
   if (span <= 0) return 0
-  return clamp((e.clientX - box.left - inset) / span)
+  return clamp((clientX - box.left - inset) / span)
 }
 
 export interface ColorPickerProps extends ValueProps<string> {
@@ -240,20 +315,37 @@ export function ColorPicker({
     commit(rgbaToHsva(normalized, latestRef.current))
   }
 
-  const fieldDrag = pointerSurface((e) => {
-    const box = e.currentTarget.getBoundingClientRect()
-    const s = box.width > 0 ? clamp((e.clientX - box.left) / box.width) : 0
-    const v = box.height > 0 ? clamp(1 - (e.clientY - box.top) / box.height) : 0
+  const fieldDrag = usePointerSurface((box, clientX, clientY) => {
+    const s = box.width > 0 ? clamp((clientX - box.left) / box.width) : 0
+    const v = box.height > 0 ? clamp(1 - (clientY - box.top) / box.height) : 0
     commit({ ...latestRef.current, s, v })
   }, disabled)
 
-  const hueDrag = pointerSurface((e) => {
-    commit({ ...latestRef.current, h: stripRatio(e) * 360 })
+  const hueDrag = usePointerSurface((box, clientX) => {
+    commit({ ...latestRef.current, h: stripRatio(box, clientX) * 360 })
   }, disabled)
 
-  const alphaDrag = pointerSurface((e) => {
-    commit({ ...latestRef.current, a: stripRatio(e) })
+  const alphaDrag = usePointerSurface((box, clientX) => {
+    commit({ ...latestRef.current, a: stripRatio(box, clientX) })
   }, disabled)
+
+  const normalizedSwatches = useMemo(() => {
+    if (!swatches || swatches.length === 0) return []
+    const list: { key: string; swatch: string; normalized: string; clear: true | undefined; fill: string }[] = []
+    for (let index = 0; index < swatches.length; index++) {
+      const swatch = swatches[index]
+      const normalized = normalizeHex(swatch, alpha)
+      if (!normalized) continue
+      list.push({
+        key: `${swatch}-${index}`,
+        swatch,
+        normalized,
+        clear: seeThrough(normalized) || undefined,
+        fill: flatColor(normalized),
+      })
+    }
+    return list
+  }, [swatches, alpha])
 
   const satPct = Math.round(activeHsv.s * 100)
   const valPct = Math.round(activeHsv.v * 100)
@@ -276,18 +368,20 @@ export function ColorPicker({
 
       <div
         className="ir-color-picker-field"
-        style={{ '--ir-h': activeHsv.h } as CSSProperties}
+        style={
+          {
+            '--ir-h': activeHsv.h,
+            '--ir-s': activeHsv.s,
+            '--ir-v': activeHsv.v,
+          } as CSSProperties
+        }
         {...fieldDrag}
       >
         <span className="ir-color-picker-plane" aria-hidden />
         <span
           className="ir-color-picker-thumb"
           aria-hidden
-          style={{
-            left: activeHsv.s * 100 + '%',
-            bottom: activeHsv.v * 100 + '%',
-            backgroundColor: opaqueHex,
-          }}
+          style={{ backgroundColor: opaqueHex }}
         />
         <input
           type="range"
@@ -415,15 +509,13 @@ export function ColorPicker({
           />
         </div>
 
-        {swatches && swatches.length > 0 && (
+        {normalizedSwatches.length > 0 && (
           <div className="ir-color-picker-swatches" role="group" aria-label={label + ' swatches'}>
-            {swatches.map((swatch, index) => {
-              const normalized = normalizeHex(swatch, alpha)
-              if (!normalized) return null
+            {normalizedSwatches.map(({ key, swatch, normalized, clear, fill }) => {
               const selected = normalized === activeHex
               return (
                 <button
-                  key={`${swatch}-${index}`}
+                  key={key}
                   type="button"
                   {...pressFeedback}
                   className="ir-color-picker-swatch"
@@ -438,8 +530,8 @@ export function ColorPicker({
                 >
                   <span
                     className="ir-color-picker-chip"
-                    data-clear={seeThrough(normalized) || undefined}
-                    style={{ '--ir-fill': flatColor(normalized) } as CSSProperties}
+                    data-clear={clear}
+                    style={{ '--ir-fill': fill } as CSSProperties}
                   />
                 </button>
               )

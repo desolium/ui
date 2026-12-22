@@ -63,6 +63,7 @@
   display: grid;
   position: relative;
   isolation: isolate;
+  contain: style;
   min-width: 0;
   min-height: 208px;
   contain-intrinsic-block-size: auto 208px;

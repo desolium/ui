@@ -1,10 +1,14 @@
 import {
+  memo,
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { flushSync } from 'react-dom'
 import ChevronRight from 'lucide-react/icons/chevron-right'
@@ -22,7 +26,7 @@ import Pencil from 'lucide-react/icons/pencil'
 import Search from 'lucide-react/icons/search'
 import X from 'lucide-react/icons/x'
 import { ActionKey, useValue, type Tone, type ValueProps } from './shared'
-import { fromPointer, pressFeedback, pulse } from './press'
+import { pressFeedback } from './press'
 import { respond } from './respond'
 
 export type FileStatus = 'modified' | 'added' | 'untracked' | 'conflict'
@@ -88,6 +92,7 @@ const IMAGE_EXT = new Set(['svg', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', '
 const AUDIO_EXT = new Set(['wav', 'mp3', 'flac', 'ogg', 'aac', 'm4a', 'aiff'])
 const VIDEO_EXT = new Set(['mp4', 'mov', 'webm', 'mkv', 'avi'])
 const TEXT_EXT = new Set(['md', 'mdx', 'txt', 'rst', 'pdf', 'rtf', 'log', 'csv'])
+const EMPTY_SET = new Set<string>()
 
 function isFolderNode(node: FileTreeNode) {
   return node.kind === 'folder' || node.children !== undefined
@@ -158,6 +163,154 @@ function scrollRowIntoView(container: HTMLElement | null, row: HTMLElement | nul
   }
 }
 
+interface FileTreeRowProps {
+  row: FlatRow
+  index: number
+  isSelected: boolean
+  isDisabled: boolean
+  isRenaming: boolean
+  isTabTarget: boolean
+  renameDraft: string
+  renameInputRef: RefObject<HTMLInputElement | null>
+  onRegisterRow: (id: string, el: HTMLDivElement | null) => void
+  onRowFocus: (id: string) => void
+  onRowClick: (node: FileTreeNode, isFolder: boolean) => void
+  onRowDoubleClick: (node: FileTreeNode, isFolder: boolean) => void
+  onRowKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>, index: number) => void
+  onRenameDraftChange: (value: string) => void
+  onCommitRename: (node: FileTreeNode, restoreFocus: boolean) => void
+  onCancelRename: (restoreFocus: boolean) => void
+}
+
+const FileTreeRow = memo(function FileTreeRow({
+  row,
+  index,
+  isSelected,
+  isDisabled,
+  isRenaming,
+  isTabTarget,
+  renameDraft,
+  renameInputRef,
+  onRegisterRow,
+  onRowFocus,
+  onRowClick,
+  onRowDoubleClick,
+  onRowKeyDown,
+  onRenameDraftChange,
+  onCommitRename,
+  onCancelRename,
+}: FileTreeRowProps) {
+  const { node, depth, pos, size, isFolder, isExpanded, childCount } = row
+
+  const guides = useMemo(
+    () => (depth > 1 ? Array.from({ length: depth - 1 }, (_, g) => g) : null),
+    [depth]
+  )
+
+  return (
+    <div
+      ref={(el) => onRegisterRow(node.id, el)}
+      role="treeitem"
+      tabIndex={isTabTarget ? 0 : -1}
+      aria-level={depth}
+      aria-posinset={pos}
+      aria-setsize={size}
+      aria-expanded={isFolder ? isExpanded : undefined}
+      aria-selected={isSelected}
+      aria-disabled={isDisabled || undefined}
+      data-folder={isFolder || undefined}
+      data-expanded={isExpanded || undefined}
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-renaming={isRenaming || undefined}
+      style={{ '--ir-depth': depth - 1 } as CSSProperties}
+      className="ir-file-tree-row"
+      {...(isDisabled || isRenaming ? {} : pressFeedback)}
+      onFocus={() => {
+        if (!isDisabled) onRowFocus(node.id)
+      }}
+      onClick={() => {
+        if (isDisabled || isRenaming) return
+        onRowClick(node, isFolder)
+      }}
+      onDoubleClick={() => {
+        if (isDisabled || isRenaming) return
+        onRowDoubleClick(node, isFolder)
+      }}
+      onKeyDown={(e) => onRowKeyDown(e, index)}
+    >
+      {guides && (
+        <span className="ir-file-tree-guides" aria-hidden>
+          {guides.map((g) => (
+            <i key={g} style={{ '--ir-guide': g } as CSSProperties} />
+          ))}
+        </span>
+      )}
+
+      <span className="ir-contact ir-file-tree-lead" aria-hidden>
+        {isFolder ? (
+          <ChevronRight size={13} className="ir-file-tree-chevron" />
+        ) : (
+          <span className="ir-file-tree-spacer" />
+        )}
+        <span className="ir-file-tree-icon">{fileIconFor(node, isFolder, isExpanded)}</span>
+      </span>
+
+      {isRenaming ? (
+        <input
+          ref={renameInputRef}
+          type="text"
+          className="ir-file-tree-rename"
+          aria-label={`Rename ${node.name}`}
+          value={renameDraft}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onChange={(e) => onRenameDraftChange(e.target.value)}
+          onBlur={() => onCommitRename(node, false)}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              onCommitRename(node, true)
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              onCancelRename(true)
+            }
+          }}
+        />
+      ) : (
+        <span className="ir-file-tree-name ir-cut">
+          {node.name}
+          {node.status && <span className="ir-sr">, {STATUS_TEXT[node.status]}</span>}
+          {isFolder && (
+            <span className="ir-sr">
+              , {childCount} {childCount === 1 ? 'item' : 'items'}
+            </span>
+          )}
+        </span>
+      )}
+
+      {!isRenaming && (node.status || isFolder) && (
+        <span className="ir-file-tree-trail" aria-hidden>
+          {node.status && (
+            <span
+              className={node.tone ? 'ir-file-tree-status ir-tone' : 'ir-file-tree-status'}
+              data-status={node.status}
+              data-tone={node.tone}
+              title={STATUS_TEXT[node.status]}
+            >
+              {STATUS_CODE[node.status]}
+            </span>
+          )}
+          {isFolder && <span className="ir-value ir-file-tree-count">{childCount}</span>}
+        </span>
+      )}
+    </div>
+  )
+})
+
 export function FileTree({
   label,
   items,
@@ -188,62 +341,112 @@ export function FileTree({
   const renameDoneRef = useRef(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const typeaheadRef = useRef<{ buffer: string; timer: number }>({ buffer: '', timer: 0 })
+  const lastNoticeRef = useRef('')
 
   const currentExpanded = expanded ?? localExpanded
-  const expandedSet = new Set(currentExpanded)
+  const expandedSet = useMemo(() => new Set(currentExpanded), [currentExpanded])
   const trimmedQuery = searchable ? query.trim().toLowerCase() : ''
 
-  const { filtered: visibleItems, autoExpanded } = trimmedQuery
-    ? filterTree(items, trimmedQuery)
-    : { filtered: items, autoExpanded: new Set<string>() }
+  const totalCount = useMemo(() => countAllNodes(items), [items])
 
-  const activeExpanded = trimmedQuery
-    ? new Set(
-        [...expandedSet, ...autoExpanded].filter((id) => !collapsedInFilter.has(id))
-      )
-    : expandedSet
+  const { filtered: visibleItems, autoExpanded } = useMemo(
+    () => (trimmedQuery ? filterTree(items, trimmedQuery) : { filtered: items, autoExpanded: EMPTY_SET }),
+    [items, trimmedQuery]
+  )
 
-  const rows: FlatRow[] = []
-  function flatten(list: readonly FileTreeNode[], depth = 1, parentId?: string) {
-    list.forEach((node, index) => {
-      const folder = isFolderNode(node)
-      const isOpen = folder && activeExpanded.has(node.id)
-      const childCount = node.children?.length ?? 0
-      rows.push({
-        node,
-        depth,
-        parentId,
-        pos: index + 1,
-        size: list.length,
-        isFolder: folder,
-        isExpanded: isOpen,
-        childCount,
+  const activeExpanded = useMemo(() => {
+    if (!trimmedQuery) return expandedSet
+    const merged = new Set<string>()
+    for (const id of expandedSet) {
+      if (!collapsedInFilter.has(id)) merged.add(id)
+    }
+    for (const id of autoExpanded) {
+      if (!collapsedInFilter.has(id)) merged.add(id)
+    }
+    return merged
+  }, [trimmedQuery, expandedSet, autoExpanded, collapsedInFilter])
+
+  const rows = useMemo(() => {
+    const out: FlatRow[] = []
+    function flatten(list: readonly FileTreeNode[], depth = 1, parentId?: string) {
+      list.forEach((node, index) => {
+        const folder = isFolderNode(node)
+        const isOpen = folder && activeExpanded.has(node.id)
+        const childCount = node.children?.length ?? 0
+        out.push({
+          node,
+          depth,
+          parentId,
+          pos: index + 1,
+          size: list.length,
+          isFolder: folder,
+          isExpanded: isOpen,
+          childCount,
+        })
+        if (folder && isOpen && node.children?.length) {
+          flatten(node.children, depth + 1, node.id)
+        }
       })
-      if (folder && isOpen && node.children?.length) {
-        flatten(node.children, depth + 1, node.id)
-      }
-    })
-  }
-  flatten(visibleItems)
+    }
+    flatten(visibleItems)
+    return out
+  }, [visibleItems, activeExpanded])
 
-  const enabledIndices: number[] = []
-  for (let i = 0; i < rows.length; i++) {
-    if (!disabled && !rows[i].node.disabled) enabledIndices.push(i)
-  }
+  const rowIndexById = useMemo(() => {
+    const map = new Map<string, number>()
+    for (let i = 0; i < rows.length; i++) map.set(rows[i].node.id, i)
+    return map
+  }, [rows])
 
-  const focusedRow = rows.find((r) => r.node.id === focusedId && !r.node.disabled)
-  const selectedRow = rows.find((r) => r.node.id === selected && !r.node.disabled)
+  const enabledIndices = useMemo(() => {
+    if (disabled) return []
+    const out: number[] = []
+    for (let i = 0; i < rows.length; i++) {
+      if (!rows[i].node.disabled) out.push(i)
+    }
+    return out
+  }, [rows, disabled])
+
+  const focusedIdx = rowIndexById.get(focusedId)
+  const focusedRow = focusedIdx !== undefined && !rows[focusedIdx].node.disabled ? rows[focusedIdx] : undefined
+  const selectedIdx = rowIndexById.get(selected)
+  const selectedRow = selectedIdx !== undefined && !rows[selectedIdx].node.disabled ? rows[selectedIdx] : undefined
   const tabId =
     focusedRow?.node.id ??
     selectedRow?.node.id ??
     (enabledIndices.length ? rows[enabledIndices[0]].node.id : '')
 
   const canCollapseAll = !disabled && !trimmedQuery && currentExpanded.length > 0
-  const renameTarget =
-    onRename && !disabled
-      ? rows.find((r) => r.node.id === selected && !r.node.disabled) ??
-        rows.find((r) => r.node.id === focusedId && !r.node.disabled)
-      : undefined
+  const renameTarget = onRename && !disabled ? selectedRow ?? focusedRow : undefined
+
+  const announce = useCallback((message: string) => {
+    if (!message) {
+      lastNoticeRef.current = ''
+      setNotice('')
+      return
+    }
+    const next = message === lastNoticeRef.current ? message + '\u200b' : message
+    lastNoticeRef.current = next
+    setNotice(next)
+  }, [])
+
+  // Keep roving tabStop aligned when selected changes externally while focus is outside the tree.
+  useEffect(() => {
+    const tree = treeRef.current
+    if (!selected) return
+    if (!tree || !tree.contains(tree.ownerDocument.activeElement)) {
+      setFocusedId(selected)
+    }
+  }, [selected])
+
+  // Exit rename mode if the tree disables or the target node is removed / filtered out.
+  useEffect(() => {
+    if (!renamingId) return
+    if (disabled || !rowIndexById.has(renamingId)) {
+      setRenamingId(null)
+      setRenameDraft('')
+    }
+  }, [renamingId, disabled, rowIndexById])
 
   useEffect(() => {
     return () => {
@@ -256,7 +459,8 @@ export function FileTree({
     const input = renameInputRef.current
     if (!input) return
     input.focus()
-    const targetRow = rows.find((r) => r.node.id === renamingId)
+    const idx = rowIndexById.get(renamingId)
+    const targetRow = idx !== undefined ? rows[idx] : undefined
     const val = input.value
     const dot = targetRow && !targetRow.isFolder ? val.lastIndexOf('.') : -1
     if (dot > 0) {
@@ -268,68 +472,126 @@ export function FileTree({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renamingId])
 
-  function commitExpanded(next: Set<string>) {
+  // Keep latest values in refs so memoized row callbacks remain referentially stable.
+  const stateRef = useRef({
+    disabled,
+    trimmedQuery,
+    currentExpanded,
+    expanded,
+    onExpandedChange,
+    activeExpanded,
+    rows,
+    rowIndexById,
+    enabledIndices,
+    onOpen,
+    onRename,
+    renamingId,
+    renameDraft,
+    setSelected,
+  })
+  stateRef.current = {
+    disabled,
+    trimmedQuery,
+    currentExpanded,
+    expanded,
+    onExpandedChange,
+    activeExpanded,
+    rows,
+    rowIndexById,
+    enabledIndices,
+    onOpen,
+    onRename,
+    renamingId,
+    renameDraft,
+    setSelected,
+  }
+
+  const commitExpanded = useCallback((next: Set<string>) => {
     const list = Array.from(next)
-    if (expanded === undefined) setLocalExpanded(list)
-    onExpandedChange?.(list)
-  }
+    if (stateRef.current.expanded === undefined) setLocalExpanded(list)
+    stateRef.current.onExpandedChange?.(list)
+  }, [])
 
-  function setFolderOpen(id: string, open: boolean) {
-    if (disabled) return
-    if (trimmedQuery) {
-      setCollapsedInFilter((prev) => {
-        const next = new Set(prev)
-        if (open) next.delete(id)
-        else next.add(id)
-        return next
-      })
-    }
-    const next = new Set(currentExpanded)
-    if (open) next.add(id)
-    else next.delete(id)
-    commitExpanded(next)
-  }
+  const setFolderOpen = useCallback(
+    (id: string, open: boolean) => {
+      const s = stateRef.current
+      if (s.disabled) return
+      if (s.trimmedQuery) {
+        setCollapsedInFilter((prev) => {
+          const next = new Set(prev)
+          if (open) next.delete(id)
+          else next.add(id)
+          return next
+        })
+      }
+      const next = new Set(s.currentExpanded)
+      if (open) next.add(id)
+      else next.delete(id)
+      commitExpanded(next)
+    },
+    [commitExpanded]
+  )
 
-  function toggleFolder(id: string) {
-    if (disabled) return
-    const currentlyOpen = activeExpanded.has(id)
-    setFolderOpen(id, !currentlyOpen)
-  }
+  const toggleFolder = useCallback(
+    (id: string) => {
+      const s = stateRef.current
+      if (s.disabled) return
+      setFolderOpen(id, !s.activeExpanded.has(id))
+    },
+    [setFolderOpen]
+  )
 
   function collapseAll() {
     if (!canCollapseAll) return
     commitExpanded(new Set())
-    setNotice('Collapsed all folders')
+    announce('Collapsed all folders')
   }
 
-  function expandSiblings(parentId?: string) {
-    if (disabled) return
-    const siblings = rows.filter((r) => r.parentId === parentId && r.isFolder && !r.node.disabled)
-    if (!siblings.length) return
-    const next = new Set(currentExpanded)
-    for (const s of siblings) next.add(s.node.id)
-    commitExpanded(next)
-  }
+  const expandSiblings = useCallback(
+    (parentId?: string) => {
+      const s = stateRef.current
+      if (s.disabled) return
+      const siblings = s.rows.filter((r) => r.parentId === parentId && r.isFolder && !r.node.disabled)
+      if (!siblings.length) return
+      if (s.trimmedQuery) {
+        setCollapsedInFilter((prev) => {
+          if (!prev.size) return prev
+          const next = new Set(prev)
+          for (const sibling of siblings) next.delete(sibling.node.id)
+          return next
+        })
+      }
+      const next = new Set(s.currentExpanded)
+      for (const sibling of siblings) next.add(sibling.node.id)
+      commitExpanded(next)
+    },
+    [commitExpanded]
+  )
 
-  function focusRow(index: number) {
-    const target = rows[index]
-    if (!target || target.node.disabled || disabled) return
+  const focusRow = useCallback((index: number) => {
+    const s = stateRef.current
+    const target = s.rows[index]
+    if (!target || target.node.disabled || s.disabled) return
     setFocusedId(target.node.id)
     const el = rowRefs.current.get(target.node.id)
     el?.focus({ preventScroll: true })
     scrollRowIntoView(scrollRef.current, el ?? null)
-  }
+  }, [])
 
-  function startRename(node: FileTreeNode) {
-    if (!onRename || disabled || node.disabled) return
-    renameDoneRef.current = false
-    setRenamingId(node.id)
-    setRenameDraft(node.name)
-    setNotice('')
-  }
+  const startRename = useCallback(
+    (node: FileTreeNode) => {
+      const s = stateRef.current
+      if (!s.onRename || s.disabled || node.disabled) return
+      renameDoneRef.current = false
+      setRenamingId(node.id)
+      setRenameDraft(node.name)
+      announce('')
+    },
+    [announce]
+  )
 
-  function cancelRename(restoreFocus: boolean) {
-    const id = renamingId
+  const cancelRename = useCallback((restoreFocus: boolean) => {
+    const id = stateRef.current.renamingId
     if (!id || renameDoneRef.current) return
     renameDoneRef.current = true
     if (restoreFocus) {
@@ -342,162 +604,188 @@ export function FileTree({
       setRenamingId(null)
       setRenameDraft('')
     }
-  }
+  }, [])
 
-  function commitRename(node: FileTreeNode, restoreFocus: boolean) {
-    if (renameDoneRef.current) return
-    const trimmed = renameDraft.trim()
-    if (!trimmed) {
-      if (restoreFocus) {
-        respond(renameInputRef.current, 'refuse')
-        setNotice('Name cannot be empty')
-        renameInputRef.current?.focus()
+  const commitRename = useCallback(
+    (node: FileTreeNode, restoreFocus: boolean) => {
+      if (renameDoneRef.current) return
+      const trimmed = stateRef.current.renameDraft.trim()
+      if (!trimmed) {
+        if (restoreFocus) {
+          respond(renameInputRef.current, 'refuse')
+          announce('Name cannot be empty')
+          renameInputRef.current?.focus()
+          return
+        }
+        cancelRename(false)
         return
       }
-      cancelRename(false)
-      return
-    }
-    renameDoneRef.current = true
-    if (trimmed !== node.name) {
-      onRename?.(node.id, trimmed)
-      setNotice(`Renamed to ${trimmed}`)
-    }
-    if (restoreFocus) {
-      flushSync(() => {
+      renameDoneRef.current = true
+      if (trimmed !== node.name) {
+        stateRef.current.onRename?.(node.id, trimmed)
+        announce(`Renamed to ${trimmed}`)
+      }
+      if (restoreFocus) {
+        flushSync(() => {
+          setRenamingId(null)
+          setRenameDraft('')
+        })
+        rowRefs.current.get(node.id)?.focus({ preventScroll: true })
+      } else {
         setRenamingId(null)
         setRenameDraft('')
-      })
+      }
+    },
+    [announce, cancelRename]
+  )
+
+  const handleRegisterRow = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) rowRefs.current.set(id, el)
+    else rowRefs.current.delete(id)
+  }, [])
+
+  const handleRowFocus = useCallback((id: string) => {
+    setFocusedId(id)
+  }, [])
+
+  const handleRowClick = useCallback(
+    (node: FileTreeNode, isFolder: boolean) => {
+      setFocusedId(node.id)
+      stateRef.current.setSelected(node.id)
       rowRefs.current.get(node.id)?.focus({ preventScroll: true })
-    } else {
-      setRenamingId(null)
-      setRenameDraft('')
-    }
-  }
+      if (isFolder) toggleFolder(node.id)
+    },
+    [toggleFolder]
+  )
 
-  function handleRowKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, index: number) {
-    if (disabled || event.defaultPrevented || event.nativeEvent.isComposing) return
-    const target = event.target
-    if (target instanceof HTMLElement && target.closest('input, textarea')) return
+  const handleRowDoubleClick = useCallback((node: FileTreeNode, isFolder: boolean) => {
+    if (!isFolder) stateRef.current.onOpen?.(node)
+  }, [])
 
-    const row = rows[index]
-    if (!row || !enabledIndices.length) return
+  const handleRowKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>, index: number) => {
+      const s = stateRef.current
+      if (s.disabled || event.defaultPrevented || event.nativeEvent.isComposing) return
+      const target = event.target
+      if (target instanceof HTMLElement && target.closest('input, textarea')) return
 
-    const mod = event.metaKey || event.ctrlKey || event.altKey
-    if (mod) return
+      const row = s.rows[index]
+      if (!row || !s.enabledIndices.length) return
 
-    const rtl = Boolean(treeRef.current?.matches(':dir(rtl)'))
-    const openKey = rtl ? 'ArrowLeft' : 'ArrowRight'
-    const closeKey = rtl ? 'ArrowRight' : 'ArrowLeft'
+      const mod = event.metaKey || event.ctrlKey || event.altKey
+      if (mod) return
 
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      const nextIdx = enabledIndices.find((i) => i > index)
-      if (nextIdx !== undefined) focusRow(nextIdx)
-      return
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      let prevIdx: number | undefined
-      for (let i = enabledIndices.length - 1; i >= 0; i--) {
-        if (enabledIndices[i] < index) {
-          prevIdx = enabledIndices[i]
-          break
-        }
+      const rtl = Boolean(treeRef.current?.matches(':dir(rtl)'))
+      const openKey = rtl ? 'ArrowLeft' : 'ArrowRight'
+      const closeKey = rtl ? 'ArrowRight' : 'ArrowLeft'
+
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        const nextIdx = s.enabledIndices.find((i) => i > index)
+        if (nextIdx !== undefined) focusRow(nextIdx)
+        return
       }
-      if (prevIdx !== undefined) focusRow(prevIdx)
-      return
-    }
-    if (event.key === 'Home') {
-      event.preventDefault()
-      focusRow(enabledIndices[0])
-      return
-    }
-    if (event.key === 'End') {
-      event.preventDefault()
-      focusRow(enabledIndices[enabledIndices.length - 1])
-      return
-    }
-    if (event.key === openKey) {
-      event.preventDefault()
-      if (row.isFolder && !row.node.disabled) {
-        if (!row.isExpanded) {
-          setFolderOpen(row.node.id, true)
-        } else {
-          const firstChildIdx = rows.findIndex((r, i) => i > index && r.parentId === row.node.id && !r.node.disabled)
-          if (firstChildIdx >= 0) focusRow(firstChildIdx)
-        }
-      }
-      return
-    }
-    if (event.key === closeKey) {
-      event.preventDefault()
-      if (row.isFolder && row.isExpanded && !row.node.disabled) {
-        setFolderOpen(row.node.id, false)
-      } else if (row.parentId) {
-        const parentIdx = rows.findIndex((r) => r.node.id === row.parentId)
-        if (parentIdx >= 0) focusRow(parentIdx)
-      }
-      return
-    }
-    if (event.key === '*') {
-      event.preventDefault()
-      expandSiblings(row.parentId)
-      return
-    }
-    if (event.key === 'F2' && onRename && !row.node.disabled) {
-      event.preventDefault()
-      setSelected(row.node.id)
-      startRename(row.node)
-      return
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      if (row.node.disabled) return
-      const el = rowRefs.current.get(row.node.id)
-      if (el) pulse(el)
-      setSelected(row.node.id)
-      if (row.isFolder) toggleFolder(row.node.id)
-      else onOpen?.(row.node)
-      return
-    }
-    if (event.key === ' ') {
-      event.preventDefault()
-      if (row.node.disabled) return
-      const el = rowRefs.current.get(row.node.id)
-      if (el) pulse(el)
-      setSelected(row.node.id)
-      return
-    }
-    if (event.key.length === 1 && !event.repeat) {
-      event.preventDefault()
-      window.clearTimeout(typeaheadRef.current.timer)
-      const nextBuffer = typeaheadRef.current.buffer + event.key.toLowerCase()
-      typeaheadRef.current.buffer = nextBuffer
-      typeaheadRef.current.timer = window.setTimeout(() => {
-        typeaheadRef.current.buffer = ''
-      }, 500)
-
-      const startOffset = nextBuffer.length === 1 ? 1 : 0
-      const findMatch = (prefix: string, offsetStart: number) => {
-        for (let offset = offsetStart; offset <= rows.length; offset++) {
-          const idx = (index + offset) % rows.length
-          if (!rows[idx].node.disabled && rows[idx].node.name.toLowerCase().startsWith(prefix)) {
-            return idx
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        let prevIdx: number | undefined
+        for (let i = s.enabledIndices.length - 1; i >= 0; i--) {
+          if (s.enabledIndices[i] < index) {
+            prevIdx = s.enabledIndices[i]
+            break
           }
         }
-        return -1
+        if (prevIdx !== undefined) focusRow(prevIdx)
+        return
       }
-
-      let matchIdx = findMatch(nextBuffer, startOffset)
-      if (matchIdx < 0 && nextBuffer.length > 1) {
-        typeaheadRef.current.buffer = event.key.toLowerCase()
-        matchIdx = findMatch(typeaheadRef.current.buffer, 1)
+      if (event.key === 'Home') {
+        event.preventDefault()
+        focusRow(s.enabledIndices[0])
+        return
       }
-      if (matchIdx >= 0) focusRow(matchIdx)
-    }
-  }
+      if (event.key === 'End') {
+        event.preventDefault()
+        focusRow(s.enabledIndices[s.enabledIndices.length - 1])
+        return
+      }
+      if (event.key === openKey) {
+        event.preventDefault()
+        if (row.isFolder && !row.node.disabled) {
+          if (!row.isExpanded) {
+            setFolderOpen(row.node.id, true)
+          } else {
+            const firstChildIdx = s.rows.findIndex(
+              (r, i) => i > index && r.parentId === row.node.id && !r.node.disabled
+            )
+            if (firstChildIdx >= 0) focusRow(firstChildIdx)
+          }
+        }
+        return
+      }
+      if (event.key === closeKey) {
+        event.preventDefault()
+        if (row.isFolder && row.isExpanded && !row.node.disabled) {
+          setFolderOpen(row.node.id, false)
+        } else if (row.parentId) {
+          const parentIdx = s.rowIndexById.get(row.parentId)
+          if (parentIdx !== undefined) focusRow(parentIdx)
+        }
+        return
+      }
+      if (event.key === '*') {
+        event.preventDefault()
+        expandSiblings(row.parentId)
+        return
+      }
+      if (event.key === 'F2' && s.onRename && !row.node.disabled) {
+        event.preventDefault()
+        s.setSelected(row.node.id)
+        startRename(row.node)
+        return
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        if (row.node.disabled) return
+        s.setSelected(row.node.id)
+        if (row.isFolder) toggleFolder(row.node.id)
+        else s.onOpen?.(row.node)
+        return
+      }
+      if (event.key === ' ') {
+        event.preventDefault()
+        if (row.node.disabled) return
+        s.setSelected(row.node.id)
+        return
+      }
+      if (event.key.length === 1 && !event.repeat) {
+        event.preventDefault()
+        window.clearTimeout(typeaheadRef.current.timer)
+        const nextBuffer = typeaheadRef.current.buffer + event.key.toLowerCase()
+        typeaheadRef.current.buffer = nextBuffer
+        typeaheadRef.current.timer = window.setTimeout(() => {
+          typeaheadRef.current.buffer = ''
+        }, 500)
 
-  const totalCount = countAllNodes(items)
+        const startOffset = nextBuffer.length === 1 ? 1 : 0
+        const findMatch = (prefix: string, offsetStart: number) => {
+          for (let offset = offsetStart; offset <= s.rows.length; offset++) {
+            const idx = (index + offset) % s.rows.length
+            if (!s.rows[idx].node.disabled && s.rows[idx].node.name.toLowerCase().startsWith(prefix)) {
+              return idx
+            }
+          }
+          return -1
+        }
+
+        let matchIdx = findMatch(nextBuffer, startOffset)
+        if (matchIdx < 0 && nextBuffer.length > 1) {
+          typeaheadRef.current.buffer = event.key.toLowerCase()
+          matchIdx = findMatch(typeaheadRef.current.buffer, 1)
+        }
+        if (matchIdx >= 0) focusRow(matchIdx)
+      }
+    },
+    [expandSiblings, focusRow, setFolderOpen, startRename, toggleFolder]
+  )
 
   return (
     <div
@@ -552,8 +840,10 @@ export function FileTree({
                 if (collapsedInFilter.size) setCollapsedInFilter(new Set())
               }}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
                 if (e.key === 'Escape' && query) {
                   e.preventDefault()
+                  e.stopPropagation()
                   setQuery('')
                   if (collapsedInFilter.size) setCollapsedInFilter(new Set())
                 }
@@ -588,124 +878,32 @@ export function FileTree({
             aria-disabled={disabled || undefined}
           >
             {rows.map((row, index) => {
-              const { node, depth, pos, size, isFolder, isExpanded, childCount } = row
-              const isSelected = selected === node.id
-              const isDisabled = Boolean(disabled || node.disabled)
-              const isRenaming = renamingId === node.id
-              const isTabTarget = !isDisabled && tabId === node.id
-              const guides = depth > 1 ? Array.from({ length: depth - 1 }, (_, g) => g) : null
+              const id = row.node.id
+              const isSelected = selected === id
+              const isDisabled = Boolean(disabled || row.node.disabled)
+              const isRenaming = renamingId === id
+              const isTabTarget = !isDisabled && tabId === id
 
               return (
-                <div
-                  key={node.id}
-                  ref={(el) => {
-                    if (el) rowRefs.current.set(node.id, el)
-                    else rowRefs.current.delete(node.id)
-                  }}
-                  role="treeitem"
-                  tabIndex={isTabTarget ? 0 : -1}
-                  aria-level={depth}
-                  aria-posinset={pos}
-                  aria-setsize={size}
-                  aria-expanded={isFolder ? isExpanded : undefined}
-                  aria-selected={isSelected}
-                  aria-disabled={isDisabled || undefined}
-                  data-folder={isFolder || undefined}
-                  data-expanded={isExpanded || undefined}
-                  data-selected={isSelected || undefined}
-                  data-disabled={isDisabled || undefined}
-                  data-renaming={isRenaming || undefined}
-                  style={{ '--ir-depth': depth - 1 } as CSSProperties}
-                  className="ir-file-tree-row"
-                  {...(isRenaming ? {} : pressFeedback)}
-                  onFocus={() => {
-                    if (!isDisabled) setFocusedId(node.id)
-                  }}
-                  onPointerDown={(e) => {
-                    if (isDisabled || isRenaming || e.button !== 0 || !e.isPrimary) return
-                    fromPointer(e.currentTarget)
-                  }}
-                  onClick={() => {
-                    if (isDisabled || isRenaming) return
-                    setFocusedId(node.id)
-                    setSelected(node.id)
-                    rowRefs.current.get(node.id)?.focus({ preventScroll: true })
-                    if (isFolder) toggleFolder(node.id)
-                  }}
-                  onDoubleClick={() => {
-                    if (isDisabled || isRenaming) return
-                    if (!isFolder) onOpen?.(node)
-                  }}
-                  onKeyDown={(e) => handleRowKeyDown(e, index)}
-                >
-                  {guides && (
-                    <span className="ir-file-tree-guides" aria-hidden>
-                      {guides.map((g) => (
-                        <i key={g} style={{ '--ir-guide': g } as CSSProperties} />
-                      ))}
-                    </span>
-                  )}
-
-                  <span className="ir-contact ir-file-tree-lead" aria-hidden>
-                    {isFolder ? (
-                      <ChevronRight size={13} className="ir-file-tree-chevron" />
-                    ) : (
-                      <span className="ir-file-tree-spacer" />
-                    )}
-                    <span className="ir-file-tree-icon">{fileIconFor(node, isFolder, isExpanded)}</span>
-                  </span>
-
-                  {isRenaming ? (
-                    <input
-                      ref={renameInputRef}
-                      type="text"
-                      className="ir-file-tree-rename"
-                      aria-label={`Rename ${node.name}`}
-                      value={renameDraft}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      onDoubleClick={(e) => e.stopPropagation()}
-                      onChange={(e) => setRenameDraft(e.target.value)}
-                      onBlur={() => commitRename(node, false)}
-                      onKeyDown={(e) => {
-                        e.stopPropagation()
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          commitRename(node, true)
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault()
-                          cancelRename(true)
-                        }
-                      }}
-                    />
-                  ) : (
-                    <span className="ir-file-tree-name ir-cut">
-                      {node.name}
-                      {node.status && <span className="ir-sr">, {STATUS_TEXT[node.status]}</span>}
-                      {isFolder && (
-                        <span className="ir-sr">
-                          , {childCount} {childCount === 1 ? 'item' : 'items'}
-                        </span>
-                      )}
-                    </span>
-                  )}
-
-                  {!isRenaming && (node.status || isFolder) && (
-                    <span className="ir-file-tree-trail" aria-hidden>
-                      {node.status && (
-                        <span
-                          className={node.tone ? 'ir-file-tree-status ir-tone' : 'ir-file-tree-status'}
-                          data-status={node.status}
-                          data-tone={node.tone}
-                          title={STATUS_TEXT[node.status]}
-                        >
-                          {STATUS_CODE[node.status]}
-                        </span>
-                      )}
-                      {isFolder && <span className="ir-value ir-file-tree-count">{childCount}</span>}
-                    </span>
-                  )}
-                </div>
+                <FileTreeRow
+                  key={id}
+                  row={row}
+                  index={index}
+                  isSelected={isSelected}
+                  isDisabled={isDisabled}
+                  isRenaming={isRenaming}
+                  isTabTarget={isTabTarget}
+                  renameDraft={isRenaming ? renameDraft : ''}
+                  renameInputRef={renameInputRef}
+                  onRegisterRow={handleRegisterRow}
+                  onRowFocus={handleRowFocus}
+                  onRowClick={handleRowClick}
+                  onRowDoubleClick={handleRowDoubleClick}
+                  onRowKeyDown={handleRowKeyDown}
+                  onRenameDraftChange={setRenameDraft}
+                  onCommitRename={commitRename}
+                  onCancelRename={cancelRename}
+                />
               )
             })}
           </div>

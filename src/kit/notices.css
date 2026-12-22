@@ -101,7 +101,7 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  animation: ir-placeholder-out 200ms var(--iris-ease) forwards;
+  animation: ir-placeholder-out var(--iris-fast) var(--iris-ease) forwards;
 }
 
 [data-motion='reduced'] .ir-placeholder[data-leaving='true'] {
@@ -162,7 +162,7 @@
 }
 
 .ir-loaded[data-resolving='true']:not(:has(input, textarea)) {
-  animation: ir-skeleton-resolve 260ms var(--iris-ease);
+  animation: ir-skeleton-resolve var(--iris-enter) var(--iris-ease);
 }
 
 .ir-loaded[data-resolving='true']:has(input, textarea) {
@@ -176,23 +176,21 @@
 @keyframes ir-placeholder-out {
   from {
     opacity: 1;
-    filter: blur(0px);
   }
   to {
     opacity: 0;
-    filter: blur(4px);
   }
 }
 
 @keyframes ir-skeleton-resolve {
   from {
-    opacity: .12;
-    filter: blur(6px);
+    opacity: .16;
+    filter: blur(4px);
     transform: translateY(2px);
   }
   to {
     opacity: 1;
-    filter: blur(0px);
+    filter: none;
     transform: none;
   }
 }
@@ -232,8 +230,10 @@
 .ir-copy-field {
   transition:
     border-color var(--iris-fast) var(--iris-ease),
-    box-shadow var(--iris-fast) var(--iris-ease),
     background-color var(--iris-fast) var(--iris-ease);
+}
+.ir-copy-field:not([data-disabled]):hover {
+  transition-duration: var(--iris-contact-time);
 }
 
 .ir-copy-field[data-copied='true'] {
@@ -296,7 +296,7 @@
     rgb(var(--iris-mono-rgb) / .05) 74%,
     transparent 100%
   );
-  animation: ir-copy-sheen 460ms var(--iris-ease) forwards;
+  animation: ir-copy-sheen 360ms var(--iris-ease) forwards;
 }
 
 [data-theme="light"] .ir-copy-sheen i {

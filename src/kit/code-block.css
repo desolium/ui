@@ -96,6 +96,7 @@
 
 .ir-code-block-scroll {
   overflow: auto;
+  contain: layout style;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   border-radius: 0 0 calc(var(--iris-surface) - 1px) calc(var(--iris-surface) - 1px);
